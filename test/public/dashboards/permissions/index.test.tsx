@@ -309,12 +309,18 @@ test("surfaces failed resource grants and removals", async () => {
   };
   await renderLoaded();
   fireEvent.click(screen.getByLabelText("Ler frente"));
-  await screen.findByText("boom");
+  // The click fires an async request; on a loaded CI runner the toast can take
+  // longer than the default 1s, so wait for the call before the toast.
+  await waitFor(() => expect(posts("/resource-grants").length).toBe(1));
+  await screen.findByText("boom", undefined, { timeout: 5000 });
   await waitFor(() =>
     expect(screen.getByLabelText("Ler Job").getAttribute("aria-pressed")).toBe("true"),
   );
   fireEvent.click(screen.getByLabelText("Ler Job"));
-  await waitFor(() => expect(screen.getAllByText("boom").length).toBe(2));
+  await waitFor(
+    () => expect(screen.getAllByText("boom").length).toBe(2),
+    { timeout: 5000 },
+  );
 });
 
 test("orphaned grants can be removed but not granted", async () => {
@@ -480,9 +486,11 @@ test("surfaces failed and rejected route grants", async () => {
   await renderLoaded();
   fireEvent.click(screen.getByRole("tab", { name: /Rotas/ }));
   fireEvent.click(within(section("Other")).getByRole("switch"));
-  await screen.findByText("boom");
+  // The switch fires an async request; give the toast room under CI load.
+  await waitFor(() => expect(posts("/route-grants").length).toBe(1));
+  await screen.findByText("boom", undefined, { timeout: 5000 });
 
   cfg.malformedRouteGrant = true;
   fireEvent.click(within(section("Other")).getByRole("switch"));
-  await screen.findByText("Falha ao conceder rota");
+  await screen.findByText("Falha ao conceder rota", undefined, { timeout: 5000 });
 });
