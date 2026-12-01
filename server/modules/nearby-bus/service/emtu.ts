@@ -26,3 +26,9 @@ export async function fetchAllLines() {
   const lines = await Promise.all(NEARBY_BUS_LINES.map(fetchPortalLine));
   return lines.filter((l): l is PortalLine => l !== null);
 }
+
+/** Drops the TTL cache. Tests call this so one file's fixtures cannot leak into
+ * another that fetches the same line. */
+export function clearPortalCache(): void {
+  cache.clear();
+}

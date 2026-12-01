@@ -5,7 +5,7 @@ import { z } from "zod";
 import { guardedTool, type ToolContext } from "./guard";
 
 const LIST = "GET /api/birthday/list";
-const CREATE = "POST /api/birthday";
+const CREATE = "POST /api/birthday/";
 const UPDATE = "PATCH /api/birthday/:id";
 const DELETE = "DELETE /api/birthday/:id";
 

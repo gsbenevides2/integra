@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import { installTestAuthz } from "../../../helpers/auth";
 import { makeLine } from "./fixtures";
@@ -15,6 +15,8 @@ const respond = (handler: (url: string, init: RequestInit) => Response) => {
     Promise.resolve(handler(String(u), i))) as never);
 };
 afterEach(() => fetchSpy?.mockRestore());
+// Another test file may have cached these lines with its own fixtures; start clean.
+beforeEach(() => emtu.clearPortalCache());
 
 describe("fetchPortalLine", () => {
   test("sends the credential, caches within the TTL and refetches after it", async () => {

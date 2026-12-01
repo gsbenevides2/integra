@@ -26,6 +26,12 @@ export async function fetchNextTrain(leg: Pick<CommuteLeg, "concessionaire" | "t
   return entries;
 }
 
+/** Drops the TTL cache. Tests call this so one file's fixtures cannot leak into
+ * another that fetches the same leg. */
+export function clearTrainCache(): void {
+  cache.clear();
+}
+
 function etaMin(expectedArrivalTime: string): number | undefined {
   if (!expectedArrivalTime) return undefined;
   return Math.max(

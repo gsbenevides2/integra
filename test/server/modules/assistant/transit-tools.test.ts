@@ -15,6 +15,12 @@ import { makeContext, provideEnv, runTool } from "./helpers";
 afterAll(provideEnv(["MOTIVA_API_KEY", "EMTU_BUSTIME_AUTH"]));
 
 const { transitTools } = await import("@server/modules/assistant/tools/transit");
+const { clearTrainCache } = await import(
+  "@server/modules/motiva-trilhos/service/motiva"
+);
+const { clearPortalCache } = await import(
+  "@server/modules/nearby-bus/service/emtu"
+);
 
 const spies: { mockRestore: () => void }[] = [];
 const spy = (obj: object, key: string): any => {
@@ -23,8 +29,17 @@ const spy = (obj: object, key: string): any => {
   return s;
 };
 
-beforeEach(() => spy(authz, "hasRouteGrant").mockResolvedValue(true));
-afterEach(() => spies.splice(0).forEach((s) => s.mockRestore()));
+beforeEach(() => {
+  spy(authz, "hasRouteGrant").mockResolvedValue(true);
+  clearTrainCache();
+  clearPortalCache();
+});
+afterEach(() => {
+  spies.splice(0).forEach((s) => s.mockRestore());
+  // Leave no cached fixture behind for the route tests that run after this file.
+  clearTrainCache();
+  clearPortalCache();
+});
 
 /** A portal payload with one route and a live vehicle for the 381 line. */
 function busPortalBody() {
@@ -37,8 +52,8 @@ function busPortalBody() {
           {
             prefixo: "V1",
             sentidoLinha: "volta",
-            latitude: -23.6,
-            longitude: -46.32,
+            latitude: -23.62,
+            longitude: -46.3,
             dataUltimaTransmissao: Date.now(),
             dentroRota: true,
           },
@@ -49,7 +64,8 @@ function busPortalBody() {
             destino: "SUZANO",
             encode: "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
             pontos: [
-              { latitude: -23.6, longitude: -46.32, endereco: "Ponto 12" },
+              { latitude: -23.6, longitude: -46.3, endereco: "Início" },
+              { latitude: -23.62, longitude: -46.3, endereco: "Ponto 12" },
               { latitude: -23.7, longitude: -46.4, endereco: "Fim" },
             ],
             horariosdiasuteis: "07:00,07:30,08:00",
@@ -95,8 +111,7 @@ describe("transit tools", () => {
     });
     const paradas = result.paradas as Array<Record<string, unknown>>;
     expect(paradas.length).toBeGreaterThan(0);
-    expect(paradas[0]).toHaveProperty("chegadas");
-    expect(paradas[0]).toHaveProperty("direcao");
+    expect(paradas[0]).toMatchObject({ linha: "381", direcao: "volta", destino: "SUZANO" });
     expect(ctx.actions[0]?.summary).toContain("paradas de ônibus próximas");
   });
 });

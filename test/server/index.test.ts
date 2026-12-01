@@ -131,11 +131,11 @@ test("the new assistant tools' route keys are registered guarded routes", async 
     "POST /api/google/gmail/send",
     "GET /api/google/gmail/labels",
     "GET /api/birthday/list",
-    "POST /api/birthday",
+    "POST /api/birthday/",
     "PATCH /api/birthday/:id",
     "DELETE /api/birthday/:id",
-    "GET /api/motiva-trilhos",
-    "GET /api/nearby-bus",
+    "GET /api/motiva-trilhos/",
+    "GET /api/nearby-bus/",
   ];
   expect(required.filter((key) => !keys.has(key))).toEqual([]);
 });

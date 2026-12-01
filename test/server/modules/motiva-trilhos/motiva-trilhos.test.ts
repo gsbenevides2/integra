@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import { installTestAuthz } from "../../../helpers/auth";
 
@@ -14,6 +14,8 @@ const respond = (handler: (url: string, init: RequestInit) => Response) => {
     Promise.resolve(handler(String(u), i))) as never);
 };
 afterEach(() => fetchSpy?.mockRestore());
+// Another test file may have cached these legs with its own fixtures; start clean.
+beforeEach(() => motiva.clearTrainCache());
 
 const entriesFor = (url: string) => {
   if (url.includes("/LUZ")) return [{ direction: "Vila Sônia Profa. Elisabeth Tenreiro", expectedArrivalTime: new Date(Date.now() + 3 * 60_000).toISOString() }];

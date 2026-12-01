@@ -6,8 +6,8 @@ import { z } from "zod";
 
 import { guardedTool, type ToolContext } from "./guard";
 
-const COMMUTE = "GET /api/motiva-trilhos";
-const NEARBY_BUS = "GET /api/nearby-bus";
+const COMMUTE = "GET /api/motiva-trilhos/";
+const NEARBY_BUS = "GET /api/nearby-bus/";
 
 function describeArrival(arrival: NearbyStop["arrivals"][number]) {
   return {
