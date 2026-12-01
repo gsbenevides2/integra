@@ -5,14 +5,14 @@ import safeEnvGet from "@server/safeEnvGet";
 import { eq } from "drizzle-orm";
 import { google } from "googleapis";
 
-const GOOGLE_AUTH_SCOPES = [
-  "https://www.googleapis.com/auth/userinfo.email",
-  "https://www.googleapis.com/auth/calendar",
-  "https://www.googleapis.com/auth/gmail.readonly",
-  "https://www.googleapis.com/auth/gmail.modify",
-  "https://www.googleapis.com/auth/gmail.send",
-  "https://mail.google.com",
-];
+import {
+  ALL_SCOPES,
+  type GoogleScope,
+  missingScopes,
+  parseScopes,
+  SCOPE_GROUPS,
+  type ScopeGroup,
+} from "./scopes";
 
 const REDIRECT_PATHNAME = "/api/google/oauth/callback";
 
@@ -21,6 +21,16 @@ type AccountRow = typeof googleAccounts.$inferSelect;
 export interface GoogleAccountClient {
   email: string;
   authClient: InstanceType<typeof google.auth.OAuth2>;
+  /** Scopes this account actually granted, parsed from the stored column. */
+  scopes: GoogleScope[];
+}
+
+/** One linked account with the scope coverage the UI needs to explain gaps. */
+export interface GoogleAccountSummary {
+  email: string;
+  scopes: GoogleScope[];
+  /** Capabilities the account is missing consent for; empty when fully granted. */
+  missingGroups: ScopeGroup[];
 }
 
 function redirectUri(serverURL: string): string {
@@ -63,22 +73,53 @@ function clientFromRow(row: AccountRow): GoogleAccountClient {
       .where(eq(googleAccounts.email, row.email));
   });
 
-  return { email: row.email, authClient };
+  return { email: row.email, authClient, scopes: parseScopes(row.scopes) };
 }
 
 export abstract class GoogleAccountService {
   protected constructor() {}
 
-  static getAuthUrl(serverURL: string): string {
+  /**
+   * Consent URL. With no `scopes` it asks for everything (a fresh link); with a
+   * subset it asks only for those, which Google treats as incremental consent
+   * and merges into the account instead of replacing the existing grants.
+   */
+  static getAuthUrl(serverURL: string, scopes: readonly GoogleScope[] = ALL_SCOPES): string {
     const oauth2Client = new google.auth.OAuth2({
       ...oauthCredentials(),
       redirectUri: redirectUri(serverURL),
     });
     return oauth2Client.generateAuthUrl({
       access_type: "offline",
-      scope: GOOGLE_AUTH_SCOPES,
+      scope: [...scopes],
+      // Incremental consent needs include_granted_scopes so Google keeps what
+      // was already granted; `consent` forces the screen even when re-asking.
+      include_granted_scopes: true,
       prompt: "consent",
     });
+  }
+
+  /** Consent URL asking for exactly the scopes a capability group needs. */
+  static getScopeAuthUrl(serverURL: string, group: ScopeGroup): string {
+    return GoogleAccountService.getAuthUrl(serverURL, SCOPE_GROUPS[group]);
+  }
+
+  /** The scopes an account is still missing for each capability group. */
+  static missingGroupsFor(scopes: readonly string[]): ScopeGroup[] {
+    return (Object.keys(SCOPE_GROUPS) as ScopeGroup[]).filter(
+      (group) => missingScopes(scopes, SCOPE_GROUPS[group]).length > 0,
+    );
+  }
+
+  /** True when the account holds every scope in `group`. */
+  static async hasScopeGroup(email: string, group: ScopeGroup): Promise<boolean> {
+    const [row] = await db
+      .select({ scopes: googleAccounts.scopes })
+      .from(googleAccounts)
+      .where(eq(googleAccounts.email, email))
+      .limit(1);
+    if (!row) return false;
+    return missingScopes(parseScopes(row.scopes), SCOPE_GROUPS[group]).length === 0;
   }
 
   static async processCode(code: string, serverURL: string): Promise<string> {
@@ -95,6 +136,18 @@ export abstract class GoogleAccountService {
     const email = userinfo.data.email;
     if (!email) throw new Error("Email not found in Google userinfo response");
 
+    // Google returns the full set of granted scopes in `tokens.scope` on an
+    // incremental consent, but be defensive: union it with what the account
+    // already held, so a partial response never silently drops a capability.
+    const [existing] = await db
+      .select({ scopes: googleAccounts.scopes })
+      .from(googleAccounts)
+      .where(eq(googleAccounts.email, email))
+      .limit(1);
+    const scopes = [
+      ...new Set([...parseScopes(existing?.scopes), ...parseScopes(tokens.scope)]),
+    ].join(" ");
+
     await db
       .insert(googleAccounts)
       .values({
@@ -104,6 +157,7 @@ export abstract class GoogleAccountService {
         expiryDate: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
         idToken: tokens.id_token,
         tokenType: tokens.token_type,
+        scopes,
       })
       .onConflictDoUpdate({
         target: googleAccounts.email,
@@ -115,6 +169,7 @@ export abstract class GoogleAccountService {
           expiryDate: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
           idToken: tokens.id_token,
           tokenType: tokens.token_type,
+          scopes,
         },
       });
 
@@ -126,6 +181,21 @@ export abstract class GoogleAccountService {
       .select({ email: googleAccounts.email })
       .from(googleAccounts);
     return rows.map((row) => row.email);
+  }
+
+  /** Linked accounts with their granted scopes and the capabilities still missing. */
+  static async listAccountsWithScopes(): Promise<GoogleAccountSummary[]> {
+    const rows = await db
+      .select({ email: googleAccounts.email, scopes: googleAccounts.scopes })
+      .from(googleAccounts);
+    return rows.map((row) => {
+      const scopes = parseScopes(row.scopes);
+      return {
+        email: row.email,
+        scopes,
+        missingGroups: GoogleAccountService.missingGroupsFor(scopes),
+      };
+    });
   }
 
   static async deleteAccount(email: string): Promise<boolean> {

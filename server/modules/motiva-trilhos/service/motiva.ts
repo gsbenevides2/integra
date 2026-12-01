@@ -1,6 +1,12 @@
 import safeEnvGet from "@server/safeEnvGet";
 
-import { APIM_HOST, type CommuteLeg, type NextTrainEntry } from "../model";
+import {
+  APIM_HOST,
+  COMMUTE_LEGS,
+  type CommuteLeg,
+  type LegStatus,
+  type NextTrainEntry,
+} from "../model";
 
 const CACHE_TTL_MS = 15_000;
 const cache = new Map<string, { at: number; entries: NextTrainEntry[] }>();
@@ -18,4 +24,34 @@ export async function fetchNextTrain(leg: Pick<CommuteLeg, "concessionaire" | "t
   const entries = ((await res.json()) as { Data: NextTrainEntry[] }).Data;
   cache.set(key, { at: Date.now(), entries });
   return entries;
+}
+
+function etaMin(expectedArrivalTime: string): number | undefined {
+  if (!expectedArrivalTime) return undefined;
+  return Math.max(
+    0,
+    Math.round(
+      (new Date(expectedArrivalTime).getTime() - Date.now()) / 60_000,
+    ),
+  );
+}
+
+/**
+ * Next-train ETA for every fixed commute leg, both directions. Shared by the
+ * route and the assistant tool so the shape stays identical.
+ */
+export async function commuteStatus(): Promise<LegStatus[]> {
+  return Promise.all(
+    COMMUTE_LEGS.map(async (leg): Promise<LegStatus> => {
+      const entries = await fetchNextTrain(leg);
+      const entry = entries.find((e) => e.direction === leg.direction);
+      return {
+        id: leg.id,
+        label: leg.label,
+        line: leg.line,
+        trip: leg.trip,
+        etaMin: entry ? etaMin(entry.expectedArrivalTime) : undefined,
+      };
+    }),
+  );
 }

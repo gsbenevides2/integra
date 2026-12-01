@@ -115,6 +115,31 @@ test("guarded route registry has real metadata and the manager key", async () =>
   expect(keys).not.toContain("POST /v1/traces");
 });
 
+test("the new assistant tools' route keys are registered guarded routes", async () => {
+  const { guardedRouteKeys } = await import("@server/shared/authz");
+  const keys = new Set(guardedRouteKeys());
+  const required = [
+    "GET /api/google/accounts",
+    "GET /api/google/calendar/events",
+    "POST /api/google/calendar/events",
+    "PATCH /api/google/calendar/events/:id",
+    "DELETE /api/google/calendar/events/:id",
+    "GET /api/google/gmail/messages",
+    "GET /api/google/gmail/messages/:id",
+    "PATCH /api/google/gmail/messages/:id",
+    "DELETE /api/google/gmail/messages/:id",
+    "POST /api/google/gmail/send",
+    "GET /api/google/gmail/labels",
+    "GET /api/birthday/list",
+    "POST /api/birthday",
+    "PATCH /api/birthday/:id",
+    "DELETE /api/birthday/:id",
+    "GET /api/motiva-trilhos",
+    "GET /api/nearby-bus",
+  ];
+  expect(required.filter((key) => !keys.has(key))).toEqual([]);
+});
+
 test("bootstrap SQL contains the manager route key", async () => {
   const sql = await Bun.file("server/db/sql/auth-bootstrap.sql").text();
   expect(sql).toContain(MANAGER_ROUTE_KEY);

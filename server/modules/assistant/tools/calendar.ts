@@ -32,13 +32,62 @@ function uniqueBy<T>(items: T[], key: (item: T) => string): T[] {
   });
 }
 
+const LIST_ACCOUNTS = "GET /api/google/accounts";
+const SEARCH_EVENTS = "GET /api/google/calendar/events";
+const CREATE_EVENT = "POST /api/google/calendar/events";
+const UPDATE_EVENT = "PATCH /api/google/calendar/events/:id";
+const DELETE_EVENT = "DELETE /api/google/calendar/events/:id";
+
+/** How a calendar event is shown back to the model and to the user. */
+function toView(event: {
+  id: string;
+  summary: string;
+  startDate: string;
+  endDate: string;
+  location: string;
+  attendees: { email: string }[];
+}) {
+  return {
+    id: event.id,
+    titulo: event.summary,
+    inicio: event.startDate,
+    fim: event.endDate,
+    local: event.location || undefined,
+    participantes: event.attendees.map((a) => a.email).filter(Boolean),
+  };
+}
+
+/** Resolves a spoken day range to an absolute window for the search. */
+function resolveRange(input: {
+  de?: string;
+  ate?: string;
+  dia?: "hoje" | "amanha" | string;
+}) {
+  if (input.dia) {
+    const date = resolveDay(input.dia);
+    return {
+      timeMin: `${date}T00:00:00${SAO_PAULO_OFFSET}`,
+      timeMax: `${date}T23:59:59${SAO_PAULO_OFFSET}`,
+    };
+  }
+  const bound = (value: string | undefined, fallbackTime: string) => {
+    if (!value) return undefined;
+    if (value.includes("T")) return value;
+    return `${resolveDay(value)}${fallbackTime}`;
+  };
+  return {
+    timeMin: bound(input.de, `T00:00:00${SAO_PAULO_OFFSET}`),
+    timeMax: bound(input.ate, `T23:59:59${SAO_PAULO_OFFSET}`),
+  };
+}
+
 export function calendarTools(ctx: ToolContext) {
   return [
     guardedTool(ctx, {
       name: "agenda",
       description:
         "Compromissos da agenda do Google (todas as contas conectadas) em um dia.",
-      routeKeys: ["GET /api/google/accounts"],
+      routeKeys: [LIST_ACCOUNTS],
       inputSchema: z.object({
         dia: z
           .union([
@@ -76,5 +125,175 @@ export function calendarTools(ctx: ToolContext) {
       summarize: (_input, output) =>
         `Consultou a agenda (${output.eventos.length} eventos)`,
     }),
+
+    guardedTool(ctx, {
+      name: "buscar_eventos",
+      description:
+        "Busca avançada de eventos no Google Calendar: por texto, período, local e participantes, em todas as contas.",
+      routeKeys: [SEARCH_EVENTS],
+      inputSchema: z.object({
+        texto: z
+          .string()
+          .optional()
+          .describe("Texto livre (mesma sintaxe da busca do Google Calendar)"),
+        de: z
+          .string()
+          .optional()
+          .describe(
+            'Início do período: "hoje", "amanha", YYYY-MM-DD ou timestamp ISO',
+          ),
+        ate: z
+          .string()
+          .optional()
+          .describe(
+            'Fim do período: "hoje", "amanha", YYYY-MM-DD ou timestamp ISO',
+          ),
+        dia: z
+          .string()
+          .optional()
+          .describe(
+            'Atalho para um único dia: "hoje", "amanha" ou YYYY-MM-DD (ignora de/ate)',
+          ),
+        local: z
+          .string()
+          .optional()
+          .describe("Trecho do local do evento"),
+        participantes: z
+          .array(z.string())
+          .optional()
+          .describe("Só eventos com todos esses e-mails como convidados"),
+        limite: z
+          .number()
+          .int()
+          .min(1)
+          .max(2500)
+          .optional()
+          .describe("Máximo de eventos por calendário (padrão 50)"),
+      }),
+      execute: async ({ texto, local, participantes, limite, ...range }) => {
+        const { timeMin, timeMax } = resolveRange(range);
+        const events = await CalendarService.searchEvents({
+          text: texto,
+          location: local,
+          attendees: participantes,
+          maxResults: limite,
+          timeMin,
+          timeMax,
+        });
+        return { eventos: events.map(toView) };
+      },
+      summarize: (_input, output) =>
+        `Buscou eventos (${output.eventos.length} encontrados)`,
+    }),
+
+    guardedTool(ctx, {
+      name: "criar_evento",
+      description: "Cria um evento no Google Calendar.",
+      routeKeys: [CREATE_EVENT],
+      write: true,
+      inputSchema: z.object({
+        titulo: z.string().min(1).describe("Título do evento"),
+        inicio: z
+          .string()
+          .describe("Início: timestamp ISO ou YYYY-MM-DD (dia inteiro)"),
+        fim: z
+          .string()
+          .optional()
+          .describe(
+            "Fim: timestamp ISO ou YYYY-MM-DD. Se omitido em evento de dia inteiro, usa o dia seguinte",
+          ),
+        descricao: z.string().optional(),
+        local: z.string().optional(),
+        participantes: z
+          .array(z.string())
+          .optional()
+          .describe("E-mails dos convidados"),
+        fuso: z
+          .string()
+          .optional()
+          .describe("Fuso IANA (padrão America/Sao_Paulo)"),
+        calendario: z
+          .string()
+          .optional()
+          .describe("Id do calendário (padrão: principal)"),
+      }),
+      execute: async (input) => {
+        const calendar = await CalendarService.primaryCalendar(input.calendario);
+        const start = input.inicio;
+        // An all-day event needs an exclusive end; default it to the day after.
+        const end = input.fim ?? allDayNextDay(start);
+        const event = await CalendarService.createEvent(calendar, {
+          summary: input.titulo,
+          description: input.descricao,
+          location: input.local,
+          attendees: input.participantes,
+          timeZone: input.fuso,
+          start,
+          end,
+        });
+        return { evento: toView(event) };
+      },
+      summarize: (input) => `Criou o evento "${input.titulo}"`,
+    }),
+
+    guardedTool(ctx, {
+      name: "editar_evento",
+      description:
+        "Edita um evento existente do Google Calendar; só os campos informados mudam.",
+      routeKeys: [UPDATE_EVENT],
+      write: true,
+      inputSchema: z.object({
+        id: z.string().describe("Id do evento (use buscar_eventos)"),
+        titulo: z.string().optional(),
+        inicio: z.string().optional(),
+        fim: z.string().optional(),
+        descricao: z.string().optional(),
+        local: z.string().optional(),
+        participantes: z.array(z.string()).optional(),
+        calendario: z.string().optional(),
+      }),
+      execute: async (input) => {
+        const calendar = await CalendarService.primaryCalendar(input.calendario);
+        const event = await CalendarService.updateEvent(calendar, input.id, {
+          summary: input.titulo,
+          description: input.descricao,
+          location: input.local,
+          attendees: input.participantes,
+          start: input.inicio,
+          end: input.fim,
+        });
+        if (!event) {
+          return { error: `Evento "${input.id}" não encontrado.` };
+        }
+        return { evento: toView(event) };
+      },
+      summarize: (input) => `Editou o evento ${input.id}`,
+    }),
+
+    guardedTool(ctx, {
+      name: "remover_evento",
+      description: "Remove um evento do Google Calendar.",
+      routeKeys: [DELETE_EVENT],
+      write: true,
+      inputSchema: z.object({
+        id: z.string().describe("Id do evento (use buscar_eventos)"),
+        calendario: z.string().optional(),
+      }),
+      execute: async ({ id, calendario }) => {
+        const calendar = await CalendarService.primaryCalendar(calendario);
+        const deleted = await CalendarService.deleteEvent(calendar, id);
+        if (!deleted) return { error: `Evento "${id}" não encontrado.` };
+        return { removido: id };
+      },
+      summarize: (input) => `Removeu o evento ${input.id}`,
+    }),
   ];
+}
+
+/** All-day events need an exclusive end; default to the day after `start`. */
+function allDayNextDay(start: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return start;
+  const next = new Date(`${start}T12:00:00${SAO_PAULO_OFFSET}`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return saoPauloDate(next);
 }
