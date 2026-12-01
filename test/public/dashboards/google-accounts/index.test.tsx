@@ -8,7 +8,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { fail, useApi } from "../../../helpers/dash-api";
 import { renderWithProviders } from "../../../helpers/public-render";
 
-let accounts = ["a@x.com", "b@x.com"];
+const account = (email: string, missingGroups: string[] = []) => ({
+  email,
+  scopes: [],
+  missingGroups,
+});
+let accounts = [account("a@x.com"), account("b@x.com")];
 const calls = useApi({
   "GET /api/google/accounts": () => ({ accounts }),
   "DELETE /api/google/accounts/:email": ({ path }) =>
@@ -17,7 +22,7 @@ const calls = useApi({
 afterEach(() => {
   cleanup();
   window.history.replaceState(null, "", "/");
-  accounts = ["a@x.com", "b@x.com"];
+  accounts = [account("a@x.com"), account("b@x.com")];
 });
 
 const trash = (i: number) =>
@@ -34,7 +39,7 @@ describe("GoogleAccountsDashboard", () => {
     expect(screen.getByText("Carregando...")).toBeTruthy();
     await screen.findByText("a@x.com");
     fireEvent.click(screen.getByLabelText("Abrir menu"));
-    accounts = ["b@x.com"];
+    accounts = [account("b@x.com")];
     fireEvent.click(trash(0));
     fireEvent.click(await screen.findByText("Confirmar"));
     await screen.findByText("Conta removida");
@@ -53,6 +58,20 @@ describe("GoogleAccountsDashboard", () => {
     fireEvent.click(trash(1));
     fireEvent.click(await screen.findByText("Confirmar"));
     await screen.findByText("Falha ao remover a conta");
+  });
+
+  test("shows a re-consent link for missing capabilities", async () => {
+    accounts = [account("a@x.com", ["gmailSend"])];
+    renderWithProviders(<GoogleAccountsDashboard />);
+    const link = (await screen.findByText("Autorizar Enviar e-mails")) as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toBe("/api/google/oauth/scope?group=gmailSend");
+    expect(screen.queryByText("Todas as permissões concedidas")).toBeNull();
+  });
+
+  test("shows a full-coverage label when nothing is missing", async () => {
+    accounts = [account("a@x.com")];
+    renderWithProviders(<GoogleAccountsDashboard />);
+    await screen.findByText("Todas as permissões concedidas");
   });
 
   test("empty state", async () => {

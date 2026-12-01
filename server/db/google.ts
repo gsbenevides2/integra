@@ -14,6 +14,8 @@ export const googleAccounts = google.table(
     expiryDate: timestamp({ withTimezone: true }),
     idToken: text(),
     tokenType: text(),
+    /** Space-separated OAuth scopes Google granted at link time (see GoogleScopes). */
+    scopes: text(),
   },
   (table) => [uniqueIndex("google_accounts_email_idx").on(table.email)],
 );

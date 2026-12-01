@@ -33,7 +33,12 @@ describe("CalendarService", () => {
     expect(await CalendarService.listCalendars()).toEqual([]);
   });
   test("listEvents formats full and empty events", async () => {
-    track(spyOn(GoogleAccountService, "getClient").mockResolvedValue({ email: "a", authClient: auth }));
+    track(spyOn(GoogleAccountService, "getClient").mockResolvedValue({ email: "a", authClient: auth, scopes: [] }));
+    track(
+      spyOn(CalendarService, "listCalendars").mockResolvedValue([
+        { email: "a", primary: true, summary: "", calendarId: "c" },
+      ]),
+    );
     const list = async () => ({
       data: {
         items: [
@@ -49,8 +54,8 @@ describe("CalendarService", () => {
     });
     track(spyOn(google, "calendar").mockReturnValue({ events: { list } } as any));
     const ev = await CalendarService.listEvents({ email: "a", primary: true, summary: "", calendarId: "c" }, "s", "e");
+    expect(ev).toHaveLength(1);
     expect(ev[0]).toMatchObject({ id: "1", startDate: "S", attendees: [{ email: "x", responseStatus: "accepted" }, { email: "", responseStatus: "needsAction" }], conferenceUris: ["u"] });
-    expect(ev[1]).toMatchObject({ id: "", eventType: "default", attendees: [], conferenceUris: [] });
     track(spyOn(google, "calendar").mockReturnValue({ events: { list: async () => ({ data: {} }) } } as any));
     expect(await CalendarService.listEvents({ email: "a", primary: true, summary: "", calendarId: "c" }, "s", "e")).toEqual([]);
   });
@@ -76,7 +81,7 @@ describe("CalendarService", () => {
 
 describe("GmailService", () => {
   const setup = (users: any) => {
-    track(spyOn(GoogleAccountService, "getClient").mockResolvedValue({ email: "a", authClient: auth }));
+    track(spyOn(GoogleAccountService, "getClient").mockResolvedValue({ email: "a", authClient: auth, scopes: [] }));
     track(spyOn(google, "gmail").mockReturnValue({ users } as any));
   };
   test("search", async () => {
@@ -143,6 +148,147 @@ describe("GmailService", () => {
     expect((await GmailService.getAttachment("a", "1", "A")).toString()).toBe("pdf");
     data = {};
     await expect(GmailService.getAttachment("a", "1", "A")).rejects.toThrow("no data");
+  });
+
+  test("listLabels, modifyLabels, setRead, moveToInbox", async () => {
+    const calls: any[] = [];
+    setup({
+      labels: { list: async () => ({ data: { labels: [{ id: "INBOX", name: "Inbox" }, { name: "no-id" }] } }) },
+      messages: {
+        modify: async (args: any) => void calls.push(args),
+      },
+    });
+    expect(await GmailService.listLabels("a")).toEqual([{ id: "INBOX", name: "Inbox" }]);
+    await GmailService.modifyLabels("a", "1", ["X"], ["Y"]);
+    await GmailService.setRead("a", "1", true);
+    await GmailService.setRead("a", "1", false);
+    await GmailService.moveToInbox("a", "1");
+    expect(calls.map((c) => c.requestBody)).toEqual([
+      { addLabelIds: ["X"], removeLabelIds: ["Y"] },
+      { addLabelIds: [], removeLabelIds: ["UNREAD"] },
+      { addLabelIds: ["UNREAD"], removeLabelIds: [] },
+      { addLabelIds: ["INBOX"], removeLabelIds: [] },
+    ]);
+  });
+
+  test("send builds a raw message and threads a reply", async () => {
+    const sent: any[] = [];
+    setup({
+      messages: {
+        get: async () => ({ data: { threadId: "t1", payload: { headers: [{ name: "Message-ID", value: "<m1>" }] } } }),
+        send: async (args: any) => {
+          sent.push(args.requestBody);
+          return { data: { id: "new" } };
+        },
+      },
+    });
+    expect(await GmailService.send("a", { to: ["x@y"], subject: "Olá", body: "oi" })).toBe("new");
+    const raw = Buffer.from(sent[0].raw, "base64url").toString("utf-8");
+    expect(raw).toContain("To: x@y");
+    expect(raw).toContain("Subject: =?UTF-8?B?");
+    expect(sent[0].threadId).toBeUndefined();
+
+    await GmailService.send("a", {
+      to: ["x@y"], cc: ["c@y"], bcc: ["b@y"], subject: "Re", body: "ok", replyToMessageId: "1",
+    });
+    const replyRaw = Buffer.from(sent[1].raw, "base64url").toString("utf-8");
+    expect(replyRaw).toContain("Cc: c@y");
+    expect(replyRaw).toContain("Bcc: b@y");
+    expect(replyRaw).toContain("In-Reply-To: <m1>");
+    expect(sent[1].threadId).toBe("t1");
+  });
+});
+
+describe("CalendarService search and writes", () => {
+  const cal = { email: "a", primary: true, summary: "", calendarId: "c" };
+  const ev = (id: string, over: any = {}) => ({
+    id, summary: id, start: { dateTime: `2026-01-0${id}T10:00:00Z` }, end: { dateTime: `2026-01-0${id}T11:00:00Z` },
+    ...over,
+  });
+
+  test("primaryCalendar picks the given id, else primary, else first", async () => {
+    track(spyOn(CalendarService, "listCalendars").mockResolvedValue([cal, { ...cal, primary: false, calendarId: "d" }]));
+    expect((await CalendarService.primaryCalendar()).calendarId).toBe("c");
+    expect((await CalendarService.primaryCalendar("d")).calendarId).toBe("d");
+
+    track(spyOn(CalendarService, "listCalendars").mockResolvedValue([{ ...cal, primary: false }]));
+    expect((await CalendarService.primaryCalendar()).calendarId).toBe("c");
+
+    track(spyOn(CalendarService, "listCalendars").mockResolvedValue([]));
+    await expect(CalendarService.primaryCalendar()).rejects.toThrow("No connected Google account");
+  });
+
+  test("calendarsById falls back to the first account for an unknown id", async () => {
+    track(spyOn(CalendarService, "listCalendars").mockResolvedValue([]));
+    track(spyOn(GoogleAccountService, "getAllClients").mockResolvedValue([{ email: "a", authClient: auth }] as any));
+    track(spyOn(GoogleAccountService, "getClient").mockResolvedValue({ email: "a", authClient: auth } as any));
+    let seen: any;
+    track(spyOn(google, "calendar").mockReturnValue({ events: { list: async (p: any) => (seen = p, { data: { items: [] } }) } } as any));
+    expect(await CalendarService.searchEvents({ calendarId: "pub" })).toEqual([]);
+    expect(seen.calendarId).toBe("pub");
+
+    track(spyOn(GoogleAccountService, "getAllClients").mockResolvedValue([]));
+    await expect(CalendarService.searchEvents({ calendarId: "pub" })).rejects.toThrow("No connected Google account");
+  });
+
+  test("searchEvents applies location, attendee and declined filters and sorts", async () => {
+    track(spyOn(CalendarService, "listCalendars").mockResolvedValue([cal, { ...cal, calendarId: "c" }]));
+    track(spyOn(GoogleAccountService, "getClient").mockResolvedValue({ email: "a", authClient: auth } as any));
+    track(spyOn(google, "calendar").mockReturnValue({
+      events: {
+        list: async () => ({
+          data: {
+            items: [
+              ev("2", { location: "Sala 1", attendees: [{ email: "x@y", responseStatus: "accepted" }] }),
+              ev("1", { location: "Outro", attendees: [{ email: "x@y", responseStatus: "declined", self: true }] }),
+            ],
+          },
+        }),
+      },
+    } as any));
+    const all = await CalendarService.searchEvents({});
+    expect(all.map((e) => e.id)).toEqual(["1", "2"]);
+    expect(await CalendarService.searchEvents({ location: "sala" })).toHaveLength(1);
+    expect(await CalendarService.searchEvents({ attendees: ["x@y"] })).toHaveLength(2);
+    expect(await CalendarService.searchEvents({ includeDeclined: false })).toHaveLength(1);
+    expect(await CalendarService.searchEvents({ attendees: ["nope@y"] })).toHaveLength(0);
+  });
+
+  test("createEvent requires summary/start/end and maps all-day and attendees", async () => {
+    track(spyOn(GoogleAccountService, "getClient").mockResolvedValue({ email: "a", authClient: auth } as any));
+    let body: any;
+    track(spyOn(google, "calendar").mockReturnValue({ events: { insert: async (p: any) => (body = p.requestBody, { data: ev("9") }) } } as any));
+    await expect(CalendarService.createEvent(cal, {})).rejects.toThrow("required");
+    const created = await CalendarService.createEvent(cal, {
+      summary: "Feriado", start: "2026-12-25", end: "2026-12-26", attendees: ["x@y"], description: "d", location: "l",
+    });
+    expect(created.id).toBe("9");
+    expect(body.start).toEqual({ date: "2026-12-25" });
+    expect(body.attendees).toEqual([{ email: "x@y" }]);
+    expect(body.timeZone).toBeUndefined();
+  });
+
+  test("updateEvent patches and maps 404 to null; deleteEvent maps 404 to false", async () => {
+    track(spyOn(GoogleAccountService, "getClient").mockResolvedValue({ email: "a", authClient: auth } as any));
+    track(spyOn(google, "calendar").mockReturnValue({
+      events: {
+        patch: async () => ({ data: ev("1", { summary: "novo" }) }),
+        delete: async () => ({}),
+      },
+    } as any));
+    expect((await CalendarService.updateEvent(cal, "1", { summary: "novo" }))?.summary).toBe("novo");
+    expect(await CalendarService.deleteEvent(cal, "1")).toBe(true);
+
+    const notFound = Object.assign(new Error("nf"), { code: 404 });
+    track(spyOn(google, "calendar").mockReturnValue({
+      events: { patch: async () => { throw notFound; }, delete: async () => { throw Object.assign(new Error("gone"), { response: { status: 410 } }); } },
+    } as any));
+    expect(await CalendarService.updateEvent(cal, "1", {})).toBeNull();
+    expect(await CalendarService.deleteEvent(cal, "1")).toBe(false);
+
+    track(spyOn(google, "calendar").mockReturnValue({ events: { patch: async () => { throw new Error("boom"); }, delete: async () => { throw new Error("boom"); } } } as any));
+    await expect(CalendarService.updateEvent(cal, "1", {})).rejects.toThrow("boom");
+    await expect(CalendarService.deleteEvent(cal, "1")).rejects.toThrow("boom");
   });
 });
 
