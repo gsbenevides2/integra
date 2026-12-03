@@ -62,6 +62,26 @@ Use `withSpan(tracer, name, { kind, attributes }, async (span) => ...)` when nei
 
 `cron.job.runs`, `cron.job.duration`, `cache.requests{result}`, `http.client.request.duration`, `db.client.operation.duration`, `pulsar.events`, and the observable gauge `tplink.circuit_breaker.open`.
 
+### Router telemetry (retransmission) — `server/instrumentation/routerTelemetry.ts`
+
+Besides the single global OTLP pipeline above, the `tplink.sync` cron retransmits the
+snapshot it collects (router status + connected devices) to a **second OpenObserve
+organization**. It is a dedicated, lazily-built pipeline (`RouterTelemetryPipeline` with
+its own `LoggerProvider` + `MeterProvider`) pointed at
+`ROUTER_OTEL_EXPORTER_OTLP_ENDPOINT`/`ROUTER_OTEL_EXPORTER_OTLP_HEADERS` — unset, the whole
+reporter becomes a no-op and a cron run is unaffected. It emits:
+
+- OTel metrics (`integra-router` meter): `router.cpu.usage.percent`, `router.memory.usage.percent`
+  (gauges, skipped when unavailable), `router.wan.connected` and `router.devices.online` grouped
+  by `interface` (`wired`/`wifi`/`other`).
+- An INFO OTLP log record `router.snapshot` carrying the full status plus derived device
+  counts, emitted inside the cron span so it joins the trace.
+
+`reportRouterSnapshot(status, devices)` is called from `syncSettings`
+(`server/modules/tplink/service/router.ts`) right after the DHCP/firewall/device/status sync,
+so only freshly-collected data is ever retransmitted. `shutdownRouterTelemetry()` stops the
+pipeline on exit (wired into `flushTelemetry`).
+
 ### Shutdown — `server/instrumentation/shutdown.ts`
 
 `flushTelemetryOnExit()` flushes spans, logs and metrics on SIGTERM/SIGINT so the last batch isn't lost on restart.
