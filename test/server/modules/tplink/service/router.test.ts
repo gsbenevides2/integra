@@ -11,6 +11,9 @@ let breaker: typeof import("@server/modules/tplink/service/circuitBreaker");
 
 beforeAll(async () => {
   mock.module("@server/db", () => ({ db: fake.db }));
+  mock.module("@server/instrumentation/routerTelemetry", () => ({
+    reportRouterSnapshot: mock.fn(),
+  }));
   R = await import("@server/modules/tplink/service/router");
   TpLinkClient = (await import("@server/modules/tplink/service/client")).TpLinkClient;
   Dev = (await import("@server/modules/tplink/service/devices")).TpLinkDeviceService;

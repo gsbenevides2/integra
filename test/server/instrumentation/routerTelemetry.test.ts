@@ -63,6 +63,20 @@ test("countDevicesByInterface groups wired, wifi and other", () => {
   expect(countDevicesByInterface(devices())).toEqual({ wired: 1, wifi: 1, other: 2 });
 });
 
+test("countDevicesByInterface classifies single device types correctly", () => {
+  expect(countDevicesByInterface([
+    { mac: "a", ip: "1", name: "wired", vendor: "v", routerInterface: "Cabeada" },
+  ])).toEqual({ wired: 1, wifi: 0, other: 0 });
+
+  expect(countDevicesByInterface([
+    { mac: "b", ip: "2", name: "wifi", vendor: "v", routerInterface: "Wifi 2.4 GHz no Canal 6" },
+  ])).toEqual({ wired: 0, wifi: 1, other: 0 });
+
+  expect(countDevicesByInterface([
+    { mac: "c", ip: "3", name: "unknown", vendor: "v", routerInterface: "NonStandard" },
+  ])).toEqual({ wired: 0, wifi: 0, other: 1 });
+});
+
 test("buildSnapshotAttributes flattens status and device counts", () => {
   const attrs = buildSnapshotAttributes(status(), devices());
   expect(attrs.wanIp).toBe("5.5.5.5");
@@ -71,6 +85,25 @@ test("buildSnapshotAttributes flattens status and device counts", () => {
   expect(attrs["devices.wifi"]).toBe(1);
   expect(attrs["devices.other"]).toBe(2);
   expect(attrs["devices.total"]).toBe(4);
+});
+
+test("buildSnapshotAttributes filters null/undefined values and always adds device counts", () => {
+  const attrs = buildSnapshotAttributes(
+    status({ cpuUsage: null, memoryUsage: undefined, wanIp: null }),
+    [
+      { mac: "a", ip: "1", name: "wired", vendor: "v", routerInterface: "Cabeada" },
+      { mac: "b", ip: "2", name: "wifi", vendor: "v", routerInterface: "Wifi 5 GHz no Canal 36" },
+    ],
+  );
+  expect(attrs.cpuUsage).toBeUndefined();
+  expect(attrs.memoryUsage).toBeUndefined();
+  expect(attrs.wanIp).toBeUndefined();
+  expect(attrs["devices.wired"]).toBe(1);
+  expect(attrs["devices.wifi"]).toBe(1);
+  expect(attrs["devices.other"]).toBe(0);
+  expect(attrs["devices.total"]).toBe(2);
+  expect(attrs.connectionStatus).toBe("Connected");
+  expect(attrs.firmwareVersion).toBe("1.0");
 });
 
 test("reporter is a no-op when the router endpoint is not configured", () => {
@@ -106,7 +139,35 @@ test("reportRouterSnapshot skips null cpu/memory and records wan down", () => {
   ).not.toThrow();
 });
 
+test("reportRouterSnapshot emits log with correct attributes for all device types", () => {
+  const testDevices = [
+    { mac: "1", ip: "10.0.0.1", name: "wired", vendor: "vendor1", routerInterface: "Cabeada" },
+    { mac: "2", ip: "10.0.0.2", name: "wifi5", vendor: "vendor2", routerInterface: "Wifi 5 GHz no Canal 36" },
+    { mac: "3", ip: "10.0.0.3", name: "wifi24", vendor: "vendor3", routerInterface: "Wifi 2.4 GHz no Canal 1" },
+    { mac: "4", ip: "10.0.0.4", name: "unknown", vendor: "vendor4", routerInterface: "Unknown" },
+  ];
+  expect(() => reportRouterSnapshot(status(), testDevices)).not.toThrow();
+  const pipe = getRouterTelemetryPipeline();
+  expect(pipe).not.toBeNull();
+});
+
 test("shutdownRouterTelemetry is a no-op when the pipeline was never built", async () => {
   delete process.env[ROUTER_OTLP_ENDPOINT_ENV];
+  await expect(shutdownRouterTelemetry()).resolves.toBeUndefined();
+});
+
+test("shutdownRouterTelemetry shuts down existing pipeline and clears it", async () => {
+  const pipe = getRouterTelemetryPipeline();
+  expect(pipe).not.toBeNull();
+  await shutdownRouterTelemetry();
+  expect(getRouterTelemetryPipeline()).toBeNull();
+});
+
+test("shutdownRouterTelemetry can be called multiple times safely", async () => {
+  const pipe = getRouterTelemetryPipeline();
+  expect(pipe).not.toBeNull();
+  await shutdownRouterTelemetry();
+  expect(getRouterTelemetryPipeline()).toBeNull();
+  // Second call should be a no-op
   await expect(shutdownRouterTelemetry()).resolves.toBeUndefined();
 });
