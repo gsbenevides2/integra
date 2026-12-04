@@ -54,7 +54,8 @@ function busPortalBody() {
             sentidoLinha: "volta",
             latitude: -23.62,
             longitude: -46.3,
-            dataUltimaTransmissao: Date.now(),
+            // new Date(): other suites leave Date.now spied, which would make the vehicle look stale.
+            dataUltimaTransmissao: new Date().getTime(),
             dentroRota: true,
           },
         ],

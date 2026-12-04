@@ -1,6 +1,8 @@
 import { metrics, trace } from "@opentelemetry/api";
 import { logs } from "@opentelemetry/api-logs";
 
+import { shutdownRouterTelemetry } from "./routerTelemetry";
+
 type Flushable = { forceFlush?: () => Promise<void> };
 
 /** Proxy providers wrap the real one; unwrap when possible. */
@@ -15,6 +17,8 @@ export async function flushTelemetry(): Promise<void> {
     real(trace.getTracerProvider()).forceFlush?.(),
     real(logs.getLoggerProvider()).forceFlush?.(),
     real(metrics.getMeterProvider()).forceFlush?.(),
+    // Stop and flush the dedicated router pipeline (the second OpenObserve org).
+    shutdownRouterTelemetry(),
   ]);
 }
 

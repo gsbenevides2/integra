@@ -42,6 +42,8 @@ The app trusts the headers the Authentik proxy outpost injects. It never validat
 | `REDIS_URL` | Read implicitly by Bun's built-in `Bun.redis` client — not referenced explicitly in code |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Trace collector base URL (backend spans, and the frontend's proxied spans) |
 | `OTEL_EXPORTER_OTLP_HEADERS` | Auth headers for the above, `key=value` pairs |
+| `ROUTER_OTEL_EXPORTER_OTLP_ENDPOINT` | Optional base URL of a **second** OpenObserve organization that the `tplink.sync` cron retransmits router snapshots to (metrics + log). Unset disables the router telemetry pipeline entirely |
+| `ROUTER_OTEL_EXPORTER_OTLP_HEADERS` | Auth headers for the router organization above, `key=value` pairs |
 | `OTEL_SERVICE_NAME` | Service name shared by traces, logs and metrics (`server/instrumentation/resource.ts`); defaults to `integra` |
 | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | Standard SDK sampling vars, read by the SDK. (`OTEL_SAMPLE_RATE` is **not** a real OTel var and is not read.) Unset = 100% sampling |
 | `PUBLIC_RUM_TOKEN`, `PUBLIC_RUM_SITE`, `PUBLIC_OTEL_ORGANIZATION` | Frontend OpenObserve RUM/logs config (`public/instrumentFrontend.ts`). Also served to the Android app by the public `GET /client-config` (`server/modules/client-config`), so they must be set at runtime too, not only at build time. That route is outside `/api/`, so the authz guard skips it; bypass it in Authentik and Cloudflare as well. |

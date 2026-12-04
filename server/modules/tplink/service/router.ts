@@ -1,6 +1,7 @@
 import { db } from "@server/db";
 import { tplinkDevices, tplinkInterfaces, tplinkOnlineChecks, tplinkOnlineDeviceChecks } from "@server/db/schema";
 import { getLogger, logError, logWarn } from "@server/instrumentation/instrumentLogger";
+import { reportRouterSnapshot } from "@server/instrumentation/routerTelemetry";
 
 import { eq, type SQL } from "drizzle-orm";
 import { getVendor } from "mac-oui-lookup";
@@ -478,7 +479,7 @@ async function syncFirewall(client: TpLinkClient): Promise<void> {
   }
 }
 
-async function syncConnectedDevices(client: TpLinkClient): Promise<void> {
+async function syncConnectedDevices(client: TpLinkClient): Promise<ConnectedDevices> {
   const devices = await getConnectedDevices(client);
   const checkId = crypto.randomUUID();
 
@@ -496,9 +497,10 @@ async function syncConnectedDevices(client: TpLinkClient): Promise<void> {
       })),
     );
   }
+  return devices;
 }
 
-async function syncRouterStatus(client: TpLinkClient): Promise<void> {
+async function syncRouterStatus(client: TpLinkClient): Promise<RouterStatus> {
   const status = await getStatus(client);
   await TpLinkSettingsService.saveRouterStatus(status);
   await TpLinkSettingsService.saveRouterStatusHistory({
@@ -506,6 +508,7 @@ async function syncRouterStatus(client: TpLinkClient): Promise<void> {
     memoryUsage: status.memoryUsage,
     connectionStatus: status.connectionStatus,
   });
+  return status;
 }
 
 export async function syncSettings(): Promise<void> {
@@ -525,8 +528,16 @@ export async function syncSettings(): Promise<void> {
     const client = await getRouterClient(controller.ip, controller.password);
     await syncDhcp(client);
     await syncFirewall(client);
-    await syncConnectedDevices(client);
-    await syncRouterStatus(client);
+    const devices = await syncConnectedDevices(client);
+    const status = await syncRouterStatus(client);
+
+    // Retransmit the collected snapshot to the router OpenObserve organization
+    // (no-op unless ROUTER_OTEL_EXPORTER_OTLP_ENDPOINT is configured).
+    try {
+      reportRouterSnapshot(status, devices);
+    } catch {
+      // Telemetry must never fail the cron run.
+    }
 
     recordSuccess(SYNC_TRIGGER_ID);
   } catch (error) {
