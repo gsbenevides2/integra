@@ -38,7 +38,7 @@ let pipeline: RouterTelemetryPipeline | null = null;
  * organization, or returns null when the endpoint is not configured.
  */
 export function getRouterTelemetryPipeline(): RouterTelemetryPipeline | null {
-  const endpoint = process.env[ROUTER_OTLP_ENDPOINT_ENV];
+  const endpoint = process.env[ROUTER_OTLP_ENDPOINT_ENV]?.replace(/\/+$/, "");
   if (!endpoint) return null;
   if (pipeline) return pipeline;
 

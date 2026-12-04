@@ -533,7 +533,11 @@ export async function syncSettings(): Promise<void> {
 
     // Retransmit the collected snapshot to the router OpenObserve organization
     // (no-op unless ROUTER_OTEL_EXPORTER_OTLP_ENDPOINT is configured).
-    reportRouterSnapshot(status, devices);
+    try {
+      reportRouterSnapshot(status, devices);
+    } catch {
+      // Telemetry must never fail the cron run.
+    }
 
     recordSuccess(SYNC_TRIGGER_ID);
   } catch (error) {
