@@ -8,3 +8,4 @@ export * from "./statusPlatform";
 export * from "./tplink";
 export * from "./trainStatus";
 export * from "./tuya";
+export * from "./nearbyBus";
