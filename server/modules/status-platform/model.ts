@@ -11,6 +11,13 @@ export const PLATFORMS = [
 ] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
+/** Platforms whose fetcher always requests a fixed public URL, so "ignore SSL" has no effect. */
+const FIXED_URL_PLATFORMS: readonly Platform[] = ["shopify", "cloudflare"];
+
+export function supportsIgnoreSsl(type: Platform): boolean {
+  return !FIXED_URL_PLATFORMS.includes(type);
+}
+
 export const platformBody = z.object({
   name: z.string().meta({
     title: "Name",

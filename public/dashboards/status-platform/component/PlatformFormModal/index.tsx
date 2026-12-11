@@ -1,6 +1,10 @@
 import React, { useCallback, useState } from "react";
 
-import { type Platform,PLATFORMS } from "@server/modules/status-platform/model";
+import {
+  type Platform,
+  PLATFORMS,
+  supportsIgnoreSsl,
+} from "@server/modules/status-platform/model";
 import { Button } from "@public/components/Button";
 import { Input } from "@public/components/Input";
 import { Modal } from "@public/components/Modal";
@@ -29,6 +33,54 @@ function isValidPlatform(value: string): value is Platform {
   return (PLATFORMS as readonly string[]).includes(value);
 }
 
+/**
+ * Form fields. Keeps the selected type in its own state so the SSL option only
+ * appears for types where it has an effect; it remounts with the form.
+ */
+function PlatformFields({ platform }: { platform?: PlatformFormValues }) {
+  const [selectedType, setSelectedType] = useState<string>(platform?.type ?? "");
+
+  return (
+    <>
+      <Input
+        label="Nome"
+        type="text"
+        id="name"
+        placeholder="Digite o nome da plataforma"
+        defaultValue={platform?.name}
+      />
+      <Input
+        label="URL"
+        type="text"
+        id="url"
+        placeholder="Digite a URL da plataforma"
+        defaultValue={platform?.url}
+      />
+      <Select
+        label="Tipo"
+        id="type"
+        defaultValue={platform?.type ?? ""}
+        onChange={(event) => setSelectedType(event.target.value)}
+        placeholder="Selecione o tipo da plataforma"
+        options={PLATFORMS.map((option) => ({
+          label: PLATFORM_LABELS[option],
+          value: option,
+        }))}
+      />
+      {isValidPlatform(selectedType) && supportsIgnoreSsl(selectedType) && (
+        <label className="flex items-center gap-2 text-xs text-mist-300">
+          <input
+            type="checkbox"
+            name="ignoreSsl"
+            defaultChecked={platform?.ignoreSsl}
+          />
+          Ignorar erros de certificado SSL/TLS
+        </label>
+      )}
+    </>
+  );
+}
+
 export function PlatformFormModal({
   onClose,
   onSaved,
@@ -46,11 +98,13 @@ export function PlatformFormModal({
       const name = formData.get("name")?.toString();
       const type = formData.get("type")?.toString();
       const url = formData.get("url")?.toString();
-      const ignoreSsl = formData.get("ignoreSsl") === "on";
       if (!name) return showToast("Informe o nome", "error");
       if (!type) return showToast("Informe o tipo", "error");
       if (!url) return showToast("Informe a URL", "error");
       if (!isValidPlatform(type)) return showToast("Tipo inválido", "error");
+      // Only types that honour the option may store it, whatever the checkbox holds.
+      const ignoreSsl =
+        supportsIgnoreSsl(type) && formData.get("ignoreSsl") === "on";
 
       const client = getStatusPlatformEdenClient();
 
@@ -98,38 +152,7 @@ export function PlatformFormModal({
         onSubmit={savePlatform}
         key={platform?.id ?? "new"}
       >
-        <Input
-          label="Nome"
-          type="text"
-          id="name"
-          placeholder="Digite o nome da plataforma"
-          defaultValue={platform?.name}
-        />
-        <Input
-          label="URL"
-          type="text"
-          id="url"
-          placeholder="Digite a URL da plataforma"
-          defaultValue={platform?.url}
-        />
-        <Select
-          label="Tipo"
-          id="type"
-          defaultValue={platform?.type ?? ""}
-          placeholder="Selecione o tipo da plataforma"
-          options={PLATFORMS.map((option) => ({
-            label: PLATFORM_LABELS[option],
-            value: option,
-          }))}
-        />
-        <label className="flex items-center gap-2 text-xs text-mist-300">
-          <input
-            type="checkbox"
-            name="ignoreSsl"
-            defaultChecked={platform?.ignoreSsl}
-          />
-          Ignorar erros de certificado SSL/TLS
-        </label>
+        <PlatformFields platform={platform} />
         <div className="mt-1 flex justify-end gap-2">
           <Button
             type="button"

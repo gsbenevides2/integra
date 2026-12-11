@@ -1,4 +1,4 @@
-import { platformBody } from "@server/modules/status-platform/model";
+import { platformBody, supportsIgnoreSsl } from "@server/modules/status-platform/model";
 import { buildSegments } from "@server/modules/status-platform/service/history";
 
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
@@ -38,6 +38,13 @@ test("model validates body", () => {
   expect(platformBody.safeParse({ name: "a", url: "u", type: "nope" }).success).toBe(false);
   expect(platformBody.parse({ name: "a", url: "u", type: "wake" }).ignoreSsl).toBe(false);
   expect(platformBody.parse({ name: "a", url: "u", type: "wake", ignoreSsl: true }).ignoreSsl).toBe(true);
+});
+
+test("ignoreSsl only applies to types that fetch a configurable host", () => {
+  expect(supportsIgnoreSsl("wake")).toBe(true);
+  expect(supportsIgnoreSsl("generic")).toBe(true);
+  expect(supportsIgnoreSsl("shopify")).toBe(false);
+  expect(supportsIgnoreSsl("cloudflare")).toBe(false);
 });
 
 describe("StatusPlatformService", () => {

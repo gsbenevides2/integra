@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from "react";
 
-import type { Platform } from "@server/modules/status-platform/model";
+import { type Platform, supportsIgnoreSsl } from "@server/modules/status-platform/model";
 import { useConfirm } from "@public/components/ConfirmContext";
 import { IconButton } from "@public/components/IconButton";
 import { useToast } from "@public/components/Toast";
@@ -79,7 +79,9 @@ export function Card({
           <p>Nome: {name}</p>
           <p>URL: {url}</p>
           <p>Tipo: {PLATFORM_LABELS[type] ?? type}</p>
-          {ignoreSsl && <p className="text-xs text-mist-400">SSL ignorado</p>}
+          {ignoreSsl && supportsIgnoreSsl(type) && (
+            <p className="text-xs text-mist-400">SSL ignorado</p>
+          )}
         </div>
         <div className="flex flex-col gap-0.5">
           <IconButton
