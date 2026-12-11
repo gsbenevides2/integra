@@ -10,6 +10,7 @@ There is no CLI argument parser (no `--only-run`, `--debug`, `--only`) — the o
 |----------|---------|---------|
 | `NODE_ENV` | `production` enables cron jobs and disables Bun's dev/HMR mode | unset |
 | `ENABLE_CRONS` | `true` runs cron jobs even when `NODE_ENV !== "production"` — use to test one job locally | unset |
+| `ENABLE_DB_SYNC` | `true` pushes the schema at startup even when `NODE_ENV !== "production"` — in production it always runs, before the first request | unset |
 | `USER_UID` | Development-only identity override: the Authentik UID to act as. Both this and `USER_NAME` must be set; only honored when `NODE_ENV` is `development` or `test` (Bun reports an unset `NODE_ENV` as `development`), and ignored whenever a request carries `x-authentik-uid` | unset |
 | `USER_NAME` | Development-only identity override: the username paired with `USER_UID` | unset |
 
@@ -41,12 +42,25 @@ The app trusts the headers the Authentik proxy outpost injects. It never validat
 | `REDIS_URL` | Read implicitly by Bun's built-in `Bun.redis` client — not referenced explicitly in code |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Trace collector base URL (backend spans, and the frontend's proxied spans) |
 | `OTEL_EXPORTER_OTLP_HEADERS` | Auth headers for the above, `key=value` pairs |
+| `ROUTER_OTEL_EXPORTER_OTLP_ENDPOINT` | Optional base URL of a **second** OpenObserve organization that the `tplink.sync` cron retransmits router snapshots to (metrics + log). Unset disables the router telemetry pipeline entirely |
+| `ROUTER_OTEL_EXPORTER_OTLP_HEADERS` | Auth headers for the router organization above, `key=value` pairs |
 | `OTEL_SERVICE_NAME` | Service name shared by traces, logs and metrics (`server/instrumentation/resource.ts`); defaults to `integra` |
 | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | Standard SDK sampling vars, read by the SDK. (`OTEL_SAMPLE_RATE` is **not** a real OTel var and is not read.) Unset = 100% sampling |
 | `PUBLIC_RUM_TOKEN`, `PUBLIC_RUM_SITE`, `PUBLIC_OTEL_ORGANIZATION` | Frontend OpenObserve RUM/logs config (`public/instrumentFrontend.ts`). Also served to the Android app by the public `GET /client-config` (`server/modules/client-config`), so they must be set at runtime too, not only at build time. That route is outside `/api/`, so the authz guard skips it; bypass it in Authentik and Cloudflare as well. |
 | `TZ` | Process timezone |
 
 The HTTP port is hardcoded to `3000` in `server/index.ts` — unlike the old repo, there is no `PORT` env var override.
+
+## Frontend source maps (startup / deploy only)
+
+In production the daemon uploads the maps written by `bun run build:web` to OpenObserve on startup, so RUM Error Tracking resolves minified stack traces (see [Instrumentation](./instrumentation.md)); `bun run sourcemaps:upload` does the same by hand. Both read:
+
+| Variable | Purpose |
+|----------|---------|
+| `PUBLIC_RUM_SITE`, `PUBLIC_OTEL_ORGANIZATION` | The same values the app runs with: the upload goes to `https://<PUBLIC_RUM_SITE>/api/<PUBLIC_OTEL_ORGANIZATION>/sourcemaps` |
+| `OPENOBSERVE_SOURCEMAP_TOKEN` | OpenObserve **API token with the `sourcemaps` RBAC permission** — the RUM client token shipped to browsers cannot write them. Without it the startup upload logs a warning and skips itself |
+| `OPENOBSERVE_SOURCEMAP_USER` | Login paired with that token in the `Basic` auth header; defaults to `default` |
+| `NODE_ENV` | Decides the `env` the maps are tagged with (`production`/`development`), exactly like `GET /client-config` reports it to the browser, and whether the startup upload happens at all |
 
 ## Per-module
 

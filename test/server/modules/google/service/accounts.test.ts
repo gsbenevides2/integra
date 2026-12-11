@@ -5,6 +5,7 @@ import { installDb, restoreDb, state } from "../../../../helpers/google-db";
 installDb();
 const ops = state.ops;
 const { GoogleAccountService } = await import("@server/modules/google/service/accounts");
+const { ALL_SCOPES, GOOGLE_SCOPES } = await import("@server/modules/google/service/scopes");
 
 const env = { ...process.env };
 beforeAll(() => {
@@ -35,19 +36,32 @@ describe("GoogleAccountService", () => {
     let email: string | undefined = "me@x.com";
     oauth2.mockReturnValue({ userinfo: { get: async () => ({ data: { email } }) } });
     getToken.mockResolvedValue({
-      tokens: { refresh_token: "r", access_token: "a", expiry_date: 1000, id_token: "i", token_type: "Bearer" },
+      tokens: { refresh_token: "r", access_token: "a", expiry_date: 1000, id_token: "i", token_type: "Bearer", scope: `${GOOGLE_SCOPES.email} ${GOOGLE_SCOPES.gmailReadonly}` },
     });
     expect(await GoogleAccountService.processCode("c", "http://localhost")).toBe("me@x.com");
-    expect(ops.map((o) => o.op)).toEqual(["insert", "values", "onConflictDoUpdate"]);
-    expect((ops[1]!.args[0] as any).expiryDate).toEqual(new Date(1000));
-    expect((ops[2]!.args[0] as any).set.refreshToken).toBe("r");
+    expect(ops.map((o) => o.op)).toEqual(["select", "from", "where", "limit", "insert", "values", "onConflictDoUpdate"]);
+    const values = ops.find((o) => o.op === "values")!.args[0] as any;
+    const conflict = ops.find((o) => o.op === "onConflictDoUpdate")!.args[0] as any;
+    expect(values.expiryDate).toEqual(new Date(1000));
+    expect(values.scopes).toBe(`${GOOGLE_SCOPES.email} ${GOOGLE_SCOPES.gmailReadonly}`);
+    expect(conflict.set.refreshToken).toBe("r");
 
     ops.length = 0;
     getToken.mockResolvedValue({ tokens: { access_token: "a" } });
     await GoogleAccountService.processCode("c", "http://localhost");
-    expect((ops[1]!.args[0] as any).expiryDate).toBeNull();
-    expect((ops[2]!.args[0] as any).set.refreshToken).toBeUndefined();
-    expect((ops[2]!.args[0] as any).set.expiryDate).toBeNull();
+    expect((ops.find((o) => o.op === "values")!.args[0] as any).expiryDate).toBeNull();
+    expect((ops.find((o) => o.op === "onConflictDoUpdate")!.args[0] as any).set.refreshToken).toBeUndefined();
+    expect((ops.find((o) => o.op === "onConflictDoUpdate")!.args[0] as any).set.expiryDate).toBeNull();
+
+    // An incremental re-consent unions the new scope with the stored one.
+    ops.length = 0;
+    state.result = [{ scopes: GOOGLE_SCOPES.gmailReadonly }];
+    getToken.mockResolvedValue({ tokens: { access_token: "a", scope: GOOGLE_SCOPES.gmailSend } });
+    await GoogleAccountService.processCode("c", "http://localhost");
+    expect((ops.find((o) => o.op === "values")!.args[0] as any).scopes).toBe(
+      `${GOOGLE_SCOPES.gmailReadonly} ${GOOGLE_SCOPES.gmailSend}`,
+    );
+    state.result = [];
 
     email = undefined;
     await expect(GoogleAccountService.processCode("c", "http://localhost")).rejects.toThrow("Email not found");
@@ -92,5 +106,43 @@ describe("GoogleAccountService", () => {
     ops.length = 0;
     all[0]!.authClient.emit("tokens", {});
     expect((ops.find((o) => o.op === "set")!.args[0] as any).expiryDate).toBeNull();
+  });
+
+  test("getAuthUrl with an explicit scope subset, and getScopeAuthUrl", () => {
+    const url = decodeURIComponent(
+      GoogleAccountService.getAuthUrl("http://localhost", [
+        GOOGLE_SCOPES.gmailModify,
+      ]),
+    );
+    expect(url).toContain(GOOGLE_SCOPES.gmailModify);
+    expect(url).not.toContain(GOOGLE_SCOPES.calendarReadonly);
+    expect(url).toContain("include_granted_scopes=true");
+    expect(
+      decodeURIComponent(GoogleAccountService.getScopeAuthUrl("http://x", "calendarWrite")),
+    ).toContain(GOOGLE_SCOPES.calendarWrite);
+  });
+
+  test("missingGroupsFor / hasScopeGroup read the stored scopes", async () => {
+    expect(GoogleAccountService.missingGroupsFor([GOOGLE_SCOPES.email])).toEqual([
+      "calendarRead",
+      "calendarWrite",
+      "gmailRead",
+      "gmailModify",
+      "gmailSend",
+    ]);
+    expect(GoogleAccountService.missingGroupsFor(ALL_SCOPES)).toEqual([]);
+
+    state.result = [{ scopes: GOOGLE_SCOPES.gmailReadonly }];
+    expect(await GoogleAccountService.hasScopeGroup("a@x", "gmailRead")).toBe(true);
+    expect(await GoogleAccountService.hasScopeGroup("a@x", "gmailSend")).toBe(false);
+    state.result = [];
+    expect(await GoogleAccountService.hasScopeGroup("z@x", "gmailRead")).toBe(false);
+  });
+
+  test("listAccountsWithScopes reports coverage", async () => {
+    state.result = [{ email: "a", scopes: ALL_SCOPES.join(" ") }, { email: "b", scopes: null }];
+    const accounts = await GoogleAccountService.listAccountsWithScopes();
+    expect(accounts[0]).toEqual({ email: "a", scopes: ALL_SCOPES, missingGroups: [] });
+    expect(accounts[1]!.missingGroups).toHaveLength(5);
   });
 });

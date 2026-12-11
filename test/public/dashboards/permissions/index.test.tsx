@@ -3,11 +3,15 @@ import "@public/components/GlobalDrawerContext";
 
 import React from "react";
 
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import { fail, malformed, useApi } from "../../../helpers/dash-api";
 import { renderWithMe } from "../../../helpers/me";
+
+// Every wait here follows an async fetch; the default 1s is too tight on a
+// loaded CI runner, where a mock round-trip can take longer.
+configure({ asyncUtilTimeout: 5000 });
 
 const MANAGER = "POST /api/permissions/users/:id/route-grants";
 
@@ -309,12 +313,19 @@ test("surfaces failed resource grants and removals", async () => {
   };
   await renderLoaded();
   fireEvent.click(screen.getByLabelText("Ler frente"));
-  await screen.findByText("boom");
+  // Anchor on the request, not the toast: a toast lasts 4s, so on a slow runner
+  // it can expire before a later assertion sees it.
+  await waitFor(() => expect(posts("/resource-grants").length).toBe(1));
   await waitFor(() =>
     expect(screen.getByLabelText("Ler Job").getAttribute("aria-pressed")).toBe("true"),
   );
+  // "Ler Job" is already granted, so this click removes it (a DELETE) and its
+  // failure surfaces too.
   fireEvent.click(screen.getByLabelText("Ler Job"));
-  await waitFor(() => expect(screen.getAllByText("boom").length).toBe(2));
+  await waitFor(() => expect(deletes("/resource-grants/").length).toBe(1));
+  // Both clicks happened back-to-back, so both toasts are on screen now (the
+  // mocked fetch resolves in microtasks).
+  expect(screen.getAllByText("boom").length).toBe(2);
 });
 
 test("orphaned grants can be removed but not granted", async () => {
@@ -480,6 +491,8 @@ test("surfaces failed and rejected route grants", async () => {
   await renderLoaded();
   fireEvent.click(screen.getByRole("tab", { name: /Rotas/ }));
   fireEvent.click(within(section("Other")).getByRole("switch"));
+  // Anchor on the request, not the toast (a toast lasts 4s).
+  await waitFor(() => expect(posts("/route-grants").length).toBe(1));
   await screen.findByText("boom");
 
   cfg.malformedRouteGrant = true;

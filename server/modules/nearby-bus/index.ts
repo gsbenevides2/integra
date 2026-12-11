@@ -3,8 +3,7 @@ import { authz } from "@server/shared/authz";
 import Elysia from "elysia";
 import { z } from "zod";
 
-import { fetchAllLines } from "./service/emtu";
-import { findNearbyStops } from "./service/eta";
+import { nearbyStopsAt } from "./service/eta";
 
 export const nearbyBusRoutes = new Elysia({
   prefix: "/api/nearby-bus",
@@ -27,7 +26,7 @@ export const nearbyBusRoutes = new Elysia({
   .get(
     "/",
     async ({ query }) => ({
-      stops: findNearbyStops(await fetchAllLines(), [query.lat, query.lng]),
+      stops: await nearbyStopsAt([query.lat, query.lng]),
     }),
     {
       query: z.object({

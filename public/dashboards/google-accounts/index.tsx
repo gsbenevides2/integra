@@ -16,9 +16,16 @@ import {
 import { getGoogleAccountsEdenClient } from "./client";
 import { GoogleAccountCard } from "./component/Card";
 
+/** The scope coverage the accounts route returns per account. */
+export interface GoogleAccountSummary {
+  email: string;
+  scopes: string[];
+  missingGroups: string[];
+}
+
 export function GoogleAccountsDashboard() {
   const { showToast } = useToast();
-  const [accounts, setAccounts] = useState<string[]>([]);
+  const [accounts, setAccounts] = useState<GoogleAccountSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const globalDrawer = useGlobalDrawer();
 
@@ -83,11 +90,11 @@ export function GoogleAccountsDashboard() {
         <p className="text-sm text-mist-300">Nenhuma conta linkada.</p>
       ) : (
         <div className="flex stagger-in flex-col gap-2">
-          {accounts.map((email) => (
+          {accounts.map((account) => (
             <GoogleAccountCard
-              key={email}
-              email={email}
-              onDeleted={fetchAccounts}
+              key={account.email}
+              account={account}
+              onChanged={fetchAccounts}
             />
           ))}
         </div>

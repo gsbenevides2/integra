@@ -142,10 +142,13 @@ export const frigateRoutes = new Elysia({
   .get(
     "/cameras/:name/state",
     async ({ params }) => {
-      const [ptz, config] = await Promise.all([
+      const [ptzInfo, config] = await Promise.all([
         frigateFetch(`/api/${params.name}/ptz/info`).then(async (res) =>
           res.ok
-            ? ((await res.json()) as { features: string[]; presets: string[] })
+            ? ((await res.json()) as {
+                features?: string[];
+                presets?: string[];
+              })
             : null,
         ),
         cameraLiveConfig(params.name),
@@ -158,6 +161,13 @@ export const frigateRoutes = new Elysia({
           config?.[key] === true,
         ]),
       );
+      // A camera Frigate can't reach answers 200 with `{}` (no keys at all), and
+      // presets are optional even when the PTZ features are there. Both used to
+      // reach the live tab as `{ ptz: {} }` and crash it on `ptz.presets.length`.
+      const ptzFeatures = ptzInfo?.features ?? [];
+      const ptz = ptzFeatures.length
+        ? { features: ptzFeatures, presets: ptzInfo?.presets ?? [] }
+        : null;
       return { ptz, features };
     },
     {
@@ -237,6 +247,57 @@ export const frigateRoutes = new Elysia({
       },
       params: z.object({ name: cameraName }),
       query: z.object({ timezone: z.string().regex(/^[\w/+-]+$/).optional() }),
+    },
+  )
+  .get(
+    "/cameras/:name/motion",
+    ({ params, query, request }) =>
+      proxyFrigate(
+        `/api/review/activity/motion?${new URLSearchParams({
+          cameras: params.name,
+          after: String(query.after),
+          before: String(query.before),
+          scale: String(query.scale),
+        })}`,
+        request,
+      ),
+    {
+      detail: {
+        summary: "Camera Motion Activity",
+        description:
+          "Motion of the camera's recordings in `scale`-second buckets, 0-100 relative to each hour's peak. Buckets without recordings are omitted.",
+      },
+      params: z.object({ name: cameraName }),
+      query: z.object({
+        after: z.coerce.number(),
+        before: z.coerce.number(),
+        scale: z.coerce.number().int().min(1).max(3600).default(30),
+      }),
+    },
+  )
+  .get(
+    "/cameras/:name/review",
+    ({ params, query, request }) =>
+      proxyFrigate(
+        `/api/review?${new URLSearchParams({
+          cameras: params.name,
+          after: String(query.after),
+          before: String(query.before),
+          limit: "500",
+        })}`,
+        request,
+      ),
+    {
+      detail: {
+        summary: "Camera Review Segments",
+        description:
+          "Alert and detection segments of the camera overlapping the range, newest first.",
+      },
+      params: z.object({ name: cameraName }),
+      query: z.object({
+        after: z.coerce.number(),
+        before: z.coerce.number(),
+      }),
     },
   )
   .get(

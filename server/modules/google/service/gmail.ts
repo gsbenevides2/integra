@@ -9,6 +9,43 @@ export interface EmailSummary {
   isUnread: boolean;
 }
 
+export interface EmailLabel {
+  id: string;
+  name: string;
+}
+
+export interface SendInput {
+  to: string[];
+  subject: string;
+  body: string;
+  cc?: string[];
+  bcc?: string[];
+  /** Send as a reply, threading it under this message id. */
+  replyToMessageId?: string;
+}
+
+/** RFC 2047-encodes a header value so accents survive non-ASCII subjects. */
+function encodeHeader(value: string): string {
+  // eslint-disable-next-line no-control-regex
+  return /^[\x00-\x7F]*$/.test(value)
+    ? value
+    : `=?UTF-8?B?${Buffer.from(value, "utf-8").toString("base64")}?=`;
+}
+
+/** Builds a raw MIME message for `users.messages.send`. */
+function buildRawMessage(input: SendInput, inReplyTo?: string): string {
+  const headers = [
+    `To: ${input.to.join(", ")}`,
+    ...(input.cc?.length ? [`Cc: ${input.cc.join(", ")}`] : []),
+    ...(input.bcc?.length ? [`Bcc: ${input.bcc.join(", ")}`] : []),
+    `Subject: ${encodeHeader(input.subject)}`,
+    ...(inReplyTo ? [`In-Reply-To: ${inReplyTo}`, `References: ${inReplyTo}`] : []),
+    "MIME-Version: 1.0",
+    'Content-Type: text/plain; charset="UTF-8"',
+  ];
+  return `${headers.join("\r\n")}\r\n\r\n${input.body}`;
+}
+
 export interface EmailContent extends EmailSummary {
   body: string;
 }
@@ -85,6 +122,78 @@ export abstract class GmailService {
     }
 
     return { ...summarize(data), body };
+  }
+
+  /** Every label (system and user) on the mailbox, for the model to pick ids. */
+  static async listLabels(email: string): Promise<EmailLabel[]> {
+    const { authClient } = await GoogleAccountService.getClient(email);
+    const gmail = google.gmail({ version: "v1", auth: authClient });
+    const { data } = await gmail.users.labels.list({ userId: "me" });
+    return (data.labels ?? [])
+      .filter((label) => Boolean(label.id))
+      .map((label) => ({ id: label.id!, name: label.name ?? label.id! }));
+  }
+
+  /** Adds and/or removes labels on one message. */
+  static async modifyLabels(
+    email: string,
+    messageId: string,
+    add: string[],
+    remove: string[],
+  ): Promise<void> {
+    const { authClient } = await GoogleAccountService.getClient(email);
+    const gmail = google.gmail({ version: "v1", auth: authClient });
+    await gmail.users.messages.modify({
+      userId: "me",
+      id: messageId,
+      requestBody: { addLabelIds: add, removeLabelIds: remove },
+    });
+  }
+
+  /** Marks one message read or unread. */
+  static async setRead(
+    email: string,
+    messageId: string,
+    read: boolean,
+  ): Promise<void> {
+    await GmailService.modifyLabels(
+      email,
+      messageId,
+      read ? [] : ["UNREAD"],
+      read ? ["UNREAD"] : [],
+    );
+  }
+
+  /** Moves a message back to the inbox (undoing an archive). */
+  static async moveToInbox(email: string, messageId: string): Promise<void> {
+    await GmailService.modifyLabels(email, messageId, ["INBOX"], []);
+  }
+
+  /** Sends a message (or a threaded reply) and returns the new message id. */
+  static async send(email: string, input: SendInput): Promise<string> {
+    const { authClient } = await GoogleAccountService.getClient(email);
+    const gmail = google.gmail({ version: "v1", auth: authClient });
+    let threadId: string | undefined;
+    let inReplyTo: string | undefined;
+    if (input.replyToMessageId) {
+      const { data } = await gmail.users.messages.get({
+        userId: "me",
+        id: input.replyToMessageId,
+        format: "metadata",
+        metadataHeaders: ["Message-ID"],
+      });
+      threadId = data.threadId ?? undefined;
+      inReplyTo = findHeader(data, "Message-ID") || undefined;
+    }
+    const raw = buildRawMessage(input, inReplyTo);
+    const { data } = await gmail.users.messages.send({
+      userId: "me",
+      requestBody: {
+        raw: Buffer.from(raw, "utf-8").toString("base64url"),
+        ...(threadId ? { threadId } : {}),
+      },
+    });
+    return data.id ?? "";
   }
 
   static async findLabelId(

@@ -9,8 +9,9 @@ import {
   RADIUS_M,
   STALE_MS,
 } from "../model";
+import { fetchAllLines } from "./emtu";
 
-type Point = [lat: number, lng: number];
+export type Point = [lat: number, lng: number];
 
 const EARTH_M = 6_371_000;
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -107,6 +108,18 @@ export function nextDepartures(route: PortalRoute, now: Date): Arrival[] {
     .filter((d) => d.at >= minutes)
     .slice(0, MAX_ARRIVALS)
     .map((d) => ({ source: "schedule" as const, etaMin: d.at - minutes, time: d.time }));
+}
+
+/**
+ * Live/scheduled arrivals for the EMTU lines within walking distance of a
+ * position. Fetches the lines itself so the route and the assistant tool share
+ * one entry point.
+ */
+export async function nearbyStopsAt(
+  pos: Point,
+  now = new Date(),
+): Promise<NearbyStop[]> {
+  return findNearbyStops(await fetchAllLines(), pos, now);
 }
 
 export function findNearbyStops(lines: PortalLine[], pos: Point, now = new Date()): NearbyStop[] {

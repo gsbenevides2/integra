@@ -1,8 +1,11 @@
+import { birthdayTools } from "./birthday";
 import { calendarTools } from "./calendar";
 import { cronTools } from "./crons";
+import { gmailTools } from "./gmail";
 import type { ToolContext } from "./guard";
 import { imageTools } from "./images";
 import { statusTools } from "./status";
+import { transitTools } from "./transit";
 import { tuyaTools } from "./tuya";
 
 export type { ToolContext } from "./guard";
@@ -13,6 +16,9 @@ export function buildTools(ctx: ToolContext) {
     ...tuyaTools(ctx),
     ...statusTools(ctx),
     ...calendarTools(ctx),
+    ...gmailTools(ctx),
+    ...birthdayTools(ctx),
+    ...transitTools(ctx),
     ...cronTools(ctx),
     ...imageTools(ctx),
   ];
