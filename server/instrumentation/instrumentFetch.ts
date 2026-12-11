@@ -44,6 +44,8 @@ type PreconnectOptions = Parameters<typeof globalThis.fetch.preconnect>["1"];
  */
 export interface InstrumentedInit extends RequestInit {
   skipInstrumentation?: boolean;
+  /** Bun-only TLS options (e.g. `rejectUnauthorized`), forwarded to the real fetch. */
+  tls?: { rejectUnauthorized?: boolean };
 }
 
 export function instrumentFetch(): void {
@@ -103,8 +105,12 @@ export function instrumentFetch(): void {
             set: (carrier, key, value) => carrier.set(key, value),
           });
 
+          // Bun-only options such as `tls` are not kept on a Request object, so
+          // the rebuilt Request loses them; pass them again on the actual fetch.
+          const bunOptions = init?.tls ? { tls: init.tls } : undefined;
           const response = await originalFetch(
             new Request(request, { headers }),
+            bunOptions,
           );
 
           statusCode = response.status;

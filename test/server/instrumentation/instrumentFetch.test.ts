@@ -73,6 +73,15 @@ test("skipInstrumentation and OTLP host go straight to original fetch", async ()
   expect((calls as unknown[][])[1]![0]).toBe("http://otel.local:4318/v1/traces");
 });
 
+test("Bun tls option survives the rebuilt Request", async () => {
+  respond = () => new Response("secure");
+  (calls as unknown[]).length = 0;
+  const tls = { rejectUnauthorized: false };
+  await fetch("https://status.example.com/api", { tls } as RequestInit);
+  const [, init] = (calls as unknown[][])[0]!;
+  expect((init as { tls: unknown }).tls).toBe(tls);
+});
+
 test("peekBody tolerates an unreadable body", async () => {
   const res = new Response("x");
   await res.text(); // body now used -> clone().text() throws
