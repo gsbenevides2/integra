@@ -57,6 +57,46 @@ async function ensureOk(response: Response, provider = "OpenRouter"): Promise<Re
   return response;
 }
 
+/**
+ * ElevenLabs rejects more concurrent requests than the plan allows (429
+ * `too_many_concurrent_requests`, 3 on the lower tiers). Each reply is split
+ * into pieces that are synthesised in parallel, so the calls are gated here,
+ * one process-wide pool for the one API key. Leaves headroom under the limit.
+ */
+const ELEVENLABS_MAX_CONCURRENT = 2;
+/** Backoff for a 429 that still gets through (e.g. another client of the key). */
+const ELEVENLABS_RETRY_DELAYS_MS = [250, 750];
+
+let elevenLabsInFlight = 0;
+const elevenLabsWaiting: Array<() => void> = [];
+
+async function acquireElevenLabsSlot(): Promise<void> {
+  if (elevenLabsInFlight < ELEVENLABS_MAX_CONCURRENT) {
+    elevenLabsInFlight++;
+    return;
+  }
+  // The slot is handed over directly to the next waiter, so the count stays put.
+  await new Promise<void>((resolve) => elevenLabsWaiting.push(resolve));
+}
+
+function releaseElevenLabsSlot(): void {
+  const next = elevenLabsWaiting.shift();
+  if (next) next();
+  else elevenLabsInFlight--;
+}
+
+/** Fetches a complete mp3 from ElevenLabs, retrying 429s with a short backoff. */
+async function fetchElevenLabsAudio(url: string, init: RequestInit): Promise<ArrayBuffer> {
+  let attempt = 0;
+  let response = await fetch(url, init);
+  while (response.status === 429 && attempt < ELEVENLABS_RETRY_DELAYS_MS.length) {
+    await new Promise((resolve) => setTimeout(resolve, ELEVENLABS_RETRY_DELAYS_MS[attempt]));
+    attempt++;
+    response = await fetch(url, init);
+  }
+  return (await ensureOk(response, "ElevenLabs")).arrayBuffer();
+}
+
 interface ElevenLabsVoice {
   apiKey: string;
   voiceId: string;
@@ -161,7 +201,14 @@ export abstract class AudioService {
           body: JSON.stringify(elevenLabsBody(text, voice.model)),
           skipInstrumentation: true,
         };
-        return ensureOk(await fetch(url, init), "ElevenLabs");
+        // Buffered while holding the slot: the reply is a short mp3, and the
+        // slot has to cover the whole generation, not just the headers.
+        await acquireElevenLabsSlot();
+        try {
+          return new Response(await fetchElevenLabsAudio(url, init));
+        } finally {
+          releaseElevenLabsSlot();
+        }
       },
     );
   }
