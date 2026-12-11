@@ -21,6 +21,7 @@ const row = (id: string, status: "OK" | "DOWN" | null, extra = {}) => ({
   name: `Plat ${id}`,
   url: `https://${id}.test`,
   type: PLATFORMS[0],
+  ignoreSsl: false,
   status,
   problemDescription: status === "DOWN" ? "it broke" : null,
   lastCheckedAt: null,
@@ -139,7 +140,7 @@ describe("StatusPlatformDashboard", () => {
     select.value = PLATFORMS[0];
     submit();
     await screen.findByText("Plataforma salva");
-    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ name: "N", type: PLATFORMS[0], url: "https://n.test" });
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ name: "N", type: PLATFORMS[0], url: "https://n.test", ignoreSsl: false });
 
     writeFail = true;
     fireEvent.click(screen.getAllByText("Adicionar plataforma")[0]!.closest("button")!);
@@ -155,6 +156,33 @@ describe("StatusPlatformDashboard", () => {
     fireEvent.click(
       within(screen.getByRole("dialog", { name: "Adicionar plataforma" })).getByText("Cancelar"),
     );
+  });
+
+  test("SSL option is offered only for types that honour it", async () => {
+    listReply = [
+      row("1", "OK", { type: "shopify", ignoreSsl: true }),
+      row("2", "OK", { type: "wake", ignoreSsl: true }),
+    ];
+    renderWithProviders(<Dashboard />);
+    await screen.findByText("Nome: Plat 1");
+    // shopify ignores the flag, so its card must not claim the SSL check was skipped
+    expect(screen.getAllByText("SSL ignorado")).toHaveLength(1);
+
+    fireEvent.click(screen.getAllByText("Adicionar plataforma")[0]!.closest("button")!);
+    field("Nome").value = "N";
+    field("URL").value = "https://n.test";
+    fireEvent.change(field("Tipo"), { target: { value: "wake" } });
+    fireEvent.click(screen.getByLabelText(/Ignorar erros/));
+    fireEvent.change(field("Tipo"), { target: { value: "shopify" } });
+    expect(screen.queryByLabelText(/Ignorar erros/)).toBeNull();
+    submit();
+    await screen.findByText("Plataforma salva");
+    expect(calls.filter((c) => c.method === "POST").at(-1)!.body).toEqual({
+      name: "N",
+      type: "shopify",
+      url: "https://n.test",
+      ignoreSsl: false,
+    });
   });
 
   test("edit flow success and failure", async () => {
