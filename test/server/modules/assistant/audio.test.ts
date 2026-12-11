@@ -152,3 +152,68 @@ describe("AudioService with ElevenLabs", () => {
     );
   });
 });
+
+describe("AudioService ElevenLabs rate limits", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const useElevenLabs = () => {
+    process.env.ELEVENLABS_API_KEY = "sk_test";
+    process.env.ELEVENLABS_VOICE_ID = "GM2UA3fbsIaLHcswCDX9";
+  };
+
+  test("never has more than two requests in flight; the rest wait their turn", async () => {
+    useElevenLabs();
+    let inFlight = 0;
+    let peak = 0;
+    const finish: Array<() => void> = [];
+    globalThis.fetch = (async () => {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      await new Promise<void>((resolve) => finish.push(resolve));
+      inFlight--;
+      return new Response("mp3");
+    }) as unknown as typeof fetch;
+
+    // One reply per sentence, as the client sends them when a reply is long.
+    const replies = Array.from({ length: 5 }, () => AudioService.speech("Oi"));
+    let completed = 0;
+    while (completed < replies.length) {
+      await settle();
+      const next = finish.shift();
+      if (next) {
+        next();
+        completed++;
+      }
+    }
+    const bodies = await Promise.all(replies.map(async (reply) => (await reply).text()));
+    expect(bodies).toEqual(["mp3", "mp3", "mp3", "mp3", "mp3"]);
+    expect(peak).toBe(2);
+  });
+
+  test("retries a 429 with a backoff and returns the audio", async () => {
+    useElevenLabs();
+    const statuses = [429, 200];
+    let attempts = 0;
+    globalThis.fetch = (async () => {
+      attempts++;
+      const status = statuses.shift()!;
+      return status === 200 ? new Response("mp3") : new Response("busy", { status });
+    }) as unknown as typeof fetch;
+
+    expect(await (await AudioService.speech("Oi")).text()).toBe("mp3");
+    expect(attempts).toBe(2);
+  });
+
+  test("gives up after the last retry and names ElevenLabs", async () => {
+    useElevenLabs();
+    let attempts = 0;
+    globalThis.fetch = (async () => {
+      attempts++;
+      return new Response("too many concurrent requests", { status: 429 });
+    }) as unknown as typeof fetch;
+
+    await expect(AudioService.speech("Oi")).rejects.toThrow(
+      "ElevenLabs audio request failed: 429 too many concurrent requests",
+    );
+    expect(attempts).toBe(3);
+  });
+});
