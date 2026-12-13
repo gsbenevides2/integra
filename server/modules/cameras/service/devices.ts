@@ -25,10 +25,16 @@ export const CONFIG_ITEMS = [
   "AVEnc.Encode",
   "NetWork.AlarmServer",
   "NetWork.Nat",
+  "Camera.Param",
+  "AVEnc.VideoColor",
+  "Detect.MotionDetect",
+  "Record",
+  "Uart.PTZPreset",
 ] as const;
 
 /** After a wrong password, no new login for this long: the camera locks the user after a few failures. */
 export const LOGIN_BLOCK_MS = 15 * 60 * 1000;
+const LOG_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const blockedUntil = new Map<string, number>();
 // one DVRIP session per camera at a time, so parallel requests cannot both try a wrong password
 const inFlight = new Set<string>();
@@ -72,6 +78,31 @@ export async function connect<T>(
     }
   }
   throw failure;
+}
+
+/**
+ * Read-modify-write of config items, in order. An item the firmware lacks
+ * (a camera reply such as Ret 607) is skipped; any other failure stops and
+ * says what had already been written.
+ */
+export function configPatcher(client: DvripClient) {
+  const applied: string[] = [];
+  const skipped: string[] = [];
+  const patch = async <T>(name: string, change: (config: T) => unknown) => {
+    try {
+      const config = (await client.getConfig(name).catch((e) => {
+        if (cameraReplied(e)) return null;
+        throw e;
+      })) as T | null;
+      if (config === null) return void skipped.push(name);
+      await client.setConfig(name, change(config));
+      applied.push(name);
+    } catch (error) {
+      // the camera may already hold part of the change: say which
+      throw new DvripError(`${(error as Error).message} (já gravado: ${applied.join(", ") || "nada"})`);
+    }
+  };
+  return { patch, applied, skipped };
 }
 
 export abstract class CameraDeviceService {
@@ -130,9 +161,83 @@ export abstract class CameraDeviceService {
     blockedUntil.delete(id);
   }
 
+  /** The camera linked to a Frigate camera, without its password; null when none is. */
+  static async byFrigate(frigateCamera: string) {
+    const [row] = await CameraDeviceService.select(eq(cameraDevices.frigateCamera, frigateCamera));
+    return row ? { ...row.camera, password: undefined, name: row.name } : null;
+  }
+
   /**
-   * Logs in over DVRIP and reads SystemInfo, the config items in CONFIG_ITEMS
-   * and the internal log (OPLogQuery). An item the firmware does not support
+   * Registers (or updates) every camera of Frigate's config.yaml
+   * (FRIGATE_CONFIG_PATH, mounted read-only) that has an `onvif` block: its
+   * host is matched to a TP-Link interface, and user/password are taken from
+   * the block. The password is kept only after one test login works (the
+   * stored "already hashed" flag is reused), so a wrong one never replaces a
+   * good one; the Frigate link is saved either way when the device exists.
+   */
+  static async importFromFrigate(now = Date.now()) {
+    const config = Bun.YAML.parse(await Bun.file(safeEnvGet("FRIGATE_CONFIG_PATH")).text()) as {
+      cameras?: Record<string, { onvif?: { host?: string; user?: string; password?: unknown } }>;
+    };
+    const results: { frigate: string; name?: string; status: string }[] = [];
+    for (const [frigate, camera] of Object.entries(config.cameras ?? {})) {
+      const onvif = camera.onvif;
+      if (!onvif?.host || !onvif.user || onvif.password === undefined) {
+        results.push({ frigate, status: "sem bloco onvif completo no Frigate" });
+        continue;
+      }
+      const [iface] = await db
+        .select({ deviceId: tplinkInterfaces.deviceId })
+        .from(tplinkInterfaces)
+        .where(eq(tplinkInterfaces.ip, onvif.host));
+      if (!iface) {
+        results.push({ frigate, status: `nenhum aparelho do TP-Link com o IP ${onvif.host}` });
+        continue;
+      }
+      const [existing] = await CameraDeviceService.select(eq(cameraDevices.tplinkDeviceId, iface.deviceId));
+      const id = existing?.camera.id;
+      const name = existing?.name;
+      if (id && (blockedUntil.get(id) ?? 0) > now) {
+        results.push({ frigate, name, status: "login bloqueado após senha incorreta; tente mais tarde" });
+        continue;
+      }
+      const creds = {
+        port: existing?.camera.port ?? 34567,
+        username: onvif.user,
+        password: String(onvif.password),
+        passwordHashed: existing?.camera.passwordHashed ?? false,
+      };
+      const interfaces = await db
+        .select({ ip: tplinkInterfaces.ip })
+        .from(tplinkInterfaces)
+        .where(eq(tplinkInterfaces.deviceId, iface.deviceId));
+      const login = await connect(creds, interfaces.map((i) => i.ip), async () => true).catch((error: Error) => error);
+      if (login instanceof Error) {
+        if (id) await db.update(cameraDevices).set({ frigateCamera: frigate }).where(eq(cameraDevices.id, id));
+        const wrong = login instanceof DvripError && login.ret === RET_WRONG_PASSWORD;
+        if (wrong && id) blockedUntil.set(id, now + LOGIN_BLOCK_MS);
+        results.push({
+          frigate,
+          name,
+          status: wrong ? "a câmera recusou a senha do Frigate; credenciais mantidas" : `a câmera não respondeu: ${login.message}`,
+        });
+        continue;
+      }
+      const values = { ...creds, password: await encryptRouterPassword(creds.password), frigateCamera: frigate };
+      if (id) {
+        await db.update(cameraDevices).set(values).where(eq(cameraDevices.id, id));
+        blockedUntil.delete(id);
+      } else {
+        await db.insert(cameraDevices).values({ ...values, tplinkDeviceId: iface.deviceId });
+      }
+      results.push({ frigate, name, status: id ? "atualizada" : "cadastrada" });
+    }
+    return results;
+  }
+
+  /**
+   * Logs in over DVRIP and reads SystemInfo, the config items in CONFIG_ITEMS,
+   * the SD card (StorageInfo) and the internal log (OPLogQuery). An item the firmware does not support
    * comes back as `{ error }` instead of failing the whole read. Null when the
    * camera is not registered. A wrong
    * password blocks new logins to this camera for LOGIN_BLOCK_MS.
@@ -145,10 +250,12 @@ export abstract class CameraDeviceService {
       };
       await read("SystemInfo", async () => (await client.request(MSG.SYSINFO, { Name: "SystemInfo" })).SystemInfo);
       for (const name of CONFIG_ITEMS) await read(name, () => client.getConfig(name));
+      await read("StorageInfo", async () => (await client.command(MSG.SYSINFO, "StorageInfo", undefined)).StorageInfo);
       await read("OPLogQuery", async () => {
         const reply = await client.request(MSG.LOG_QUERY, {
           Name: "OPLogQuery",
-          OPLogQuery: { BeginTime: "2000-01-01 00:00:00", EndTime: "2037-12-31 23:59:59", LogPosition: 0, Type: "LogAll" },
+          // the camera answers at most 128 entries from BeginTime: the last week, not the oldest ones
+          OPLogQuery: { BeginTime: `${new Date(now - LOG_WINDOW_MS).toISOString().slice(0, 10)} 00:00:00`, EndTime: "2037-12-31 23:59:59", LogPosition: 0, Type: "LogAll" },
         });
         return reply.OPLogQuery ?? [];
       });
@@ -204,33 +311,18 @@ export abstract class CameraDeviceService {
    */
   static async applyNetworkSettings(id: string, input: NetworkSettingsInput, now = Date.now()) {
     return CameraDeviceService.session(id, "cameras.applyNetworkSettings", now, async (client) => {
-      const applied: string[] = [];
-      const skipped: string[] = [];
-      const patch = async (name: string, change: (config: Record<string, unknown>) => Record<string, unknown>) => {
-        try {
-          const config = (await client.getConfig(name).catch((e) => {
-            if (cameraReplied(e)) return null;
-            throw e;
-          })) as Record<string, unknown> | null;
-          if (!config) return void skipped.push(name);
-          await client.setConfig(name, change(config));
-          applied.push(name);
-        } catch (error) {
-          // the camera may already hold part of the change: say which
-          throw new DvripError(`${(error as Error).message} (já gravado: ${applied.join(", ") || "nada"})`);
-        }
-      };
-
-      if (input.disableUpnp) await patch("NetWork.Upnp", (c) => ({ ...c, Enable: false }));
+      const { patch, applied, skipped } = configPatcher(client);
+      type Config = Record<string, unknown>;
+      if (input.disableUpnp) await patch<Config>("NetWork.Upnp", (c) => ({ ...c, Enable: false }));
       if (input.disableCloud) {
-        await patch("NetWork.Nat", (c) => ({ ...c, NatEnable: false }));
+        await patch<Config>("NetWork.Nat", (c) => ({ ...c, NatEnable: false }));
         for (const name of ["NetWork.XMHeartBeat", "NetWork.TUTKIOTC", "NetWork.CloudStorage"]) {
-          await patch(name, (c) => ({ ...c, Enable: false }));
+          await patch<Config>(name, (c) => ({ ...c, Enable: false }));
         }
       }
       if (input.ntpServer) {
         const server = input.ntpServer;
-        await patch("NetWork.NetNTP", (c) => ({
+        await patch<Config>("NetWork.NetNTP", (c) => ({
           ...c,
           Enable: true,
           Server: { ...(c.Server as object), Name: server },
@@ -242,7 +334,11 @@ export abstract class CameraDeviceService {
   }
 
   /** Logs in to a registered camera and runs `fn`; null when the camera does not exist. */
-  private static async session<T>(
+  /**
+   * Runs `fn` in a DVRIP session with the camera: one session per camera at a
+   * time, refused while a wrong-password block holds. Null when not registered.
+   */
+  static async session<T>(
     id: string,
     spanName: string,
     now: number,

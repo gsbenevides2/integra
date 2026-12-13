@@ -7,6 +7,7 @@ import { ArrowLeftIcon, ArrowTopRightOnSquareIcon } from "@heroicons/react/24/ou
 
 import { getFrigateEdenClient } from "../../client";
 import { ControlsTab } from "./ControlsTab";
+import { DeviceTab } from "./device/DeviceTab";
 import { EventsTab } from "./EventsTab";
 import { HistoryTab } from "./HistoryTab";
 import { LiveTab } from "./LiveTab";
@@ -16,6 +17,7 @@ const TABS = [
   ["events", "Eventos"],
   ["history", "Histórico"],
   ["controls", "Controles"],
+  ["device", "Aparelho"],
 ] as const;
 
 type Tab = (typeof TABS)[number][0];
@@ -51,7 +53,10 @@ export function CameraPage({
           <IconButton onClick={onBack} aria-label="Voltar">
             <ArrowLeftIcon className="size-5" />
           </IconButton>
-          <h1 className="text-xl first-letter:uppercase">{name}</h1>
+          <h1 className="
+            text-xl
+            first-letter:uppercase
+          ">{name}</h1>
         </div>
         <a
           href={`/api/frigate/cameras/${name}/goToFrigate`}
@@ -71,7 +76,7 @@ export function CameraPage({
         onChange={setTab}
         className="
           rounded-lg bg-gray-800 text-sm
-          sm:max-w-md
+          sm:max-w-xl
         "
         pillClassName="rounded-md bg-gray-950"
         buttonClassName="px-3 py-1.5"
@@ -81,6 +86,7 @@ export function CameraPage({
         {tab === "events" && <EventsTab name={name} />}
         {tab === "history" && <HistoryTab name={name} />}
         {tab === "controls" && <ControlsTab name={name} state={state} />}
+        {tab === "device" && <DeviceTab name={name} />}
       </div>
     </div>
   );

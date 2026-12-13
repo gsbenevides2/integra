@@ -395,3 +395,9 @@ test("history tab asks for the summary in the viewer's timezone", async () => {
   await screen.findByText("Sem gravações.");
   expect(m.calls.find((c) => c.path.endsWith("/summary"))!.query.get("timezone")).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
 });
+
+test("device tab shows the camera device behind the Frigate camera", async () => {
+  open({ "GET /api/cameras/devices/by-frigate/cam": () => fail });
+  tab("Aparelho");
+  await screen.findByText("Aparelho não ligado");
+});
