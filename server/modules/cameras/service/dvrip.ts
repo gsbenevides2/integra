@@ -8,11 +8,13 @@ export const MSG = {
   LOGIN: 1000,
   LOGOUT: 1001,
   SYSINFO: 1020,
+  CONFIG_SET: 1040,
   CONFIG_GET: 1042,
   LOG_QUERY: 1442,
 } as const;
 
-const RET_OK = new Set([100, 515]);
+// 603/604: saved, takes full effect after an app restart / reboot
+const RET_OK = new Set([100, 515, 603, 604]);
 export const RET_WRONG_PASSWORD = 203;
 
 /** Thrown when the camera answers with a non-OK `Ret`. */
@@ -68,6 +70,8 @@ export interface DvripClient {
   request(msgId: number, body: Record<string, unknown>): Promise<Record<string, unknown>>;
   /** Reads one config item (msgId 1042) and returns its value. */
   getConfig(name: string): Promise<unknown>;
+  /** Writes one config item (msgId 1040). */
+  setConfig(name: string, value: unknown): Promise<void>;
 }
 
 /**
@@ -145,6 +149,9 @@ export async function withDvrip<T>(
       getConfig: async (name) => {
         const body = check(name, await client.request(MSG.CONFIG_GET, { Name: name }));
         return body[name];
+      },
+      setConfig: async (name, value) => {
+        check(name, await client.request(MSG.CONFIG_SET, { Name: name, [name]: value }));
       },
     };
     const result = await fn(client);

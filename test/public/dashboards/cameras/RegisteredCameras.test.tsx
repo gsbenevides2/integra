@@ -20,7 +20,9 @@ const calls = useApi({
   "PUT /api/cameras/devices/:id": () => write,
   "DELETE /api/cameras/devices/:id": () => write,
   "GET /api/cameras/devices/:id/info": () => info,
+  "POST /api/cameras/devices/:id/alarms": () => alarms,
 });
+let alarms: unknown = { enabled: ["Alarm.NetAbort"], skipped: [] };
 
 afterEach(() => {
   cleanup();
@@ -32,6 +34,32 @@ afterEach(() => {
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 describe("RegisteredCameras", () => {
+  test("enables alarms only after confirming and reports what was skipped", async () => {
+    renderWithProviders(<RegisteredCameras />);
+    fireEvent.click(await screen.findByText("Ativar alarmes"));
+    fireEvent.click(await screen.findByText("Cancelar"));
+    expect(calls.some((c) => c.path.endsWith("/alarms"))).toBe(false);
+
+    fireEvent.click(screen.getByText("Ativar alarmes"));
+    fireEvent.click(await screen.findByText("Confirmar"));
+    await screen.findByText("Alarmes ativados");
+
+    alarms = { enabled: [], skipped: ["Alarm.LoginFailed"] };
+    fireEvent.click(screen.getByText("Ativar alarmes"));
+    fireEvent.click(await screen.findByText("Confirmar"));
+    await screen.findByText("Alarmes ativados (sem suporte: Alarm.LoginFailed)");
+
+    alarms = fail(503, { error: "CAMERA_ALARM_SERVER_HOST is not set" });
+    fireEvent.click(screen.getByText("Ativar alarmes"));
+    fireEvent.click(await screen.findByText("Confirmar"));
+    await screen.findByText("CAMERA_ALARM_SERVER_HOST is not set");
+    alarms = fail(500, "x");
+    fireEvent.click(screen.getByText("Ativar alarmes"));
+    fireEvent.click(await screen.findByText("Confirmar"));
+    await screen.findByText("Falha ao ativar os alarmes");
+    alarms = { enabled: ["Alarm.NetAbort"], skipped: [] };
+  });
+
   test("registers a camera with the hashed-password flag", async () => {
     list = [];
     renderWithProviders(<RegisteredCameras />);

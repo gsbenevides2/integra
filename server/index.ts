@@ -17,6 +17,7 @@ import { assistantRoutes, voskAssetRoutes } from "./modules/assistant";
 import { authentikRoutes } from "./modules/authentik";
 import { birthdayRoutes } from "./modules/birthday";
 import { camerasRoutes } from "./modules/cameras";
+import { startCameraAlarmServer } from "./modules/cameras/service/alarms";
 import { clientConfigRoutes } from "./modules/client-config";
 import { cloudflareRoutes } from "./modules/cloudlflare";
 import { cronsRoutes } from "./modules/crons";
@@ -136,4 +137,5 @@ export const server = Bun.serve({
 console.log(`🦊 Elysia is running at ${server.hostname}:${server.port}`);
 
 startTuyaPulsar();
+startCameraAlarmServer();
 registerCrons();

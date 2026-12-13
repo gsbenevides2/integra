@@ -66,3 +66,13 @@ test("info maps not-found to 404 and camera failures to 503", async () => {
   expect(res.status).toBe(503);
   expect(await res.json()).toEqual({ error: "Usuário ou senha incorretos" });
 });
+
+test("alarms route: result, 404 and 503", async () => {
+  const enable = spyOn(S.CameraDeviceService, "enableAlarms");
+  enable.mockResolvedValueOnce({ enabled: ["Alarm.NetAbort"], skipped: [] });
+  expect((await (await call("POST", "/api/cameras/devices/c1/alarms")).json()).enabled).toEqual(["Alarm.NetAbort"]);
+  enable.mockResolvedValueOnce(null);
+  expect((await call("POST", "/api/cameras/devices/x/alarms")).status).toBe(404);
+  enable.mockRejectedValueOnce(new Error("Ret 205"));
+  expect((await call("POST", "/api/cameras/devices/c1/alarms")).status).toBe(503);
+});

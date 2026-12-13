@@ -32,6 +32,21 @@ export const camerasRoutes = new Elysia({
   .delete("/devices/:id", ({ params }) => CameraDeviceService.delete(params.id), {
     detail: { summary: "Delete camera", description: "Removes a registered camera." },
   })
+  .post(
+    "/devices/:id/alarms",
+    async ({ params }) => {
+      const result = await CameraDeviceService.enableAlarms(params.id).catch((error: Error) => error);
+      if (result instanceof Error) return status(503, { error: result.message });
+      return result ?? status(404, { error: "Câmera não encontrada" });
+    },
+    {
+      detail: {
+        summary: "Enable camera alarms",
+        description:
+          "WRITES to the camera: points NetWork.AlarmServer at Integra (CAMERA_ALARM_SERVER_HOST, TCP CAMERA_ALARM_SERVER_PORT) and enables Alarm.NetAbort, Alarm.NetIPConflict and Alarm.LoginFailed (when supported). Those events are then forwarded to Gotify.",
+      },
+    },
+  )
   .get(
     "/devices/:id/info",
     async ({ params }) => {

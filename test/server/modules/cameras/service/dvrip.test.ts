@@ -52,6 +52,7 @@ const camera: Handler = (msgId, body, socket) => {
   if (msgId === MSG.LOGIN) return reply(socket, 0x2a, msgId, { Ret: 100, SessionID: "0x0000002A" });
   if (msgId === MSG.CONFIG_GET && body.Name === "NetWork.Upnp")
     return reply(socket, 0x2a, msgId, { Ret: 100, "NetWork.Upnp": { Enable: false } }, true);
+  if (msgId === MSG.CONFIG_SET) return reply(socket, 0x2a, msgId, { Ret: body.Name === "Bad" ? 607 : 603 });
   if (msgId === MSG.CONFIG_GET) return reply(socket, 0x2a, msgId, { Ret: 607, [body.Name]: null });
   if (msgId === MSG.SYSINFO) {
     const h = encodeFrame(0x2a, 0, 1021, {}).subarray(0, 20);
@@ -79,11 +80,18 @@ test("logs in with the Sofia hash, reads configs and logs out", async () => {
     await expect(c.getConfig("NetWork.TUTKIOTC")).rejects.toThrow("NetWork.TUTKIOTC: Ret 607");
     const empty = await c.request(MSG.SYSINFO, { Name: "SystemInfo" });
     const junk = await c.request(9999, {});
+    await c.setConfig("NetWork.Upnp", { Enable: false });
+    await expect(c.setConfig("Bad", 1)).rejects.toThrow("Bad: Ret 607");
     return { upnp, empty, junk };
   });
   expect(result).toEqual({ upnp: { Enable: false }, empty: {}, junk: { Ret: -1, raw: "not json" } });
   expect(received[0]!.body).toEqual({ EncryptType: "MD5", LoginType: "DVRIP-Web", PassWord: sofiaHash("segredo"), UserName: "admin" });
   expect(received[1]).toMatchObject({ session: 0x2a, body: { Name: "NetWork.Upnp", SessionID: "0x0000002A" } });
+  expect(received.find((r) => r.msgId === MSG.CONFIG_SET)!.body).toEqual({
+    Name: "NetWork.Upnp",
+    "NetWork.Upnp": { Enable: false },
+    SessionID: "0x0000002A",
+  });
   await Bun.sleep(20);
   expect(received.at(-1)!.msgId).toBe(MSG.LOGOUT);
 });

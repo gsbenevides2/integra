@@ -41,6 +41,7 @@ beforeEach(() => {
 const okClient = {
   request: async (msgId: number) =>
     msgId === realDvrip.MSG.SYSINFO ? { SystemInfo: { SerialNo: "s" } } : { OPLogQuery: [{ Type: "LogIn" }] },
+  setConfig: async () => {},
   getConfig: async (name: string) => {
     if (name === "NetWork.TUTKIOTC") throw new Error("NetWork.TUTKIOTC: Ret 607");
     return name === "NetWork.Wifi" ? { SSID: "casa", Keys: "wifi-secret", KeyType: 1 } : { name };
@@ -142,4 +143,40 @@ test("readInfo defaults to the current time", async () => {
   dvripImpl = (_c, fn) => fn(okClient);
   fake.queue([row]);
   await S.CameraDeviceService.readInfo("c1");
+});
+
+test("enableAlarms points the alarm server at Integra and turns on the supported alarms", async () => {
+  const prev = process.env.CAMERA_ALARM_SERVER_HOST;
+  process.env.CAMERA_ALARM_SERVER_HOST = "192.168.0.3";
+  const writes: [string, any][] = [];
+  dvripImpl = (_c, fn) =>
+    fn({
+      ...okClient,
+      setConfig: async (name: string, value: unknown) => void writes.push([name, value]),
+      getConfig: async (name: string) => {
+        if (name === "NetWork.AlarmServer")
+          return [{ Enable: false, Protocol: "GENERAL", Server: { Name: "AlarmServer", Address: "0x0", Port: 1 } }, { Enable: false }];
+        if (name === "Alarm.LoginFailed") throw new Error("Ret 607");
+        return { Enable: false, EventHandler: { MessageEnable: false, LogEnable: true } };
+      },
+    });
+  fake.queue([row]);
+  expect(await S.CameraDeviceService.enableAlarms("c1")).toEqual({
+    enabled: ["Alarm.NetAbort", "Alarm.NetIPConflict"],
+    skipped: ["Alarm.LoginFailed"],
+  });
+  expect(writes[0]).toEqual([
+    "NetWork.AlarmServer",
+    [
+      { Enable: true, Alarm: true, Protocol: "GENERAL", Server: { Name: "AlarmServer", Address: "0x0300A8C0", Port: 15002 } },
+      { Enable: false },
+    ],
+  ]);
+  expect(writes[1]).toEqual(["Alarm.NetAbort", { Enable: true, EventHandler: { MessageEnable: true, LogEnable: true } }]);
+
+  fake.queue([]);
+  expect(await S.CameraDeviceService.enableAlarms("x", 0)).toBeNull();
+  delete process.env.CAMERA_ALARM_SERVER_HOST;
+  await expect(S.CameraDeviceService.enableAlarms("c1")).rejects.toThrow("CAMERA_ALARM_SERVER_HOST");
+  if (prev !== undefined) process.env.CAMERA_ALARM_SERVER_HOST = prev;
 });

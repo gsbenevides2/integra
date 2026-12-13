@@ -1,13 +1,15 @@
 import { db } from "@server/db";
 import { cameraDevices } from "@server/db/schema";
 import { decryptRouterPassword, encryptRouterPassword } from "@server/modules/tplink/service/passwordCrypto";
+import safeEnvGet from "@server/safeEnvGet";
 
 import { SpanKind, trace } from "@opentelemetry/api";
 import { eq } from "drizzle-orm";
 
 import { withSpan } from "../../../instrumentation/withSpan";
 import type { CameraInput } from "../model";
-import { DvripError, MSG, RET_WRONG_PASSWORD, withDvrip } from "./dvrip";
+import { ALARM_CONFIGS, ALARM_SERVER_PORT, ipToHex } from "./alarms";
+import { type DvripClient, DvripError, MSG, RET_WRONG_PASSWORD, withDvrip } from "./dvrip";
 
 const tracer = trace.getTracer("cameras");
 
@@ -21,6 +23,7 @@ export const CONFIG_ITEMS = [
   "NetWork.TUTKIOTC",
   "NetWork.CloudStorage",
   "AVEnc.Encode",
+  "NetWork.AlarmServer",
 ] as const;
 
 /** After a wrong password, no new login for this long: the camera locks the user after a few failures. */
@@ -76,6 +79,66 @@ export abstract class CameraDeviceService {
    * password blocks new logins to this camera for LOGIN_BLOCK_MS.
    */
   static async readInfo(id: string, now = Date.now()) {
+    return CameraDeviceService.session(id, "cameras.readInfo", now, async (client, camera) => {
+      const items: Record<string, unknown> = {};
+      const read = async (name: string, fn: () => Promise<unknown>) => {
+        items[name] = await fn().then(redactSecrets, (e: Error) => ({ error: e.message }));
+      };
+      await read("SystemInfo", async () => (await client.request(MSG.SYSINFO, { Name: "SystemInfo" })).SystemInfo);
+      for (const name of CONFIG_ITEMS) await read(name, () => client.getConfig(name));
+      await read("OPLogQuery", async () => {
+        const reply = await client.request(MSG.LOG_QUERY, {
+          Name: "OPLogQuery",
+          OPLogQuery: { BeginTime: "2000-01-01 00:00:00", EndTime: "2037-12-31 23:59:59", LogPosition: 0, Type: "LogAll" },
+        });
+        return reply.OPLogQuery ?? [];
+      });
+      return { name: camera.name, host: camera.host, items };
+    });
+  }
+
+  /**
+   * WRITES to the camera: points NetWork.AlarmServer #1 at Integra
+   * (CAMERA_ALARM_SERVER_HOST:CAMERA_ALARM_SERVER_PORT, "GENERAL" protocol) and
+   * turns on Enable + MessageEnable in ALARM_CONFIGS, so those events are
+   * pushed to the alarm listener. Configs the firmware lacks are skipped.
+   * Only called from an explicit user action.
+   */
+  static async enableAlarms(id: string, now = Date.now()) {
+    const address = ipToHex(safeEnvGet("CAMERA_ALARM_SERVER_HOST"));
+    return CameraDeviceService.session(id, "cameras.enableAlarms", now, async (client) => {
+      const servers = (await client.getConfig("NetWork.AlarmServer")) as Record<string, unknown>[];
+      servers[0] = {
+        ...servers[0],
+        Enable: true,
+        Alarm: true,
+        Protocol: "GENERAL",
+        Server: { ...(servers[0]!.Server as object), Address: address, Port: ALARM_SERVER_PORT },
+      };
+      await client.setConfig("NetWork.AlarmServer", servers);
+
+      const enabled: string[] = [];
+      const skipped: string[] = [];
+      for (const name of ALARM_CONFIGS) {
+        const config = (await client.getConfig(name).catch(() => null)) as { EventHandler: object } | null;
+        if (!config) {
+          skipped.push(name);
+          continue;
+        }
+        await client.setConfig(name, { ...config, Enable: true, EventHandler: { ...config.EventHandler, MessageEnable: true } });
+        enabled.push(name);
+      }
+      return { enabled, skipped };
+    });
+  }
+
+  /** Logs in to a registered camera and runs `fn`; null when the camera does not exist. */
+  private static async session<T>(
+    id: string,
+    spanName: string,
+    now: number,
+    fn: (client: DvripClient, camera: typeof cameraDevices.$inferSelect) => Promise<T>,
+  ): Promise<T | null> {
     const [camera] = await db.select().from(cameraDevices).where(eq(cameraDevices.id, id));
     if (!camera) return null;
     const until = blockedUntil.get(id) ?? 0;
@@ -89,25 +152,10 @@ export abstract class CameraDeviceService {
 
     return withSpan(
       tracer,
-      "cameras.readInfo",
+      spanName,
       { kind: SpanKind.CLIENT, attributes: { "server.address": camera.host, "camera.name": camera.name } },
       () =>
-        withDvrip({ ...camera, password }, async (client) => {
-          const items: Record<string, unknown> = {};
-          const read = async (name: string, fn: () => Promise<unknown>) => {
-            items[name] = await fn().then(redactSecrets, (e: Error) => ({ error: e.message }));
-          };
-          await read("SystemInfo", async () => (await client.request(MSG.SYSINFO, { Name: "SystemInfo" })).SystemInfo);
-          for (const name of CONFIG_ITEMS) await read(name, () => client.getConfig(name));
-          await read("OPLogQuery", async () => {
-            const reply = await client.request(MSG.LOG_QUERY, {
-              Name: "OPLogQuery",
-              OPLogQuery: { BeginTime: "2000-01-01 00:00:00", EndTime: "2037-12-31 23:59:59", LogPosition: 0, Type: "LogAll" },
-            });
-            return reply.OPLogQuery ?? [];
-          });
-          return { name: camera.name, host: camera.host, items };
-        }).catch((error: unknown) => {
+        withDvrip({ ...camera, password }, (client) => fn(client, camera)).catch((error: unknown) => {
           if (error instanceof DvripError && error.ret === RET_WRONG_PASSWORD) {
             blockedUntil.set(id, now + LOGIN_BLOCK_MS);
           }

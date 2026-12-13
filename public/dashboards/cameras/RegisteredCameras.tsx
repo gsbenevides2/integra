@@ -90,6 +90,18 @@ export function RegisteredCameras() {
     setInfo({ name: camera.name, text: JSON.stringify(data.items, null, 2) });
   };
 
+  const enableAlarms = async (camera: Camera) => {
+    const ok = await confirm({
+      title: "Gravar na câmera",
+      message: `Isso grava na câmera "${camera.name}": o servidor de alarmes passa a ser o Integra e os alarmes de queda de rede, conflito de IP e falha de login são ligados. Continuar?`,
+    });
+    if (!ok) return;
+    const { data, error } = await getCamerasEdenClient().api.cameras.devices({ id: camera.id }).alarms.post();
+    if (error) return showToast((error.value as { error?: string })?.error ?? "Falha ao ativar os alarmes", "error");
+    const skipped = data.skipped.length ? ` (sem suporte: ${data.skipped.join(", ")})` : "";
+    showToast(`Alarmes ativados${skipped}`, "success");
+  };
+
   const remove = async (camera: Camera) => {
     if (!(await confirm({ message: `Remover a câmera "${camera.name}"?` }))) return;
     const { error } = await getCamerasEdenClient().api.cameras.devices({ id: camera.id }).delete();
@@ -111,6 +123,7 @@ export function RegisteredCameras() {
             {camera.name} <span className="text-mist-400">{camera.username}@{camera.host}</span>
           </p>
           <Button onClick={() => readInfo(camera)} isLoading={reading === camera.id}>Ler configuração</Button>
+          <Button variant="secondary" onClick={() => enableAlarms(camera)}>Ativar alarmes</Button>
           <Button variant="secondary" onClick={() => setEditing(camera)}>Editar</Button>
           <Button variant="secondary" onClick={() => remove(camera)}>Remover</Button>
         </div>
