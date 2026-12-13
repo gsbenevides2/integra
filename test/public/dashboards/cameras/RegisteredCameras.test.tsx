@@ -21,7 +21,9 @@ const calls = useApi({
   "DELETE /api/cameras/devices/:id": () => write,
   "GET /api/cameras/devices/:id/info": () => info,
   "POST /api/cameras/devices/:id/alarms": () => alarms,
+  "POST /api/cameras/devices/:id/network-settings": () => tuned,
 });
+let tuned: unknown = { applied: ["NetWork.Upnp"], skipped: [] };
 let alarms: unknown = { enabled: ["Alarm.NetAbort"], skipped: [] };
 
 afterEach(() => {
@@ -34,6 +36,54 @@ afterEach(() => {
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 describe("RegisteredCameras", () => {
+  test("network settings: confirms what will be written, sends only what was chosen", async () => {
+    renderWithProviders(<RegisteredCameras />);
+    const open = async () => fireEvent.click(await screen.findByText("Ajustes de rede"));
+    await open();
+    await screen.findByText("Ajustes de rede: frente");
+    fireEvent.click(screen.getByText("Aplicar"));
+    await screen.findByText(/desligar o UPnP; desligar a nuvem\/P2P .*; usar a\.st1\.ntp\.br como servidor NTP/);
+    fireEvent.click(screen.getByText("Cancelar"));
+    expect(calls.some((c) => c.path.endsWith("/network-settings"))).toBe(false);
+
+    fireEvent.click(screen.getByText("Aplicar"));
+    fireEvent.click(await screen.findByText("Confirmar"));
+    await screen.findByText("Ajustes gravados");
+    expect(calls.find((c) => c.path.endsWith("/network-settings"))!.body).toEqual({
+      disableUpnp: true,
+      disableCloud: true,
+      ntpServer: "a.st1.ntp.br",
+    });
+
+    // nothing chosen: closes without writing
+    calls.length = 0;
+    await open();
+    fireEvent.click(screen.getByText("Desligar UPnP"));
+    fireEvent.click(screen.getByText("Desligar nuvem/P2P"));
+    type("Servidor NTP (vazio não altera)", " ");
+    fireEvent.click(screen.getByText("Aplicar"));
+    await waitFor(() => expect(screen.queryByText("Ajustes de rede: frente")).toBeNull());
+    expect(calls.some((c) => c.path.endsWith("/network-settings"))).toBe(false);
+
+    tuned = { applied: [], skipped: ["NetWork.TUTKIOTC"] };
+    await open();
+    fireEvent.click(screen.getByText("Aplicar"));
+    fireEvent.click(await screen.findByText("Confirmar"));
+    await screen.findByText("Ajustes gravados (sem suporte: NetWork.TUTKIOTC)");
+
+    tuned = fail(503, { error: "Ret 607" });
+    await open();
+    fireEvent.click(screen.getByText("Aplicar"));
+    fireEvent.click(await screen.findByText("Confirmar"));
+    await screen.findByText("Ret 607");
+    tuned = fail(500, "x");
+    fireEvent.click(screen.getByText("Aplicar"));
+    fireEvent.click(await screen.findByText("Confirmar"));
+    await screen.findByText("Falha ao gravar na câmera");
+    fireEvent.keyDown(document, { key: "Escape" });
+    tuned = { applied: ["NetWork.Upnp"], skipped: [] };
+  });
+
   test("enables alarms only after confirming and reports what was skipped", async () => {
     renderWithProviders(<RegisteredCameras />);
     fireEvent.click(await screen.findByText("Ativar alarmes"));

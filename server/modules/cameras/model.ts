@@ -13,3 +13,18 @@ export const cameraBody = z.object({
 });
 
 export type CameraInput = z.infer<typeof cameraBody>;
+
+export const networkSettingsBody = z.object({
+  disableUpnp: z.boolean().optional().meta({ title: "Turn UPnP off" }),
+  disableCloud: z.boolean().optional().meta({
+    title: "Turn cloud/P2P off",
+    description: "NetWork.Nat (XMeye cloud). The iCSee/XMEye app loses remote access.",
+  }),
+  ntpServer: z
+    .string()
+    .regex(/^[\w.-]+$/)
+    .optional()
+    .meta({ title: "NTP server", example: "a.st1.ntp.br" }),
+});
+
+export type NetworkSettingsInput = z.infer<typeof networkSettingsBody>;

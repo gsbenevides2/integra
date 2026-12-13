@@ -180,3 +180,58 @@ test("enableAlarms points the alarm server at Integra and turns on the supported
   await expect(S.CameraDeviceService.enableAlarms("c1")).rejects.toThrow("CAMERA_ALARM_SERVER_HOST");
   if (prev !== undefined) process.env.CAMERA_ALARM_SERVER_HOST = prev;
 });
+
+test("applyNetworkSettings writes only what was asked and skips unsupported items", async () => {
+  const writes: [string, any][] = [];
+  const configs: Record<string, unknown> = {
+    "NetWork.Upnp": { Enable: true, HTTPPort: 80 },
+    "NetWork.Nat": { NatEnable: true, Addr: "secu100.net" },
+    "NetWork.CloudStorage": { Enable: true },
+    "NetWork.NetNTP": {
+      Enable: false,
+      Server: { Name: "time.windows.com", Port: 123 },
+      NtpServerList: [{ Port: 123, Server: "time.windows.com" }, { Port: 123, Server: "ntp.gwadar.cn" }],
+      TimeZone: 14,
+    },
+  };
+  dvripImpl = (_c, fn) =>
+    fn({
+      ...okClient,
+      setConfig: async (name: string, value: unknown) => void writes.push([name, value]),
+      getConfig: async (name: string) => {
+        if (!(name in configs)) throw new Error(`${name}: Ret 607`);
+        return configs[name];
+      },
+    });
+
+  fake.queue([row]);
+  expect(await S.CameraDeviceService.applyNetworkSettings("c1", { disableUpnp: true, disableCloud: true, ntpServer: "a.st1.ntp.br" })).toEqual({
+    applied: ["NetWork.Upnp", "NetWork.Nat", "NetWork.CloudStorage", "NetWork.NetNTP"],
+    skipped: ["NetWork.XMHeartBeat", "NetWork.TUTKIOTC"],
+  });
+  expect(writes).toEqual([
+    ["NetWork.Upnp", { Enable: false, HTTPPort: 80 }],
+    ["NetWork.Nat", { NatEnable: false, Addr: "secu100.net" }],
+    ["NetWork.CloudStorage", { Enable: false }],
+    [
+      "NetWork.NetNTP",
+      {
+        Enable: true,
+        Server: { Name: "a.st1.ntp.br", Port: 123 },
+        NtpServerList: [{ Port: 123, Server: "a.st1.ntp.br" }, { Port: 123, Server: "a.st1.ntp.br" }],
+        TimeZone: 14,
+      },
+    ],
+  ]);
+
+  writes.length = 0;
+  configs["NetWork.NetNTP"] = { Server: {} };
+  fake.queue([row]);
+  expect(await S.CameraDeviceService.applyNetworkSettings("c1", { ntpServer: "192.168.0.1" }, 0)).toEqual({ applied: ["NetWork.NetNTP"], skipped: [] });
+  expect(writes[0]![1].NtpServerList).toEqual([{ Port: 123, Server: "192.168.0.1" }]);
+
+  fake.queue([row]);
+  expect(await S.CameraDeviceService.applyNetworkSettings("c1", {})).toEqual({ applied: [], skipped: [] });
+  fake.queue([]);
+  expect(await S.CameraDeviceService.applyNetworkSettings("x", { disableUpnp: true })).toBeNull();
+});

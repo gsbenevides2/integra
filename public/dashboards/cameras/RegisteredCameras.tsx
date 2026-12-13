@@ -64,11 +64,54 @@ function CameraForm({ camera, onClose }: { camera: Camera | null; onClose: (save
   );
 }
 
+const DEFAULT_NTP = "a.st1.ntp.br";
+
+function NetworkSettingsForm({ camera, onClose }: { camera: Camera; onClose: () => void }) {
+  const [disableUpnp, setDisableUpnp] = useState(true);
+  const [disableCloud, setDisableCloud] = useState(true);
+  const [ntpServer, setNtpServer] = useState(DEFAULT_NTP);
+  const { showToast } = useToast();
+  const confirm = useConfirm();
+
+  const apply = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const changes = [
+      disableUpnp && "desligar o UPnP",
+      disableCloud && "desligar a nuvem/P2P (o app iCSee perde o acesso remoto)",
+      ntpServer && `usar ${ntpServer} como servidor NTP`,
+    ].filter(Boolean);
+    if (changes.length === 0) return onClose();
+    if (!(await confirm({ title: "Gravar na câmera", message: `Na câmera "${camera.name}": ${changes.join("; ")}. Continuar?` }))) return;
+    const { data, error } = await getCamerasEdenClient()
+      .api.cameras.devices({ id: camera.id })
+      ["network-settings"].post({ disableUpnp, disableCloud, ...(ntpServer ? { ntpServer } : {}) });
+    if (error) return showToast((error.value as { error?: string })?.error ?? "Falha ao gravar na câmera", "error");
+    const skipped = data.skipped.length ? ` (sem suporte: ${data.skipped.join(", ")})` : "";
+    showToast(`Ajustes gravados${skipped}`, "success");
+    onClose();
+  };
+
+  return (
+    <form onSubmit={apply} className="flex flex-col gap-3">
+      <Switch label="Desligar UPnP" checked={disableUpnp} onChange={setDisableUpnp} />
+      <Switch label="Desligar nuvem/P2P" checked={disableCloud} onChange={setDisableCloud} />
+      <Input
+        id="camera-ntp"
+        label="Servidor NTP (vazio não altera)"
+        value={ntpServer}
+        onChange={(e) => setNtpServer(e.target.value.trim())}
+      />
+      <Button type="submit">Aplicar</Button>
+    </form>
+  );
+}
+
 export function RegisteredCameras() {
   const [cameras, setCameras] = useState<Camera[]>([]);
   const [editing, setEditing] = useState<Camera | null | undefined>(undefined);
   const [info, setInfo] = useState<{ name: string; text: string }>();
   const [reading, setReading] = useState<string>();
+  const [tuning, setTuning] = useState<Camera>();
   const { showToast } = useToast();
   const confirm = useConfirm();
 
@@ -124,6 +167,7 @@ export function RegisteredCameras() {
           </p>
           <Button onClick={() => readInfo(camera)} isLoading={reading === camera.id}>Ler configuração</Button>
           <Button variant="secondary" onClick={() => enableAlarms(camera)}>Ativar alarmes</Button>
+          <Button variant="secondary" onClick={() => setTuning(camera)}>Ajustes de rede</Button>
           <Button variant="secondary" onClick={() => setEditing(camera)}>Editar</Button>
           <Button variant="secondary" onClick={() => remove(camera)}>Remover</Button>
         </div>
@@ -139,6 +183,9 @@ export function RegisteredCameras() {
             }}
           />
         )}
+      </Modal>
+      <Modal isOpen={!!tuning} onClose={() => setTuning(undefined)} title={`Ajustes de rede: ${tuning?.name ?? ""}`}>
+        {tuning && <NetworkSettingsForm camera={tuning} onClose={() => setTuning(undefined)} />}
       </Modal>
       <Modal isOpen={!!info} onClose={() => setInfo(undefined)} title={`Configuração: ${info?.name ?? ""}`}>
         <pre className="max-h-[70vh] overflow-auto text-xs whitespace-pre-wrap">{info?.text}</pre>

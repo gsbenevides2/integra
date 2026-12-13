@@ -2,7 +2,7 @@ import { authz } from "@server/shared/authz";
 
 import Elysia, { status } from "elysia";
 
-import { cameraBody } from "./model";
+import { cameraBody, networkSettingsBody } from "./model";
 import { CameraDeviceService } from "./service/devices";
 import { scanCameras } from "./service/network";
 
@@ -44,6 +44,22 @@ export const camerasRoutes = new Elysia({
         summary: "Enable camera alarms",
         description:
           "WRITES to the camera: points NetWork.AlarmServer at Integra (CAMERA_ALARM_SERVER_HOST, TCP CAMERA_ALARM_SERVER_PORT) and enables Alarm.NetAbort, Alarm.NetIPConflict and Alarm.LoginFailed (when supported). Those events are then forwarded to Gotify.",
+      },
+    },
+  )
+  .post(
+    "/devices/:id/network-settings",
+    async ({ params, body }) => {
+      const result = await CameraDeviceService.applyNetworkSettings(params.id, body).catch((error: Error) => error);
+      if (result instanceof Error) return status(503, { error: result.message });
+      return result ?? status(404, { error: "Câmera não encontrada" });
+    },
+    {
+      body: networkSettingsBody,
+      detail: {
+        summary: "Apply camera network settings",
+        description:
+          "WRITES to the camera, only the fields sent: UPnP off, cloud/P2P off (NetWork.Nat and, where supported, XMHeartBeat/TUTKIOTC/CloudStorage) and/or every NTP server replaced. No reboot, firmware or reset.",
       },
     },
   )

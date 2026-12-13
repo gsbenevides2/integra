@@ -7,7 +7,7 @@ import { SpanKind, trace } from "@opentelemetry/api";
 import { eq } from "drizzle-orm";
 
 import { withSpan } from "../../../instrumentation/withSpan";
-import type { CameraInput } from "../model";
+import type { CameraInput, NetworkSettingsInput } from "../model";
 import { ALARM_CONFIGS, ALARM_SERVER_PORT, ipToHex } from "./alarms";
 import { type DvripClient, DvripError, MSG, RET_WRONG_PASSWORD, withDvrip } from "./dvrip";
 
@@ -24,6 +24,7 @@ export const CONFIG_ITEMS = [
   "NetWork.CloudStorage",
   "AVEnc.Encode",
   "NetWork.AlarmServer",
+  "NetWork.Nat",
 ] as const;
 
 /** After a wrong password, no new login for this long: the camera locks the user after a few failures. */
@@ -129,6 +130,44 @@ export abstract class CameraDeviceService {
         enabled.push(name);
       }
       return { enabled, skipped };
+    });
+  }
+
+  /**
+   * WRITES to the camera, only what was asked: UPnP off, cloud/P2P off
+   * (NetWork.Nat is the XMeye cloud on these firmwares; the other cloud items
+   * are switched off where supported) and/or every NTP server replaced by
+   * `ntpServer` (list length kept). Unsupported items are skipped and reported.
+   * Only called from an explicit user action. Never reboots or resets.
+   */
+  static async applyNetworkSettings(id: string, input: NetworkSettingsInput, now = Date.now()) {
+    return CameraDeviceService.session(id, "cameras.applyNetworkSettings", now, async (client) => {
+      const applied: string[] = [];
+      const skipped: string[] = [];
+      const patch = async (name: string, change: (config: Record<string, unknown>) => Record<string, unknown>) => {
+        const config = (await client.getConfig(name).catch(() => null)) as Record<string, unknown> | null;
+        if (!config) return void skipped.push(name);
+        await client.setConfig(name, change(config));
+        applied.push(name);
+      };
+
+      if (input.disableUpnp) await patch("NetWork.Upnp", (c) => ({ ...c, Enable: false }));
+      if (input.disableCloud) {
+        await patch("NetWork.Nat", (c) => ({ ...c, NatEnable: false }));
+        for (const name of ["NetWork.XMHeartBeat", "NetWork.TUTKIOTC", "NetWork.CloudStorage"]) {
+          await patch(name, (c) => ({ ...c, Enable: false }));
+        }
+      }
+      if (input.ntpServer) {
+        const server = input.ntpServer;
+        await patch("NetWork.NetNTP", (c) => ({
+          ...c,
+          Enable: true,
+          Server: { ...(c.Server as object), Name: server },
+          NtpServerList: ((c.NtpServerList as object[] | undefined) ?? [{ Port: 123 }]).map((e) => ({ ...e, Server: server })),
+        }));
+      }
+      return { applied, skipped };
     });
   }
 
