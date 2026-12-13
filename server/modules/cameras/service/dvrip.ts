@@ -10,7 +10,10 @@ export const MSG = {
   SYSINFO: 1020,
   CONFIG_SET: 1040,
   CONFIG_GET: 1042,
+  PTZ: 1400,
+  FILE_QUERY: 1440,
   LOG_QUERY: 1442,
+  STORAGE: 1460,
 } as const;
 
 // 603/604: saved, takes full effect after an app restart / reboot
@@ -70,6 +73,8 @@ export interface DvripClient {
   request(msgId: number, body: Record<string, unknown>): Promise<Record<string, unknown>>;
   /** Reads one config item (msgId 1042) and returns its value. */
   getConfig(name: string): Promise<unknown>;
+  /** Sends `{ Name: name, [name]: body }` and throws on a non-OK Ret (OPPTZControl, OPFileQuery...). */
+  command(msgId: number, name: string, body: unknown): Promise<Record<string, unknown>>;
   /** Writes one config item (msgId 1040). */
   setConfig(name: string, value: unknown): Promise<void>;
 }
@@ -152,6 +157,7 @@ export async function withDvrip<T>(
         const body = check(name, await client.request(MSG.CONFIG_GET, { Name: name }));
         return body[name];
       },
+      command: async (msgId, name, body) => check(name, await client.request(msgId, { Name: name, [name]: body })),
       setConfig: async (name, value) => {
         check(name, await client.request(MSG.CONFIG_SET, { Name: name, [name]: value }));
       },

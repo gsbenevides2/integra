@@ -6,6 +6,7 @@ let app: { handle: (r: Request) => Promise<Response> };
 let restoreAuthz: () => void;
 let realNetwork: any;
 let S: any;
+let Settings: any;
 const seen: string[] = [];
 
 beforeAll(async () => {
@@ -17,6 +18,7 @@ beforeAll(async () => {
   restoreAuthz = await installTestAuthz();
   ({ camerasRoutes: app } = (await import("@server/modules/cameras/index")) as any);
   S = await import("@server/modules/cameras/service/devices");
+  Settings = await import("@server/modules/cameras/service/settings");
   for (const m of ["list", "create", "update", "delete"] as const) {
     spyOn(S.CameraDeviceService, m).mockImplementation((async (...a: unknown[]) => {
       seen.push(m + ":" + JSON.stringify(a));
@@ -87,4 +89,52 @@ test("network-settings route: validates, 404 and 503", async () => {
   expect((await call("POST", "/api/cameras/devices/x/network-settings", {})).status).toBe(404);
   apply.mockRejectedValueOnce(new Error("Ret 205"));
   expect((await call("POST", "/api/cameras/devices/c1/network-settings", {})).status).toBe(503);
+});
+
+test("import-frigate returns the per-camera result, or 503", async () => {
+  const run = spyOn(S.CameraDeviceService, "importFromFrigate");
+  run.mockResolvedValueOnce([{ frigate: "frente", status: "atualizada" }]);
+  expect(await (await call("POST", "/api/cameras/import-frigate")).json()).toEqual([{ frigate: "frente", status: "atualizada" }]);
+  run.mockRejectedValueOnce(new Error("FRIGATE_CONFIG_PATH is not set"));
+  const res = await call("POST", "/api/cameras/import-frigate");
+  expect(res.status).toBe(503);
+  expect(await res.json()).toEqual({ error: "FRIGATE_CONFIG_PATH is not set" });
+});
+
+test("by-frigate returns the camera or 404", async () => {
+  const find = spyOn(S.CameraDeviceService, "byFrigate");
+  find.mockResolvedValueOnce({ id: "c1", name: "Câmera Frente" });
+  expect((await (await call("GET", "/api/cameras/devices/by-frigate/frente")).json()).id).toBe("c1");
+  find.mockResolvedValueOnce(null);
+  expect((await call("GET", "/api/cameras/devices/by-frigate/nada")).status).toBe(404);
+});
+
+test("settings, presets, recordings and format delegate and validate", async () => {
+  const apply = spyOn(Settings, "applyCameraSettings").mockResolvedValue({ applied: ["Record"], skipped: [] });
+  const preset = spyOn(Settings, "changePreset").mockResolvedValue([{ Id: 1, PresetName: "Rua" }]);
+  const list = spyOn(Settings, "listRecordings").mockResolvedValue([]);
+  const format = spyOn(Settings, "formatStorage").mockResolvedValue({ cleared: 2 });
+
+  expect((await (await call("POST", "/api/cameras/devices/c1/settings", { recordMode: "motion" })).json()).applied).toEqual(["Record"]);
+  expect(apply.mock.calls[0]).toEqual(["c1", { recordMode: "motion" }]);
+  expect((await call("POST", "/api/cameras/devices/c1/settings", { motionLevel: 9 })).status).toBe(422);
+
+  await call("POST", "/api/cameras/devices/c1/presets", { name: " Rua " });
+  await call("PUT", "/api/cameras/devices/c1/presets/3", { name: "Portão" });
+  await call("DELETE", "/api/cameras/devices/c1/presets/3");
+  expect(preset.mock.calls).toEqual([
+    ["c1", { action: "save", name: "Rua" }],
+    ["c1", { action: "rename", presetId: 3, name: "Portão" }],
+    ["c1", { action: "delete", presetId: 3 }],
+  ]);
+  expect((await call("POST", "/api/cameras/devices/c1/presets", { name: "" })).status).toBe(422);
+
+  expect((await call("GET", "/api/cameras/devices/c1/recordings?date=2026-12-13")).status).toBe(200);
+  expect(list.mock.calls[0]).toEqual(["c1", "2026-12-13"]);
+  expect((await call("GET", "/api/cameras/devices/c1/recordings?date=ontem")).status).toBe(422);
+
+  expect((await call("POST", "/api/cameras/devices/c1/storage/format", { confirm: "sim" })).status).toBe(422);
+  expect(format).not.toHaveBeenCalled();
+  expect(await (await call("POST", "/api/cameras/devices/c1/storage/format", { confirm: "FORMATAR" })).json()).toEqual({ cleared: 2 });
+  for (const m of [apply, preset, list, format]) m.mockRestore();
 });

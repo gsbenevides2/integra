@@ -2,9 +2,29 @@ import { authz } from "@server/shared/authz";
 
 import Elysia, { status } from "elysia";
 
-import { cameraBody, networkSettingsBody } from "./model";
+import {
+  cameraBody,
+  cameraSettingsBody,
+  formatBody,
+  networkSettingsBody,
+  presetBody,
+  recordingsQuery,
+} from "./model";
 import { CameraDeviceService } from "./service/devices";
 import { scanCameras } from "./service/network";
+import {
+  applyCameraSettings,
+  changePreset,
+  formatStorage,
+  listRecordings,
+} from "./service/settings";
+
+/** A camera call: a failure is 503 with its message, an unknown camera 404. */
+async function cameraCall<T>(call: Promise<T | null>) {
+  const result = await call.catch((error: Error) => error);
+  if (result instanceof Error) return status(503, { error: result.message });
+  return result ?? status(404, { error: "Câmera não encontrada" });
+}
 
 export const camerasRoutes = new Elysia({
   prefix: "/api/cameras",
@@ -18,27 +38,77 @@ export const camerasRoutes = new Elysia({
         "Broadcasts the Xiongmai/iCSee search probe (UDP 34569, no password) for ~4 s and returns each camera with the interfaces that answered, matched against the TP-Link registry, plus the registered interfaces that stayed silent.",
     },
   })
+  .post(
+    "/import-frigate",
+    async () => {
+      const result = await CameraDeviceService.importFromFrigate().catch(
+        (error: Error) => error,
+      );
+      return result instanceof Error
+        ? status(503, { error: result.message })
+        : result;
+    },
+    {
+      detail: {
+        summary: "Import cameras from Frigate",
+        description:
+          "Reads Frigate's config.yaml (FRIGATE_CONFIG_PATH, read-only), matches each camera's onvif host to a TP-Link interface and registers or updates its DVRIP credentials. The password is stored only after a test login works; the Frigate link is saved either way.",
+      },
+    },
+  )
+  .get(
+    "/devices/by-frigate/:name",
+    async ({ params }) =>
+      (await CameraDeviceService.byFrigate(params.name)) ??
+      status(404, { error: "Câmera não ligada ao Frigate" }),
+    {
+      detail: {
+        summary: "Camera of a Frigate camera",
+        description:
+          "The registered camera linked to a Frigate camera (password never returned).",
+      },
+    },
+  )
   .get("/devices", () => CameraDeviceService.list(), {
-    detail: { summary: "List cameras", description: "Lists the cameras registered for DVRIP access (passwords are never returned)." },
+    detail: {
+      summary: "List cameras",
+      description:
+        "Lists the cameras registered for DVRIP access (passwords are never returned).",
+    },
   })
   .post("/devices", ({ body }) => CameraDeviceService.create(body), {
     body: cameraBody,
-    detail: { summary: "Register camera", description: "Registers a camera's DVRIP credentials; the password is stored encrypted." },
+    detail: {
+      summary: "Register camera",
+      description:
+        "Registers a camera's DVRIP credentials; the password is stored encrypted.",
+    },
   })
-  .put("/devices/:id", ({ params, body }) => CameraDeviceService.update(params.id, body), {
-    body: cameraBody.partial(),
-    detail: { summary: "Update camera", description: "Updates a camera's DVRIP credentials. Changing them lifts a wrong-password block." },
-  })
-  .delete("/devices/:id", ({ params }) => CameraDeviceService.delete(params.id), {
-    detail: { summary: "Delete camera", description: "Removes a registered camera." },
-  })
+  .put(
+    "/devices/:id",
+    ({ params, body }) => CameraDeviceService.update(params.id, body),
+    {
+      body: cameraBody.partial(),
+      detail: {
+        summary: "Update camera",
+        description:
+          "Updates a camera's DVRIP credentials. Changing them lifts a wrong-password block.",
+      },
+    },
+  )
+  .delete(
+    "/devices/:id",
+    ({ params }) => CameraDeviceService.delete(params.id),
+    {
+      detail: {
+        summary: "Delete camera",
+        description: "Removes a registered camera.",
+      },
+    },
+  )
   .post(
     "/devices/:id/alarms",
-    async ({ params }) => {
-      const result = await CameraDeviceService.enableAlarms(params.id).catch((error: Error) => error);
-      if (result instanceof Error) return status(503, { error: result.message });
-      return result ?? status(404, { error: "Câmera não encontrada" });
-    },
+    ({ params }) => cameraCall(CameraDeviceService.enableAlarms(params.id)),
     {
       detail: {
         summary: "Enable camera alarms",
@@ -49,11 +119,8 @@ export const camerasRoutes = new Elysia({
   )
   .post(
     "/devices/:id/network-settings",
-    async ({ params, body }) => {
-      const result = await CameraDeviceService.applyNetworkSettings(params.id, body).catch((error: Error) => error);
-      if (result instanceof Error) return status(503, { error: result.message });
-      return result ?? status(404, { error: "Câmera não encontrada" });
-    },
+    ({ params, body }) =>
+      cameraCall(CameraDeviceService.applyNetworkSettings(params.id, body)),
     {
       body: networkSettingsBody,
       detail: {
@@ -63,18 +130,97 @@ export const camerasRoutes = new Elysia({
       },
     },
   )
+  .post(
+    "/devices/:id/settings",
+    ({ params, body }) => cameraCall(applyCameraSettings(params.id, body)),
+    {
+      body: cameraSettingsBody,
+      detail: {
+        summary: "Apply camera image, motion and recording settings",
+        description:
+          "WRITES to the camera, only the fields sent: day/night mode, flip, mirror, brightness/contrast/saturation (Camera.Param, AVEnc.VideoColor), motion detection and level (Detect.MotionDetect), SD recording mode (Record).",
+      },
+    },
+  )
+  .post(
+    "/devices/:id/presets",
+    ({ params, body }) =>
+      cameraCall(changePreset(params.id, { action: "save", name: body.name })),
+    {
+      body: presetBody,
+      detail: {
+        summary: "Save PTZ preset",
+        description:
+          "WRITES to the camera: saves the current position as a new preset with this name.",
+      },
+    },
+  )
+  .put(
+    "/devices/:id/presets/:presetId",
+    ({ params, body }) =>
+      cameraCall(
+        changePreset(params.id, {
+          action: "rename",
+          presetId: Number(params.presetId),
+          name: body.name,
+        }),
+      ),
+    {
+      body: presetBody,
+      detail: {
+        summary: "Rename PTZ preset",
+        description: "WRITES to the camera: renames a preset.",
+      },
+    },
+  )
+  .delete(
+    "/devices/:id/presets/:presetId",
+    ({ params }) =>
+      cameraCall(
+        changePreset(params.id, {
+          action: "delete",
+          presetId: Number(params.presetId),
+        }),
+      ),
+    {
+      detail: {
+        summary: "Delete PTZ preset",
+        description: "WRITES to the camera: deletes a preset.",
+      },
+    },
+  )
+  .get(
+    "/devices/:id/recordings",
+    ({ params, query }) => cameraCall(listRecordings(params.id, query.date)),
+    {
+      query: recordingsQuery,
+      detail: {
+        summary: "List SD recordings",
+        description:
+          "Recordings on the camera's SD card for one day (begin, end, size in KiB).",
+      },
+    },
+  )
+  .post(
+    "/devices/:id/storage/format",
+    ({ params }) => cameraCall(formatStorage(params.id)),
+    {
+      body: formatBody,
+      detail: {
+        summary: "Format SD card",
+        description:
+          'WRITES to the camera: erases the SD card. Irreversible; the body must carry confirm: "FORMATAR".',
+      },
+    },
+  )
   .get(
     "/devices/:id/info",
-    async ({ params }) => {
-      const info = await CameraDeviceService.readInfo(params.id).catch((error: Error) => error);
-      if (info instanceof Error) return status(503, { error: info.message });
-      return info ?? status(404, { error: "Câmera não encontrada" });
-    },
+    ({ params }) => cameraCall(CameraDeviceService.readInfo(params.id)),
     {
       detail: {
         summary: "Read camera configuration",
         description:
-          "Logs in over DVRIP (TCP 34567) and reads SystemInfo, network config (DHCP, NetCommon, Wi-Fi, UPnP, NTP), cloud/P2P flags, AVEnc.Encode and the internal log (OPLogQuery). Read-only; secrets are redacted.",
+          "Logs in over DVRIP (TCP 34567) and reads SystemInfo, network config (DHCP, NetCommon, Wi-Fi, UPnP, NTP), cloud/P2P flags, AVEnc.Encode, image (Camera.Param, AVEnc.VideoColor), motion detection, SD recording (Record, StorageInfo), PTZ presets and the internal log (OPLogQuery). Read-only; secrets are redacted.",
       },
     },
   );

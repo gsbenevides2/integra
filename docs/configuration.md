@@ -86,6 +86,7 @@ In production the daemon uploads the maps written by `bun run build:web` to Open
 | `GOOGLE_MAPS_API_KEY` | Optional. Google Maps JavaScript API key for the nearby-bus map (`GET /api/nearby-bus/map-config`, behind the authz guard). Browser key: enable "Maps JavaScript API" and restrict it by HTTP referrer. Without it the screen simply has no map |
 | `MOTIVA_API_KEY` | `apim-api-key` for the Motiva Trilhos (CCR/ViaMobilidade) train API (`server/modules/motiva-trilhos`). Embedded in the official app, see [`docs/motiva-trilhos.md`](./motiva-trilhos.md) |
 | `FRIGATE_CLIENT_ID`, `FRIGATE_ENDPOINT` | Frigate camera proxy (`server/modules/frigate`), authenticated via the above |
+| `FRIGATE_CONFIG_PATH` | Frigate's `config.yaml`, mounted read-only (e.g. `/frigate/config.yml`). Read by **Importar do Frigate** (`server/modules/cameras`) for each camera's onvif host, user and password; without it the import fails with 503 |
 | `ROUTER_PASSWORD_SECRET` | Encrypts the TP-Link router's admin password and the cameras' DVRIP passwords at rest (`server/modules/tplink`, `server/modules/cameras`) |
 | `CAMERA_ALARM_SERVER_HOST` | Integra's LAN IP as the cameras see it (e.g. `192.168.0.3`). Written into the camera's `NetWork.AlarmServer` by **Ativar alarmes** (`server/modules/cameras`); without it that action fails with 503 |
 | `CAMERA_ALARM_SERVER_PORT` | Optional. TCP port of the camera alarm listener started at boot; defaults to `15002` (publish it from the container) |

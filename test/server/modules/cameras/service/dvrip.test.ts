@@ -54,6 +54,7 @@ const camera: Handler = (msgId, body, socket) => {
     socket.write(encodeFrame(0x2a, 0, 1503, { Name: "AlarmInfo", Ret: 100 })); // unsolicited push: skipped
     return reply(socket, 0x2a, msgId, { Ret: 100, "NetWork.Upnp": { Enable: false } }, true);
   }
+  if (msgId === MSG.PTZ) return reply(socket, 0x2a, msgId, { Ret: (body.OPPTZControl as { Command: string }).Command === "Bad" ? 607 : 100 });
   if (msgId === MSG.CONFIG_SET) return reply(socket, 0x2a, msgId, { Ret: body.Name === "Bad" ? 607 : 603 });
   if (msgId === MSG.CONFIG_GET) return reply(socket, 0x2a, msgId, { Ret: 607, [body.Name]: null });
   if (msgId === MSG.SYSINFO) {
@@ -84,6 +85,8 @@ test("logs in with the Sofia hash, reads configs and logs out", async () => {
     const junk = await c.request(9999, {});
     await c.setConfig("NetWork.Upnp", { Enable: false });
     await expect(c.setConfig("Bad", 1)).rejects.toThrow("Bad: Ret 607");
+    expect((await c.command(MSG.PTZ, "OPPTZControl", { Command: "SetPreset" })).Ret).toBe(100);
+    await expect(c.command(MSG.PTZ, "OPPTZControl", { Command: "Bad" })).rejects.toThrow("OPPTZControl: Ret 607");
     return { upnp, empty, junk };
   });
   expect(result).toEqual({ upnp: { Enable: false }, empty: {}, junk: { Ret: -1, raw: "not json" } });

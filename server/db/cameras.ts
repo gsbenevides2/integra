@@ -6,6 +6,7 @@ export const camerasSchema = pgSchema("cameras");
  * DVRIP credentials of a Xiongmai/iCSee camera, tied to its TP-Link device
  * (`tp_link_center.devices.id`): the camera is reached through any of that
  * device's registered interfaces. `password` is encrypted at rest.
+ * `frigateCamera` links it to its camera in Frigate.
  */
 export const cameraDevices = camerasSchema.table("devices", {
   id: text()
@@ -16,5 +17,7 @@ export const cameraDevices = camerasSchema.table("devices", {
   username: text().notNull(),
   password: text().notNull(),
   passwordHashed: boolean().notNull().default(false),
+  /** The camera's name in Frigate, set by the import: links Frigate's camera page to this device. */
+  frigateCamera: text().unique(),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
