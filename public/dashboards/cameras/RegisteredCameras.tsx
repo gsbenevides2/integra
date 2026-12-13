@@ -4,31 +4,42 @@ import { Button } from "@public/components/Button";
 import { useConfirm } from "@public/components/ConfirmContext";
 import { Input } from "@public/components/Input";
 import { Modal } from "@public/components/Modal";
+import { Select } from "@public/components/Select";
 import { Switch } from "@public/components/Switch";
 import { useToast } from "@public/components/Toast";
 
+import { getTplinkEdenClient } from "../tplink/client";
 import { getCamerasEdenClient } from "./client";
 
 interface Camera {
   id: string;
   name: string;
-  host: string;
+  tplinkDeviceId: string;
   username: string;
   passwordHashed: boolean;
 }
 
-const EMPTY = { name: "", host: "", username: "admin", password: "", passwordHashed: false };
+const EMPTY = { tplinkDeviceId: "", username: "admin", password: "", passwordHashed: false };
 
 function CameraForm({ camera, onClose }: { camera: Camera | null; onClose: (saved: boolean) => void }) {
   const [form, setForm] = useState(camera ? { ...camera, password: "" } : EMPTY);
   const { showToast } = useToast();
+  const [devices, setDevices] = useState<{ label: string; value: string }[]>([]);
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+
+  useEffect(() => {
+    getTplinkEdenClient()
+      .api.tplink.devices.get()
+      .then(({ data, error }) => {
+        if (error) return showToast("Falha ao listar os aparelhos do TP-Link", "error");
+        setDevices(data.filter((d) => d.type === "client").map((d) => ({ label: d.name, value: d.id })));
+      });
+  }, [showToast]);
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     const body = {
-      name: form.name,
-      host: form.host,
+      tplinkDeviceId: form.tplinkDeviceId,
       username: form.username,
       passwordHashed: form.passwordHashed,
       // empty password on edit keeps the stored one
@@ -44,8 +55,15 @@ function CameraForm({ camera, onClose }: { camera: Camera | null; onClose: (save
 
   return (
     <form onSubmit={save} className="flex flex-col gap-3">
-      <Input id="camera-name" label="Nome" value={form.name} onChange={(e) => set({ name: e.target.value })} required />
-      <Input id="camera-host" label="Endereço" value={form.host} onChange={(e) => set({ host: e.target.value })} required />
+      <Select
+        id="camera-device"
+        label="Aparelho no TP-Link"
+        placeholder="Escolha a câmera"
+        options={devices}
+        value={form.tplinkDeviceId}
+        onChange={(e) => set({ tplinkDeviceId: e.target.value })}
+        required
+      />
       <Input id="camera-user" label="Usuário" value={form.username} onChange={(e) => set({ username: e.target.value })} required />
       <Input
         id="camera-password"
@@ -108,7 +126,7 @@ export function RegisteredCameras() {
           flex flex-wrap items-center gap-2 rounded-md bg-gray-800 p-3 text-sm
         ">
           <p className="flex-1">
-            {camera.name} <span className="text-mist-400">{camera.username}@{camera.host}</span>
+            {camera.name} <span className="text-mist-400">{camera.username}</span>
           </p>
           <Button onClick={() => readInfo(camera)} isLoading={reading === camera.id}>Ler configuração</Button>
           <Button variant="secondary" onClick={() => setEditing(camera)}>Editar</Button>

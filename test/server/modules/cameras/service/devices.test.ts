@@ -8,7 +8,9 @@ let realCrypto: any, realDvrip: any;
 let dvripImpl: (creds: any, fn: (c: any) => Promise<unknown>) => Promise<unknown>;
 const seenCreds: any[] = [];
 
-const row = { id: "c1", name: "frente", host: "192.168.0.10", port: 34567, username: "admin", password: "enc:abcdEFGH", passwordHashed: true };
+const row = { id: "c1", tplinkDeviceId: "d1", port: 34567, username: "admin", password: "enc:abcdEFGH", passwordHashed: true };
+// readInfo: the camera joined with its TP-Link device name, then the device's interface IPs
+const queueCamera = (id = "c1") => fake.queue([{ camera: { ...row, id }, name: "frente" }], [{ ip: "192.168.0.10" }]);
 
 beforeAll(async () => {
   realCrypto = { ...(await import("@server/modules/tplink/service/passwordCrypto")) };
@@ -60,7 +62,7 @@ test("redactSecrets hides string secrets at any depth", () => {
 });
 
 test("list never returns the password", async () => {
-  fake.queue([row]);
+  fake.queue([{ camera: row, name: "frente" }]);
   const [listed] = await S.CameraDeviceService.list();
   expect(listed!.password).toBeUndefined();
   expect(listed!.name).toBe("frente");
@@ -74,8 +76,8 @@ test("create encrypts; update encrypts only a new password and skips empty updat
   fake.reset();
   await S.CameraDeviceService.update("c1", {});
   expect(fake.calls).toEqual([]);
-  await S.CameraDeviceService.update("c1", { host: "h" });
-  expect(fake.calls.find((c) => c.method === "set")!.args[0]).toEqual({ host: "h" });
+  await S.CameraDeviceService.update("c1", { username: "root" });
+  expect(fake.calls.find((c) => c.method === "set")!.args[0]).toEqual({ username: "root" });
   fake.reset();
   await S.CameraDeviceService.update("c1", { password: "nova" });
   expect(fake.calls.find((c) => c.method === "set")!.args[0]).toEqual({ password: "enc:nova" });
@@ -90,8 +92,10 @@ test("readInfo: 404 when missing", async () => {
 
 test("readInfo reads every item, keeps per-item errors and redacts", async () => {
   dvripImpl = (_c, fn) => fn(okClient);
-  fake.queue([row]);
+  queueCamera();
   const info = (await S.CameraDeviceService.readInfo("c1"))!;
+  expect(info.name).toBe("frente");
+  expect(info.host).toBe("192.168.0.10");
   expect(seenCreds[0]).toMatchObject({ host: "192.168.0.10", password: "abcdEFGH", passwordHashed: true });
   expect(info.items.SystemInfo).toEqual({ SerialNo: "s" });
   expect(info.items["NetWork.Wifi"]).toEqual({ SSID: "casa", Keys: "***", KeyType: 1 });
@@ -100,7 +104,7 @@ test("readInfo reads every item, keeps per-item errors and redacts", async () =>
   expect(Object.keys(info.items)).toHaveLength(S.CONFIG_ITEMS.length + 2);
 
   dvripImpl = (_c, fn) => fn({ ...okClient, request: async () => ({}) });
-  fake.queue([row]);
+  queueCamera();
   expect((await S.CameraDeviceService.readInfo("c1"))!.items.OPLogQuery).toEqual([]);
 });
 
@@ -109,15 +113,15 @@ test("a wrong password blocks new logins until the credentials change or time pa
   dvripImpl = async () => {
     throw new realDvrip.DvripError("Usuário ou senha incorretos", 203);
   };
-  fake.queue([{ ...row, id }]);
+  queueCamera(id);
   await expect(S.CameraDeviceService.readInfo(id, 1000)).rejects.toThrow("Usuário ou senha incorretos");
 
-  fake.queue([{ ...row, id }]);
+  fake.queue([{ camera: { ...row, id }, name: "frente" }]); // blocked before the interfaces lookup
   await expect(S.CameraDeviceService.readInfo(id, 2000)).rejects.toThrow("Login bloqueado");
   expect(seenCreds).toHaveLength(1);
 
   dvripImpl = (_c, fn) => fn(okClient);
-  fake.queue([{ ...row, id }]);
+  queueCamera(id);
   await S.CameraDeviceService.readInfo(id, 1000 + S.LOGIN_BLOCK_MS + 1);
   expect(seenCreds).toHaveLength(2);
 
@@ -125,21 +129,45 @@ test("a wrong password blocks new logins until the credentials change or time pa
   dvripImpl = async () => {
     throw new Error("timeout");
   };
-  fake.queue([{ ...row, id }]);
+  queueCamera(id);
   await expect(S.CameraDeviceService.readInfo(id, S.LOGIN_BLOCK_MS + 5000)).rejects.toThrow("timeout");
   dvripImpl = async () => {
     throw new realDvrip.DvripError("x", 203);
   };
-  fake.queue([{ ...row, id }]);
+  queueCamera(id);
   await expect(S.CameraDeviceService.readInfo(id, S.LOGIN_BLOCK_MS + 6000)).rejects.toThrow("x");
   await S.CameraDeviceService.update(id, { password: "certa" });
   dvripImpl = (_c, fn) => fn(okClient);
-  fake.queue([{ ...row, id }]);
+  queueCamera(id);
   await S.CameraDeviceService.readInfo(id, S.LOGIN_BLOCK_MS + 7000);
+});
+
+test("connect tries each host until one answers; a camera reply stops it", async () => {
+  const creds = { port: 1, username: "u", password: "p", passwordHashed: false };
+  const tried: string[] = [];
+  dvripImpl = async (c, fn) => {
+    tried.push(c.host);
+    if (c.host === "a") throw new Error("ECONNREFUSED");
+    if (c.host === "b") throw new realDvrip.DvripError("DVRIP timeout (b)");
+    return fn(okClient);
+  };
+  expect(await S.connect(creds, ["a", "b", "c"], async (_client, host) => host)).toBe("c");
+  expect(tried).toEqual(["a", "b", "c"]);
+
+  await expect(S.connect(creds, ["a", "b"], async () => 1)).rejects.toThrow("DVRIP timeout (b)");
+  await expect(S.connect(creds, [], async () => 1)).rejects.toThrow("Nenhuma interface cadastrada");
+
+  tried.length = 0;
+  dvripImpl = async (c) => {
+    tried.push(c.host);
+    throw new realDvrip.DvripError("Usuário ou senha incorretos", 203);
+  };
+  await expect(S.connect(creds, ["a", "b"], async () => 1)).rejects.toThrow("Usuário ou senha incorretos");
+  expect(tried).toEqual(["a"]);
 });
 
 test("readInfo defaults to the current time", async () => {
   dvripImpl = (_c, fn) => fn(okClient);
-  fake.queue([row]);
+  queueCamera();
   await S.CameraDeviceService.readInfo("c1");
 });
