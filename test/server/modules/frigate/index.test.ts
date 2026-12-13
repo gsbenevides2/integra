@@ -135,6 +135,10 @@ test("cameraSnapshot fetches the latest frame at assistant size", async () => {
   const [url] = fetchSpy.mock.calls[0] as [URL];
   expect(String(url)).toBe(`http://frigate.local/api/frente%20porta/latest.jpg?h=${SNAPSHOT_HEIGHT}`);
 
+  fetchSpy.mockResolvedValue(new Response(new Uint8Array([1])));
+  await cameraSnapshot("frente", 180);
+  expect(String((fetchSpy.mock.calls[1] as [URL])[0])).toEndWith("latest.jpg?h=180");
+
   fetchSpy.mockResolvedValue(new Response("x", { status: 404 }));
   await expect(cameraSnapshot("frente")).rejects.toThrow("Câmera frente indisponível");
 });
@@ -287,6 +291,17 @@ test("features toggle maps to ON/OFF and only allows known features", async () =
   expect((await send("PUT", "/api/frigate/cameras/cam/features/audio", { value: true })).status).toBe(502);
   fetchSpy.mockRejectedValue(new Error("down"));
   expect((await send("PUT", "/api/frigate/cameras/cam/features/audio", { value: true })).status).toBe(502);
+});
+
+test("restart posts to frigate and maps failures to 502", async () => {
+  fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}"));
+  expect((await send("POST", "/api/frigate/restart")).status).toBe(200);
+  expect(upstream()).toBe("http://frigate.local/api/restart");
+  expect((fetchSpy.mock.calls[0] as any)[1].method).toBe("POST");
+  fetchSpy.mockResolvedValue(new Response("x", { status: 500 }));
+  expect((await send("POST", "/api/frigate/restart")).status).toBe(502);
+  fetchSpy.mockRejectedValue(new Error("down"));
+  expect((await send("POST", "/api/frigate/restart")).status).toBe(502);
 });
 
 test("stats trims the raw payload", async () => {

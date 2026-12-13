@@ -132,3 +132,37 @@ test("connection closed, timeout and refused connection", async () => {
   closed.close();
   await expect(withDvrip(creds({ port: deadPort }), async () => 1)).rejects.toThrow();
 });
+
+const dataFrame = (payload: Buffer) => {
+  const h = encodeFrame(0x2a, 0, MSG.PLAYBACK_DATA, {}).subarray(0, 20);
+  h.writeUInt32LE(payload.length, 16);
+  return Buffer.concat([h, payload]);
+};
+
+test("download claims the file, then collects the data frames until the empty one", async () => {
+  received.length = 0;
+  handler = (msgId, _b, socket) => {
+    if (msgId === MSG.LOGIN) return reply(socket, 0x2a, msgId, { Ret: 100, SessionID: "0x0000002A" });
+    if (msgId === MSG.PLAYBACK_CLAIM) return reply(socket, 0x2a, msgId, { Name: "OPPlayBack", Ret: 100 });
+    if (msgId === MSG.PLAYBACK) {
+      socket.write(Buffer.concat([dataFrame(Buffer.from([0, 0, 1, 0xfd])), dataFrame(Buffer.from([1, 2]))]));
+      setTimeout(() => socket.write(dataFrame(Buffer.alloc(0))), 5);
+    }
+  };
+  const file = { name: "/idea0/2026-12-13/001/00.34.49-00.35.01[M][@198d][0].h264", begin: "2026-12-13 00:34:49", end: "2026-12-13 00:35:01" };
+  const data = await withDvrip(creds(), (c) => c.download(file));
+  expect([...data]).toEqual([0, 0, 1, 0xfd, 1, 2]);
+  const claim = received.find((r) => r.msgId === MSG.PLAYBACK_CLAIM)!.body;
+  expect(claim.OPPlayBack).toMatchObject({ Action: "Claim", Parameter: { PlayMode: "ByName", FileName: file.name }, StartTime: file.begin, EndTime: file.end });
+  expect(received.find((r) => r.msgId === MSG.PLAYBACK)!.body.OPPlayBack.Action).toBe("DownloadStart");
+});
+
+test("a connection lost mid-download rejects it", async () => {
+  handler = (msgId, _b, socket) => {
+    if (msgId === MSG.LOGIN) return reply(socket, 0x2a, msgId, { Ret: 100, SessionID: "0x0000002A" });
+    if (msgId === MSG.PLAYBACK_CLAIM) return reply(socket, 0x2a, msgId, { Ret: 100 });
+    socket.write(dataFrame(Buffer.from([1])));
+    socket.end();
+  };
+  await expect(withDvrip(creds(), (c) => c.download({ name: "f", begin: "a", end: "b" }))).rejects.toThrow("DVRIP connection closed");
+});

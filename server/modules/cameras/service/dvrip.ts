@@ -11,6 +11,9 @@ export const MSG = {
   CONFIG_SET: 1040,
   CONFIG_GET: 1042,
   PTZ: 1400,
+  PLAYBACK: 1420,
+  PLAYBACK_CLAIM: 1424,
+  PLAYBACK_DATA: 1426,
   FILE_QUERY: 1440,
   LOG_QUERY: 1442,
   STORAGE: 1460,
@@ -77,6 +80,8 @@ export interface DvripClient {
   command(msgId: number, name: string, body: unknown): Promise<Record<string, unknown>>;
   /** Writes one config item (msgId 1040). */
   setConfig(name: string, value: unknown): Promise<void>;
+  /** Downloads one SD file (OPPlayBack Claim + DownloadStart): the raw media frames, until the empty frame that ends them. */
+  download(file: { name: string; begin: string; end: string }): Promise<Buffer>;
 }
 
 /**
@@ -96,8 +101,11 @@ export async function withDvrip<T>(
   let buffer = Buffer.alloc(0);
   // each reply carries msgId + 1; frames the camera pushes on its own are skipped
   const waiting: { replyId: number; resolve: (r: Reply) => void; reject: (e: Error) => void }[] = [];
+  // a download in progress: binary PLAYBACK_DATA frames go here instead of to `waiting`
+  let sink: { chunks: Buffer[]; done: () => void; fail: (e: Error) => void } | undefined;
   const failAll = (error: Error) => {
     for (const w of waiting.splice(0)) w.reject(error);
+    sink?.fail(error);
   };
   socket.on("data", (chunk: Buffer) => {
     buffer = Buffer.concat([buffer, chunk]);
@@ -106,8 +114,14 @@ export async function withDvrip<T>(
       if (buffer.length < HEADER_SIZE + length) break;
       const session = buffer.readUInt32LE(4);
       const msgId = buffer.readUInt16LE(14);
-      const raw = buffer.subarray(HEADER_SIZE, HEADER_SIZE + length).toString("utf8").replace(/[\0\n]+$/, "");
+      const payload = buffer.subarray(HEADER_SIZE, HEADER_SIZE + length);
       buffer = buffer.subarray(HEADER_SIZE + length);
+      if (msgId === MSG.PLAYBACK_DATA && sink) {
+        if (length) sink.chunks.push(payload);
+        else sink.done();
+        continue;
+      }
+      const raw = payload.toString("utf8").replace(/[\0\n]+$/, "");
       let body: Record<string, unknown>;
       try {
         body = raw ? JSON.parse(raw) : {};
@@ -160,6 +174,22 @@ export async function withDvrip<T>(
       command: async (msgId, name, body) => check(name, await client.request(msgId, { Name: name, [name]: body })),
       setConfig: async (name, value) => {
         check(name, await client.request(MSG.CONFIG_SET, { Name: name, [name]: value }));
+      },
+      download: async ({ name, begin, end }) => {
+        const playback = (Action: string) => ({
+          Action,
+          Parameter: { PlayMode: "ByName", FileName: name, StreamType: 0, Value: 0, TransMode: "TCP" },
+          StartTime: begin,
+          EndTime: end,
+        });
+        await client.command(MSG.PLAYBACK_CLAIM, "OPPlayBack", playback("Claim"));
+        const chunks: Buffer[] = [];
+        // DownloadStart gets no JSON reply: the data frames are the answer
+        await new Promise<void>((resolve, reject) => {
+          sink = { chunks, done: resolve, fail: reject };
+          socket.write(encodeFrame(session, seq++, MSG.PLAYBACK, { Name: "OPPlayBack", OPPlayBack: playback("DownloadStart"), SessionID: sessionId }));
+        }).finally(() => (sink = undefined));
+        return Buffer.concat(chunks);
       },
     };
     const result = await fn(client);

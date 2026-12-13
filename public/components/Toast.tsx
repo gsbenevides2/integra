@@ -41,6 +41,22 @@ export function ToastContainer() {
           >
             <Icon className="size-5 shrink-0" />
             <p className="grow">{toast.message}</p>
+            {toast.action && (
+              <button
+                type="button"
+                onClick={() => {
+                  dismissToast(toast.id);
+                  toast.action!.onClick();
+                }}
+                className="
+                  shrink-0 cursor-pointer rounded-sm px-2 py-1 font-semibold
+                  text-mist-300
+                  hover:bg-gray-700
+                "
+              >
+                {toast.action.label}
+              </button>
+            )}
             <IconButton
               type="button"
               onClick={() => dismissToast(toast.id)}

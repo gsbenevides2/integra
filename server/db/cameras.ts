@@ -1,4 +1,4 @@
-import { boolean, integer, pgSchema, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, bytea, integer, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 export const camerasSchema = pgSchema("cameras");
 
@@ -21,3 +21,17 @@ export const cameraDevices = camerasSchema.table("devices", {
   frigateCamera: text().unique(),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
+
+/** A Frigate snapshot of each PTZ preset, taken when it is saved (or first visited), for the preset list. */
+export const presetThumbnails = camerasSchema.table(
+  "preset_thumbnails",
+  {
+    deviceId: text()
+      .notNull()
+      .references(() => cameraDevices.id, { onDelete: "cascade" }),
+    presetId: integer().notNull(),
+    jpeg: bytea().notNull(),
+    takenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.deviceId, t.presetId] })],
+);

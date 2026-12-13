@@ -138,3 +138,31 @@ test("settings, presets, recordings and format delegate and validate", async () 
   expect(await (await call("POST", "/api/cameras/devices/c1/storage/format", { confirm: "FORMATAR" })).json()).toEqual({ cleared: 2 });
   for (const m of [apply, preset, list, format]) m.mockRestore();
 });
+
+test("preset list, goto, thumbnails and recording download", async () => {
+  const list = spyOn(Settings, "listPresets").mockResolvedValue([{ Id: 1, PresetName: "Rua", thumbnailAt: null }]);
+  const goto = spyOn(Settings, "gotoPreset").mockResolvedValue({ ok: true });
+  const capture = spyOn(Settings, "captureThumbnail").mockResolvedValue({ ok: true });
+  const thumb = spyOn(Settings, "presetThumbnail").mockResolvedValueOnce(Buffer.from([0xff, 0xd8])).mockResolvedValueOnce(null);
+  const download = spyOn(Settings, "downloadRecording").mockResolvedValueOnce(new Uint8Array([1, 2])).mockResolvedValueOnce(null);
+
+  expect(await (await call("GET", "/api/cameras/devices/c1/presets")).json()).toEqual([{ Id: 1, PresetName: "Rua", thumbnailAt: null }]);
+  await call("POST", "/api/cameras/devices/c1/presets/3/goto");
+  await call("POST", "/api/cameras/devices/c1/presets/3/thumbnail");
+  expect(goto.mock.calls[0]).toEqual(["c1", 3]);
+  expect(capture.mock.calls[0]).toEqual(["c1", 3]);
+
+  const jpeg = await call("GET", "/api/cameras/devices/c1/presets/3/thumbnail.jpg?t=5");
+  expect(jpeg.headers.get("content-type")).toBe("image/jpeg");
+  expect([...new Uint8Array(await jpeg.arrayBuffer())]).toEqual([0xff, 0xd8]);
+  expect((await call("GET", "/api/cameras/devices/c1/presets/4/thumbnail.jpg")).status).toBe(404);
+
+  const file = encodeURIComponent("/idea0/2026-12-13/001/00.34.49-00.35.01[M][@198d][0].h264");
+  const mp4 = await call("GET", `/api/cameras/devices/c1/recordings/download?file=${file}`);
+  expect(mp4.headers.get("content-type")).toBe("video/mp4");
+  expect(mp4.headers.get("content-disposition")).toBe('inline; filename="2026-12-13_00.34.49-00.35.01.mp4"');
+  expect([...new Uint8Array(await mp4.arrayBuffer())]).toEqual([1, 2]);
+  expect((await call("GET", `/api/cameras/devices/x/recordings/download?file=${file}`)).status).toBe(404);
+  expect((await call("GET", "/api/cameras/devices/c1/recordings/download?file=/etc/passwd")).status).toBe(422);
+  for (const m of [list, goto, capture, thumb, download]) m.mockRestore();
+});

@@ -25,11 +25,6 @@ const DAY_NIGHT_BY_HEX: Record<number, DayNight> = { 0: "color", 1: "auto", 2: "
 export const RECORD_LABELS = { always: "Sempre", motion: "Só com movimento", off: "Desligada" } as const;
 export type RecordMode = keyof typeof RECORD_LABELS;
 
-export interface Preset {
-  Id: number;
-  PresetName: string;
-}
-
 export interface CameraDescription {
   device: Row[];
   network: Row[];
@@ -39,7 +34,6 @@ export interface CameraDescription {
   motion: { enabled: boolean; level: number } | null;
   record: { mode: RecordMode | null; label: string } | null;
   storage: Row[] | null;
-  presets: Preset[] | null;
   alarmsToIntegra: boolean;
   log: { time: string; type: string; user: string; data: string }[];
 }
@@ -155,7 +149,6 @@ export function describeCamera(items: Items, host: string): CameraDescription {
       : [["Cartão", "Sem cartão SD"]];
   }
 
-  const presetList = Array.isArray(items["Uart.PTZPreset"]) ? (items["Uart.PTZPreset"] as Preset[][])[0] : undefined;
 
   const alarmServer = firstOf(items["NetWork.AlarmServer"]);
   const alarmsToIntegra = !!alarmServer?.Enable && (alarmServer.Server as Obj | undefined)?.Address !== "0x00000000";
@@ -165,5 +158,5 @@ export function describeCamera(items: Items, host: string): CameraDescription {
     .reverse()
     .map((e) => ({ time: String(e.Time), type: LOG_TYPES[String(e.Type)] ?? String(e.Type), user: String(e.User ?? ""), data: String(e.Data ?? "") }));
 
-  return { device, network, remote, video, image, motion, record, storage, presets: presetList ?? null, alarmsToIntegra, log };
+  return { device, network, remote, video, image, motion, record, storage, alarmsToIntegra, log };
 }

@@ -8,15 +8,21 @@ import {
   formatBody,
   networkSettingsBody,
   presetBody,
+  recordingFileQuery,
   recordingsQuery,
 } from "./model";
 import { CameraDeviceService } from "./service/devices";
 import { scanCameras } from "./service/network";
 import {
   applyCameraSettings,
+  captureThumbnail,
   changePreset,
+  downloadRecording,
   formatStorage,
+  gotoPreset,
+  listPresets,
   listRecordings,
+  presetThumbnail,
 } from "./service/settings";
 
 /** A camera call: a failure is 503 with its message, an unknown camera 404. */
@@ -142,6 +148,55 @@ export const camerasRoutes = new Elysia({
       },
     },
   )
+  .get(
+    "/devices/:id/presets",
+    ({ params }) => cameraCall(listPresets(params.id)),
+    {
+      detail: {
+        summary: "List PTZ presets",
+        description:
+          "The presets saved on the camera (Uart.PTZPreset), with when each thumbnail was taken (null: none yet).",
+      },
+    },
+  )
+  .post(
+    "/devices/:id/presets/:presetId/goto",
+    ({ params }) => cameraCall(gotoPreset(params.id, Number(params.presetId))),
+    {
+      detail: {
+        summary: "Go to PTZ preset",
+        description: "Moves the camera to a preset (OPPTZControl GotoPreset).",
+      },
+    },
+  )
+  .post(
+    "/devices/:id/presets/:presetId/thumbnail",
+    ({ params }) =>
+      cameraCall(captureThumbnail(params.id, Number(params.presetId))),
+    {
+      detail: {
+        summary: "Capture preset thumbnail",
+        description:
+          "Stores Frigate's current frame as the preset's thumbnail; call it once the camera is at the preset.",
+      },
+    },
+  )
+  .get(
+    "/devices/:id/presets/:presetId/thumbnail.jpg",
+    async ({ params }) => {
+      const jpeg = await presetThumbnail(params.id, Number(params.presetId));
+      if (!jpeg) return status(404, { error: "Sem miniatura" });
+      return new Response(new Uint8Array(jpeg), {
+        headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=31536000, immutable" },
+      });
+    },
+    {
+      detail: {
+        summary: "Preset thumbnail",
+        description: "The preset's stored thumbnail (JPEG); the URL carries ?t=<takenAt> so a new one is fetched again.",
+      },
+    },
+  )
   .post(
     "/devices/:id/presets",
     ({ params, body }) =>
@@ -198,6 +253,28 @@ export const camerasRoutes = new Elysia({
         summary: "List SD recordings",
         description:
           "Recordings on the camera's SD card for one day (begin, end, size in KiB).",
+      },
+    },
+  )
+  .get(
+    "/devices/:id/recordings/download",
+    async ({ params, query }) => {
+      const mp4 = await cameraCall(downloadRecording(params.id, query.file));
+      if (!(mp4 instanceof Uint8Array)) return mp4;
+      const name = query.file.split("/").at(-1)!.replace(/\[.*$/, "");
+      return new Response(mp4, {
+        headers: {
+          "content-type": "video/mp4",
+          "content-disposition": `inline; filename="${query.file.split("/")[2]}_${name}.mp4"`,
+        },
+      });
+    },
+    {
+      query: recordingFileQuery,
+      detail: {
+        summary: "Download SD recording",
+        description:
+          "Downloads one recording from the SD card over DVRIP (OPPlayBack) and returns it as MP4 (H.265 copied, audio to AAC). Takes about as long as the camera needs to send the file.",
       },
     },
   )

@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 
-import { Button } from "@public/components/Button";
 import { useToast } from "@public/components/Toast";
 
 import {
@@ -18,6 +17,7 @@ import {
 import { getFrigateEdenClient } from "../../client";
 import type { CameraState } from ".";
 import { LiveVideo } from "./LiveVideo";
+import { PresetPanel } from "./PresetPanel";
 
 /** [command, icon, label, grid cell]: a D-pad on the left, zoom on the right. */
 const PAD = [
@@ -223,23 +223,7 @@ export function LiveTab({
               ))}
             </div>
             <p className="text-center text-xs text-mist-500">Segure para mover</p>
-            {presets.length > 0 && (
-              <div className="flex flex-col gap-2">
-                <h3 className="text-xs text-mist-400">Posições salvas</h3>
-                <div className="flex flex-wrap gap-2">
-                  {presets.map((preset) => (
-                    <Button
-                      key={preset}
-                      variant="secondary"
-                      className="border border-gray-600"
-                      onClick={() => send(`preset_${preset}`)}
-                    >
-                      Posição {preset}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            )}
+            <PresetPanel name={name} frigatePresets={presets} send={send} />
           </section>
         )}
 

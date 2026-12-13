@@ -56,6 +56,16 @@ export const recordingsQuery = z.object({
   date: z.iso.date().meta({ title: "Day", example: "2026-12-13" }),
 });
 
+/** "/idea0/2026-12-13/001/00.34.49-00.35.01[M][@198d][0].h264": the day and the times the playback claim needs. */
+export const RECORDING_FILE = /^\/idea\d+\/(\d{4}-\d{2}-\d{2})\/\d+\/(\d{2})\.(\d{2})\.(\d{2})-(\d{2})\.(\d{2})\.(\d{2})\[[^/]*\.h264$/;
+
+export const recordingFileQuery = z.object({
+  file: z
+    .string()
+    .regex(RECORDING_FILE)
+    .meta({ title: "File", description: "The file name from the recordings list.", example: "/idea0/2026-12-13/001/00.34.49-00.35.01[M][@198d][0].h264" }),
+});
+
 export const formatBody = z.object({
   confirm: z.literal("FORMATAR").meta({ title: "Confirmation", description: 'Must be "FORMATAR".' }),
 });
