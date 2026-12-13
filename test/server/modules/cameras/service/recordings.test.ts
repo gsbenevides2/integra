@@ -123,6 +123,11 @@ test("a prepared recording downloads in the background with progress, one at a t
   release();
   await until(() => recordingJob("c1", file(1))?.status === "ready");
 
+  // a name the regex rejects fails its job without blocking the camera's queue
+  prepareRecording("c3", "/bad", 8);
+  await until(() => recordingJob("c3", "/bad")?.status === "error");
+  expect(recordingJob("c3", "/bad")!.error).toBe("Nome de gravação inválido: /bad");
+
   prepareRecording("nope", file(0), 8);
   await until(() => recordingJob("nope", file(0))?.status === "error");
   expect(recordingJob("nope", file(0))!.error).toBe("Câmera não encontrada");

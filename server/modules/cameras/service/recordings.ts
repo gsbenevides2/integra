@@ -125,8 +125,11 @@ export function prepareRecording(id: string, file: string, total: number, now = 
 }
 
 async function runJob(id: string, file: string, job: Job) {
-  const [, day, h1, m1, s1, h2, m2, s2] = RECORDING_FILE.exec(file)!;
+  // nothing here may throw past the catch: the camera's queue chains on this promise
   try {
+    const match = RECORDING_FILE.exec(file);
+    if (!match) throw new Error(`Nome de gravação inválido: ${file}`);
+    const [, day, h1, m1, s1, h2, m2, s2] = match;
     await withSpan(tracer, "cameras.recording", { kind: SpanKind.INTERNAL, attributes: { "camera.id": id, "camera.recording.file": file } }, async (span) => {
       job.status = "downloading";
       const raw = await CameraDeviceService.session(id, "cameras.recordingDownload", Date.now(), (client) =>

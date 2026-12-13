@@ -131,3 +131,18 @@ test("failures: a refused request and a failed download are reported, a failed p
   fireEvent.click(screen.getByText("08:05:00 – 08:10:00"));
   await screen.findByText("Falha ao baixar a gravação");
 });
+
+test("a job the server forgot becomes an error that a click restarts; one already ready plays at once", async () => {
+  const [first, second] = LIST;
+  // no states for the first: its poll answers 404
+  await show();
+  fireEvent.click(screen.getByLabelText("Baixar 08:00:00"));
+  await waitFor(() => expect(document.querySelector('[title="Gravação não preparada"]')).not.toBeNull());
+  fireEvent.click(screen.getByLabelText("Baixar 08:00:00"));
+  await waitFor(() => expect(prepared()).toHaveLength(2));
+
+  prepare = (file) => (file === second!.file ? { status: "ready", received: 1, total: 1 } : { status: "queued", received: 0, total: 1 });
+  fireEvent.click(screen.getByText("08:05:00 – 08:10:00"));
+  expect((await screen.findByLabelText("Gravação 08:05:00")).getAttribute("src")).toBe(url(second!));
+  expect(first).toBeDefined();
+});

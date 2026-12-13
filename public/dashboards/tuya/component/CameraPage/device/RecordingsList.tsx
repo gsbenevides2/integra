@@ -129,6 +129,8 @@ export function RecordingsList({ camera }: { camera: Camera }) {
     const { data, error } = await recordings(camera).prepare.post({ file: r.file, size: r.size });
     if (error) return showToast(errorMessage(error, "Falha ao pedir a gravação"), "error");
     setJobs((j) => ({ ...j, [r.file]: data }));
+    // already converted on the server (another tab, or this list opened again)
+    if (data.status === "ready") onReady(r);
   };
 
   // polls the recordings still on their way
@@ -138,8 +140,12 @@ export function RecordingsList({ camera }: { camera: Camera }) {
     if (!pendingKey) return;
     const timer = setInterval(async () => {
       for (const r of pending) {
-        const { data } = await recordings(camera).job.get({ query: { file: r.file } });
-        if (!data) continue;
+        const { data, error } = await recordings(camera).job.get({ query: { file: r.file } });
+        if (error) {
+          // the server forgot it (restart, or dropped from its cache): a click starts over
+          setJobs((j) => ({ ...j, [r.file]: { status: "error", received: 0, total: 0, error: errorMessage(error, "Gravação não preparada") } }));
+          continue;
+        }
         setJobs((j) => ({ ...j, [r.file]: data }));
         if (data.status === "ready") onReady(r);
         if (data.status === "error" && intents.current.get(r.file) !== "prefetch") showToast(data.error ?? "Falha ao baixar a gravação", "error");
