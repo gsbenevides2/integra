@@ -1,0 +1,279 @@
+import { db } from "@server/db";
+import { cameraDevices, tplinkDevices, tplinkInterfaces } from "@server/db/schema";
+import { decryptRouterPassword, encryptRouterPassword } from "@server/modules/tplink/service/passwordCrypto";
+import safeEnvGet from "@server/safeEnvGet";
+
+import { SpanKind, trace } from "@opentelemetry/api";
+import { eq, getTableColumns, type SQL } from "drizzle-orm";
+
+import { withSpan } from "../../../instrumentation/withSpan";
+import type { CameraInput, NetworkSettingsInput } from "../model";
+import { ALARM_CONFIGS, ALARM_SERVER_PORT, ipToHex } from "./alarms";
+import { type DvripClient, DvripError, MSG, RET_WRONG_PASSWORD, withDvrip } from "./dvrip";
+
+const tracer = trace.getTracer("cameras");
+
+export const CONFIG_ITEMS = [
+  "NetWork.NetDHCP",
+  "NetWork.NetCommon",
+  "NetWork.Wifi",
+  "NetWork.Upnp",
+  "NetWork.NetNTP",
+  "NetWork.XMHeartBeat",
+  "NetWork.TUTKIOTC",
+  "NetWork.CloudStorage",
+  "AVEnc.Encode",
+  "NetWork.AlarmServer",
+  "NetWork.Nat",
+] as const;
+
+/** After a wrong password, no new login for this long: the camera locks the user after a few failures. */
+export const LOGIN_BLOCK_MS = 15 * 60 * 1000;
+const blockedUntil = new Map<string, number>();
+// one DVRIP session per camera at a time, so parallel requests cannot both try a wrong password
+const inFlight = new Set<string>();
+
+/** The camera answered with a Ret (item not available, wrong password...), as opposed to a connection failure. */
+const cameraReplied = (error: unknown) => error instanceof DvripError && error.ret !== undefined;
+
+/** Hides secrets the camera hands back (Wi-Fi key, NTP/alarm server passwords). */
+export function redactSecrets(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactSecrets);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, /pass|key|pwd|token|secret/i.test(k) && typeof v === "string" ? "***" : redactSecrets(v)]),
+    );
+  }
+  return value;
+}
+
+/**
+ * Runs a DVRIP session on the first of `hosts` that answers. A connection
+ * failure before login moves on to the next one; any reply from the camera (a
+ * wrong password included) or any failure once logged in stops there, so a bad
+ * password is tried once and `fn` (which may write) never runs twice.
+ */
+export async function connect<T>(
+  creds: { port: number; username: string; password: string; passwordHashed: boolean },
+  hosts: string[],
+  fn: (client: DvripClient, host: string) => Promise<T>,
+): Promise<T> {
+  let failure: unknown = new DvripError("Nenhuma interface cadastrada para esta câmera no TP-Link");
+  for (const host of hosts) {
+    let loggedIn = false;
+    try {
+      return await withDvrip({ ...creds, host }, (client) => {
+        loggedIn = true;
+        return fn(client, host);
+      });
+    } catch (error) {
+      if (loggedIn || cameraReplied(error)) throw error;
+      failure = error;
+    }
+  }
+  throw failure;
+}
+
+export abstract class CameraDeviceService {
+  // explicit ctor: bun reports an implicit constructor as an uncovered function
+  constructor() {}
+
+  /** Registered cameras, named after their TP-Link device; passwords never leave. */
+  static async list() {
+    const rows = await CameraDeviceService.select();
+    return rows.map(({ camera, name }) => ({ ...camera, password: undefined, name }));
+  }
+
+  // left join: a camera whose TP-Link device is gone stays listed (named by its id) and removable
+  private static async select(where?: SQL) {
+    // ponytail: cast because drizzle types leftJoin results as never[] in this repo; drop it when that is fixed
+    const rows = (await db
+      .select({ ...getTableColumns(cameraDevices), deviceName: tplinkDevices.name })
+      .from(cameraDevices)
+      .leftJoin(tplinkDevices, eq(tplinkDevices.id, cameraDevices.tplinkDeviceId))
+      .where(where)
+      .orderBy(tplinkDevices.name)) as unknown as (typeof cameraDevices.$inferSelect & { deviceName: string | null })[];
+    return rows.map(({ deviceName, ...camera }) => ({ camera, name: deviceName ?? camera.tplinkDeviceId }));
+  }
+
+  static async create(body: CameraInput): Promise<{ id: string }> {
+    const [row] = await db
+      .insert(cameraDevices)
+      .values({ ...body, password: await encryptRouterPassword(body.password) })
+      .returning({ id: cameraDevices.id });
+    return { id: row!.id };
+  }
+
+  static async update(id: string, body: Partial<CameraInput>): Promise<void> {
+    const changes: Record<string, unknown> = { ...body };
+    if (body.password !== undefined) changes.password = await encryptRouterPassword(body.password);
+    if (Object.keys(changes).length === 0) return;
+    // only credentials that really changed allow a login again (saving the form untouched does not)
+    const [stored] = blockedUntil.has(id)
+      ? await db
+          .select({ username: cameraDevices.username, passwordHashed: cameraDevices.passwordHashed })
+          .from(cameraDevices)
+          .where(eq(cameraDevices.id, id))
+      : [];
+    await db.update(cameraDevices).set(changes).where(eq(cameraDevices.id, id));
+    if (
+      body.password !== undefined ||
+      (body.username !== undefined && body.username !== stored?.username) ||
+      (body.passwordHashed !== undefined && body.passwordHashed !== stored?.passwordHashed)
+    ) {
+      blockedUntil.delete(id);
+    }
+  }
+
+  static async delete(id: string): Promise<void> {
+    await db.delete(cameraDevices).where(eq(cameraDevices.id, id));
+    blockedUntil.delete(id);
+  }
+
+  /**
+   * Logs in over DVRIP and reads SystemInfo, the config items in CONFIG_ITEMS
+   * and the internal log (OPLogQuery). An item the firmware does not support
+   * comes back as `{ error }` instead of failing the whole read. Null when the
+   * camera is not registered. A wrong
+   * password blocks new logins to this camera for LOGIN_BLOCK_MS.
+   */
+  static async readInfo(id: string, now = Date.now()) {
+    return CameraDeviceService.session(id, "cameras.readInfo", now, async (client, { name, host }) => {
+      const items: Record<string, unknown> = {};
+      const read = async (name: string, fn: () => Promise<unknown>) => {
+        items[name] = await fn().then(redactSecrets, (e: Error) => ({ error: e.message }));
+      };
+      await read("SystemInfo", async () => (await client.request(MSG.SYSINFO, { Name: "SystemInfo" })).SystemInfo);
+      for (const name of CONFIG_ITEMS) await read(name, () => client.getConfig(name));
+      await read("OPLogQuery", async () => {
+        const reply = await client.request(MSG.LOG_QUERY, {
+          Name: "OPLogQuery",
+          OPLogQuery: { BeginTime: "2000-01-01 00:00:00", EndTime: "2037-12-31 23:59:59", LogPosition: 0, Type: "LogAll" },
+        });
+        return reply.OPLogQuery ?? [];
+      });
+      return { name, host, items };
+    });
+  }
+
+  /**
+   * WRITES to the camera: points NetWork.AlarmServer #1 at Integra
+   * (CAMERA_ALARM_SERVER_HOST:CAMERA_ALARM_SERVER_PORT, "GENERAL" protocol) and
+   * turns on Enable + MessageEnable in ALARM_CONFIGS, so those events are
+   * pushed to the alarm listener. Configs the firmware lacks are skipped.
+   * Only called from an explicit user action.
+   */
+  static async enableAlarms(id: string, now = Date.now()) {
+    const address = ipToHex(safeEnvGet("CAMERA_ALARM_SERVER_HOST"));
+    return CameraDeviceService.session(id, "cameras.enableAlarms", now, async (client) => {
+      const servers = await client.getConfig("NetWork.AlarmServer");
+      if (!Array.isArray(servers) || !servers[0]) throw new DvripError("NetWork.AlarmServer: resposta inesperada da câmera");
+      servers[0] = {
+        ...servers[0],
+        Enable: true,
+        Alarm: true,
+        Protocol: "GENERAL",
+        Server: { ...servers[0].Server, Address: address, Port: ALARM_SERVER_PORT },
+      };
+      await client.setConfig("NetWork.AlarmServer", servers);
+
+      const enabled: string[] = [];
+      const skipped: string[] = [];
+      for (const name of ALARM_CONFIGS) {
+        const config = (await client.getConfig(name).catch((e) => {
+          if (cameraReplied(e)) return null;
+          throw e;
+        })) as { EventHandler: object } | null;
+        if (!config) {
+          skipped.push(name);
+          continue;
+        }
+        await client.setConfig(name, { ...config, Enable: true, EventHandler: { ...config.EventHandler, MessageEnable: true } });
+        enabled.push(name);
+      }
+      return { enabled, skipped };
+    });
+  }
+
+  /**
+   * WRITES to the camera, only what was asked: UPnP off, cloud/P2P off
+   * (NetWork.Nat is the XMeye cloud on these firmwares; the other cloud items
+   * are switched off where supported) and/or every NTP server replaced by
+   * `ntpServer` (list length kept). Unsupported items are skipped and reported.
+   * Only called from an explicit user action. Never reboots or resets.
+   */
+  static async applyNetworkSettings(id: string, input: NetworkSettingsInput, now = Date.now()) {
+    return CameraDeviceService.session(id, "cameras.applyNetworkSettings", now, async (client) => {
+      const applied: string[] = [];
+      const skipped: string[] = [];
+      const patch = async (name: string, change: (config: Record<string, unknown>) => Record<string, unknown>) => {
+        try {
+          const config = (await client.getConfig(name).catch((e) => {
+            if (cameraReplied(e)) return null;
+            throw e;
+          })) as Record<string, unknown> | null;
+          if (!config) return void skipped.push(name);
+          await client.setConfig(name, change(config));
+          applied.push(name);
+        } catch (error) {
+          // the camera may already hold part of the change: say which
+          throw new DvripError(`${(error as Error).message} (já gravado: ${applied.join(", ") || "nada"})`);
+        }
+      };
+
+      if (input.disableUpnp) await patch("NetWork.Upnp", (c) => ({ ...c, Enable: false }));
+      if (input.disableCloud) {
+        await patch("NetWork.Nat", (c) => ({ ...c, NatEnable: false }));
+        for (const name of ["NetWork.XMHeartBeat", "NetWork.TUTKIOTC", "NetWork.CloudStorage"]) {
+          await patch(name, (c) => ({ ...c, Enable: false }));
+        }
+      }
+      if (input.ntpServer) {
+        const server = input.ntpServer;
+        await patch("NetWork.NetNTP", (c) => ({
+          ...c,
+          Enable: true,
+          Server: { ...(c.Server as object), Name: server },
+          NtpServerList: ((c.NtpServerList as object[] | undefined) ?? [{ Port: 123 }]).map((e) => ({ ...e, Server: server })),
+        }));
+      }
+      return { applied, skipped };
+    });
+  }
+
+  /** Logs in to a registered camera and runs `fn`; null when the camera does not exist. */
+  private static async session<T>(
+    id: string,
+    spanName: string,
+    now: number,
+    fn: (client: DvripClient, camera: { name: string; host: string }) => Promise<T>,
+  ): Promise<T | null> {
+    const [row] = await CameraDeviceService.select(eq(cameraDevices.id, id));
+    if (!row) return null;
+    const { camera, name } = row;
+    if (inFlight.has(id)) throw new DvripError("Já há uma sessão em andamento com esta câmera; tente de novo em instantes");
+    const until = blockedUntil.get(id) ?? 0;
+    if (until > now) {
+      throw new DvripError(
+        `Login bloqueado até ${new Date(until).toLocaleTimeString("pt-BR")} após senha incorreta; corrija a senha para liberar`,
+        RET_WRONG_PASSWORD,
+      );
+    }
+    inFlight.add(id);
+    try {
+      const password = await decryptRouterPassword(camera.password);
+      const interfaces = await db
+        .select({ ip: tplinkInterfaces.ip })
+        .from(tplinkInterfaces)
+        .where(eq(tplinkInterfaces.deviceId, camera.tplinkDeviceId));
+      return await withSpan(tracer, spanName, { kind: SpanKind.CLIENT, attributes: { "camera.name": name } }, () =>
+        connect({ ...camera, password }, interfaces.map((i) => i.ip), (client, host) => fn(client, { name, host })),
+      );
+    } catch (error) {
+      if (error instanceof DvripError && error.ret === RET_WRONG_PASSWORD) blockedUntil.set(id, now + LOGIN_BLOCK_MS);
+      throw error;
+    } finally {
+      inFlight.delete(id);
+    }
+  }
+}

@@ -6,6 +6,7 @@ import React, {
 } from "react";
 
 import { birthdayDashboard } from "@public/dashboards/birthday";
+import { camerasDashboard } from "@public/dashboards/cameras";
 import { cronsDashboard } from "@public/dashboards/crons";
 import { frigateDashboard } from "@public/dashboards/frigate";
 import { googleAccountsDashboard } from "@public/dashboards/google-accounts";
@@ -49,6 +50,7 @@ const DASHBOARD_LIST: DashboardData[] = [
   voiceAssistantDashboard,
   serverMetricsDashboard,
   tplinkDashboard,
+  camerasDashboard,
   statusPlatformDashboard,
   birthdayDashboard,
   trainStatusDashboard,

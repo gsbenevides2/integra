@@ -1,0 +1,79 @@
+# Cameras (Xiongmai / iCSee)
+
+`server/modules/cameras` monitors the Xiongmai-based (iCSee/XMEye, "Sofia" firmware) IP cameras on the LAN.
+
+## Discovery (no password)
+
+`discoverCameras()` (`service/discovery.ts`) binds UDP **34569** and broadcasts the DVRIP search probe (msgId 1530, hex `ff00000000000000000000000000fa0500000000`) to `255.255.255.255:34569`, then collects replies for ~4 s. Each reply is a 20-byte DVRIP header followed by a JSON `NetWork.NetCommon` (`HostIP`/`GateWay`/`Submask` as little-endian hex, `MAC`, `HostName`, `SN`, `Version`, `BuildDate`). Every network interface of a camera answers on its own, several times, so replies are grouped by `HostName` and deduplicated by MAC.
+
+`scanCameras()` (`service/network.ts`) matches each answering MAC against the TP-Link registry (`tp_link_center.interfaces`). Every other interface registered under the same TP-Link device that did **not** answer is reported as silent.
+
+- `GET /api/cameras/discovery`: runs a scan and returns the result. The **Rede das câmeras** dashboard shows it.
+- Cron `cameras.interfaces` (`3/5 * * * *`): runs a scan and sends a Gotify message once when a registered interface stops answering while the camera still answers through another one (e.g. the cable failed and it fell back to Wi-Fi), and once when it answers again. State lives in Redis (`cameras:silent-interfaces`). A camera that does not answer at all is left to the reserved-IP alert of the TP-Link module.
+
+Register both interfaces of each camera (cable and Wi-Fi, with their MACs) under one TP-Link device so the fallback can be detected.
+
+## Authenticated reads (DVRIP, TCP 34567)
+
+Cameras are registered in the dashboard (**Rede das câmeras → Cadastrar**) and stored in `cameras.devices` (schema pushed by the daemon on boot). Each row is tied to the camera's **TP-Link device** (`tplinkDeviceId`), not to an address: Integra tries the IPs of that device's registered interfaces in turn until one answers. A connection failure moves to the next IP; any reply from the camera (a wrong password included) stops there, so a bad password is sent only once. The password is encrypted at rest with the same helper and secret as the TP-Link router password (`ROUTER_PASSWORD_SECRET`) and never returned by the API.
+
+- **"Senha já está em hash"** (`passwordHashed`): the stored password already is the 8-character Sofia hash and is sent as is. This is the case of the "frente" camera, whose Frigate config holds the hash. Otherwise Integra hashes it (`sofiaHash`: md5, then for i in 0..7 `tbl[(h[2i] + h[2i+1]) % 62]`, tbl = `0-9A-Za-z`).
+- `GET /api/cameras/devices/:id/info` (button **Ler configuração**) logs in (msgId 1000) and reads `SystemInfo` (msgId 1020), the config items `NetWork.NetDHCP`, `NetWork.NetCommon`, `NetWork.Wifi`, `NetWork.Upnp`, `NetWork.NetNTP`, `NetWork.XMHeartBeat`, `NetWork.TUTKIOTC`, `NetWork.CloudStorage`, `AVEnc.Encode`, `NetWork.AlarmServer` (msgId 1042) and the internal log `OPLogQuery` (msgId 1442, first page). Keys containing `pass`/`key` (Wi-Fi key, NTP/alarm-server passwords) are replaced by `***`. An item the firmware does not support (Ret 607: the cloud items on both current cameras) comes back as `{ "error": "...: Ret 607" }`.
+- Protocol (`service/dvrip.ts`): header `struct '<BB2xII2xHI'` = (0xFF, 0, session, seq, msgId, len), body JSON + `\n\0`. Each reply carries `msgId + 1`; frames the camera pushes on its own are skipped. Ret 100/515 = OK (603/604 on writes: saved, applies after a restart), 203 = wrong password.
+- **Lockout guard:** the camera locks the user after a few wrong passwords. After a Ret 203 Integra refuses new logins to that camera for 15 min (in memory), unless its credentials (user, password or the hash flag) are edited. Only one session per camera runs at a time, so parallel requests cannot both send a wrong password. Nothing is retried automatically.
+
+Read-only: this never writes to a camera.
+
+## Camera alarms (TCP 15002)
+
+At boot Integra listens on TCP `CAMERA_ALARM_SERVER_PORT` (default 15002) for the cameras' alarm-center protocol (`NetWork.AlarmServer`, protocol `GENERAL`): the camera connects and pushes JSON alarm messages, DVRIP-framed (`service/alarms.ts`). Only `NetAbort` (a rede caiu), `NetIPConflict` (conflito de IP) and `LoginFailed` (falha de login) are forwarded to Gotify, and only from a connection whose source IP belongs to an interface in the TP-Link registry (named after that device). The protocol has no authentication, so the `Address` inside the message is not trusted and anything from an unknown IP is logged and dropped. A connection buffering more than 64 KiB is cut, and at most 16 connections are accepted at once. Everything else is logged and dropped. Motion detection already has `MessageEnable` on, and motion is Frigate's job.
+
+**Ativar alarmes** (`POST /api/cameras/devices/:id/alarms`, behind a confirmation) is the only action that **writes** to a camera:
+
+1. `NetWork.AlarmServer` entry #1: `Enable`, `Alarm`, protocol `GENERAL`, `Server.Address` = `CAMERA_ALARM_SERVER_HOST` (little-endian hex), `Server.Port` = `CAMERA_ALARM_SERVER_PORT`. The other entries are kept as they are.
+2. `Alarm.NetAbort`, `Alarm.NetIPConflict`, `Alarm.LoginFailed`: `Enable` and `EventHandler.MessageEnable` on. A config the firmware lacks is skipped and reported: `Alarm.LoginFailed` is Ret 607 on "frente".
+
+Deploy: set `CAMERA_ALARM_SERVER_HOST=192.168.0.3`. With the host networking below the port is open on the host directly (on a bridge network it would need `ports: ["15002:15002"]`).
+
+Not verified end to end yet: the message format comes from the protocol's DVRIP framing and the parser also accepts bare JSON; check the `Camera alarm` log records after enabling it on one camera.
+
+## Network settings (writes)
+
+**Ajustes de rede** (`POST /api/cameras/devices/:id/network-settings`, behind a confirmation that lists exactly what will be written) applies only the fields sent:
+
+- `disableUpnp`: `NetWork.Upnp.Enable = false` (already off on both cameras on 2026-12-13).
+- `disableCloud`: `NetWork.Nat.NatEnable = false`. On these firmwares that is the XMeye/iCSee cloud (`secu100.net`), so **the iCSee/XMEye app loses remote access**; LAN access (Frigate, Integra) is unaffected. `NetWork.XMHeartBeat`, `NetWork.TUTKIOTC` and `NetWork.CloudStorage` are switched off too where supported (Ret 607 on both current cameras, so skipped).
+- `ntpServer` (default `a.st1.ntp.br` in the form): `NetWork.NetNTP.Enable = true`, `Server.Name` and every entry of `NtpServerList` replaced (the list keeps its length). Time zone and update period are left alone.
+
+Only a camera reply (Ret 607 and the like) counts as "not supported"; a connection failure is an error, and its message lists what had already been written. Nothing reboots, updates firmware or resets the camera. Not exercised against a real camera yet (it writes); "Ler configuração" shows the result.
+
+## Network requirement for discovery: the container must be on the cameras' LAN
+
+(Authenticated reads are plain TCP and work from the bridge network too.)
+
+The cameras send their replies **as broadcasts to port 34569**, not back to the sender, and binding any other port receives nothing. Verified on the server on 2026-12-13 with a throwaway container from the same image:
+
+| Container network | Replies received |
+| --- | --- |
+| `nova` (Docker bridge, current deployment) | 0 |
+| `network_mode: host` | 22 |
+
+So with the current deployment the scan returns an empty list and the cron never alerts (it does not fail either). The chosen deployment is **host networking**:
+
+```yaml
+services:
+  integra:
+    network_mode: host # replaces `networks:` and `ports:`
+    environment:
+      HOST: 10.0.12.1 # gateway of the `nova` bridge: only Traefik (and the host) reach port 3000
+      CAMERA_ALARM_SERVER_HOST: 192.168.0.3
+```
+
+- `HOST` keeps the HTTP port off the LAN. Without it Integra listens on every interface, and anyone on the LAN could reach `192.168.0.3:3000` directly, past Authentik, and send the `x-authentik-*` headers themselves. Tested: Traefik in `nova` reaches `10.0.12.1:3000`; the LAN gets connection refused.
+- Traefik: `dynamic/integra.yaml` points to `http://10.0.12.1:3000` instead of `http://integra.local:3000`.
+- The camera alarm listener (TCP 15002) and the discovery socket (UDP 34569) still listen on every interface, as they must; the alarm listener accepts only IPs registered in the TP-Link module.
+- `DATABASE_URL`/`REDIS_URL` and `extra_hosts` already use the host IP, so they keep working.
+
+The alternative, a second macvlan network on the LAN interface, gives the container its own LAN IP, but the host cannot reach a macvlan IP without an extra shim interface (database, Redis and every `extra_hosts` entry point at the host). Not used.
+
+Changing the deployment is a manual step on the server; nothing in this repository applies it.

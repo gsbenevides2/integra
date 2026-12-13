@@ -1,4 +1,4 @@
-import { sendGotifyMessage } from "@server/shared/gotify";
+import { notifyGotify, sendGotifyMessage } from "@server/shared/gotify";
 
 import { afterEach, beforeAll, expect, spyOn, test } from "bun:test";
 
@@ -20,4 +20,11 @@ test("posts message with app token", async () => {
 test("throws on non-ok", async () => {
   spyOn(globalThis, "fetch").mockResolvedValue(new Response("nope", { status: 500 }));
   await expect(sendGotifyMessage("x")).rejects.toThrow("Gotify message failed: 500 nope");
+});
+
+test("notifyGotify reports instead of throwing", async () => {
+  spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}"));
+  expect(await notifyGotify("ok")).toBe(true);
+  (globalThis.fetch as unknown as { mockResolvedValue: (r: Response) => void }).mockResolvedValue(new Response("nope", { status: 500 }));
+  expect(await notifyGotify("x")).toBe(false);
 });

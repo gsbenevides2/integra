@@ -16,6 +16,8 @@ import { uploadSourceMapsOnStartup } from "./instrumentation/sourceMaps";
 import { assistantRoutes, voskAssetRoutes } from "./modules/assistant";
 import { authentikRoutes } from "./modules/authentik";
 import { birthdayRoutes } from "./modules/birthday";
+import { camerasRoutes } from "./modules/cameras";
+import { startCameraAlarmServer } from "./modules/cameras/service/alarms";
 import { clientConfigRoutes } from "./modules/client-config";
 import { cloudflareRoutes } from "./modules/cloudlflare";
 import { cronsRoutes } from "./modules/crons";
@@ -93,6 +95,7 @@ export const app = new Elysia()
   .use(birthdayRoutes)
   .use(serverMetricsRoutes)
   .use(tplinkRoutes)
+  .use(camerasRoutes)
   .use(cronsRoutes)
   .use(assistantRoutes)
   .use(authentikRoutes)
@@ -119,6 +122,8 @@ const serverDevelopmentMode = process.env.USE_DEV_HTTP_SERVER === "true";
 // The OTEL Plugin overrides native home response.
 export const server = Bun.serve({
   port: 3000,
+  // with host networking, bind to the Docker bridge gateway so only Traefik reaches it
+  hostname: process.env.HOST,
   routes: {
     "/": prebuilt
       ? new Response(Bun.file(`${WEB_DIST}/index.html`))
@@ -134,4 +139,5 @@ export const server = Bun.serve({
 console.log(`🦊 Elysia is running at ${server.hostname}:${server.port}`);
 
 startTuyaPulsar();
+startCameraAlarmServer();
 registerCrons();

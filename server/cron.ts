@@ -5,6 +5,7 @@ import { cronDuration, cronRuns } from "./instrumentation/metrics";
 import { withSpan } from "./instrumentation/withSpan";
 import { sweepAssistantImages } from "./modules/assistant/jobs/sweepImages";
 import { sendBirthdayMessage } from "./modules/birthday/jobs/sendMessage";
+import { checkCameraInterfaces } from "./modules/cameras/service/network";
 import { cleanAccessCodeEmails } from "./modules/google/jobs/accessCodeCleaner";
 import {
   scheduleCalendarMessages,
@@ -159,6 +160,13 @@ const jobDefinitions: Array<{
     label: "Sincronizar TP-Link",
     schedule: "0/2 * * * *",
     fn: () => syncTpLinkData(),
+  },
+  {
+    name: "cameras.interfaces",
+    label: "Verificar interfaces das câmeras",
+    // offset from the */2 and */5 jobs; the probe listens for ~4 s
+    schedule: "3/5 * * * *",
+    fn: () => checkCameraInterfaces(),
   },
   {
     name: "birthday.send",

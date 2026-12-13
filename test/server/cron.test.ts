@@ -14,6 +14,7 @@ process.env.TUYA_ACCESS_SECRET ??= "secret";
 const mods = {
   "@server/modules/assistant/jobs/sweepImages": ["sweepAssistantImages"],
   "@server/modules/birthday/jobs/sendMessage": ["sendBirthdayMessage"],
+  "@server/modules/cameras/service/network": ["checkCameraInterfaces"],
   "@server/modules/google/jobs/accessCodeCleaner": ["cleanAccessCodeEmails"],
   "@server/modules/google/jobs/calendarReminders": ["scheduleCalendarMessages", "sendScheduledMessages"],
   "@server/modules/google/jobs/payslipExtractor": ["extractPayslips"],
@@ -59,7 +60,7 @@ afterAll(() => {
 });
 
 test("registry lists every job with label and schedule", () => {
-  expect(jobRegistry.size).toBe(14);
+  expect(jobRegistry.size).toBe(15);
   for (const e of jobRegistry.values()) {
     expect(e.label).toBeString();
     expect(e.schedule).toBeString();
@@ -92,11 +93,11 @@ test("registerCrons schedules all jobs in production or when enabled", async () 
   const cron = spyOn(Bun, "cron").mockImplementation((() => {}) as never);
   process.env.NODE_ENV = "production";
   registerCrons();
-  expect(cron).toHaveBeenCalledTimes(14);
+  expect(cron).toHaveBeenCalledTimes(15);
   process.env.NODE_ENV = "development";
   process.env.ENABLE_CRONS = "true";
   registerCrons();
-  expect(cron).toHaveBeenCalledTimes(28);
+  expect(cron).toHaveBeenCalledTimes(30);
   // the scheduled callback is the traced wrapper
   await (cron.mock.calls[0]![1] as unknown as () => Promise<void>)();
   cron.mockRestore();
