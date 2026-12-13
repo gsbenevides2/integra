@@ -112,6 +112,8 @@ export function startCameraAlarmServer(port = ALARM_SERVER_PORT): net.Server {
     });
   });
   server.on("error", (e) => logError(log, "Camera alarm server failed", e, { port }));
+  // with MAX_BUFFER this caps the listener at ~1 MiB, whoever on the LAN connects
+  server.maxConnections = 16;
   server.listen(port);
   return server;
 }

@@ -4,7 +4,7 @@ import { decryptRouterPassword, encryptRouterPassword } from "@server/modules/tp
 import safeEnvGet from "@server/safeEnvGet";
 
 import { SpanKind, trace } from "@opentelemetry/api";
-import { eq } from "drizzle-orm";
+import { eq, getTableColumns, type SQL } from "drizzle-orm";
 
 import { withSpan } from "../../../instrumentation/withSpan";
 import type { CameraInput, NetworkSettingsInput } from "../model";
@@ -80,15 +80,20 @@ export abstract class CameraDeviceService {
 
   /** Registered cameras, named after their TP-Link device; passwords never leave. */
   static async list() {
-    const rows = await CameraDeviceService.select().orderBy(tplinkDevices.name);
+    const rows = await CameraDeviceService.select();
     return rows.map(({ camera, name }) => ({ ...camera, password: undefined, name }));
   }
 
-  private static select() {
-    return db
-      .select({ camera: cameraDevices, name: tplinkDevices.name })
+  // left join: a camera whose TP-Link device is gone stays listed (named by its id) and removable
+  private static async select(where?: SQL) {
+    // ponytail: cast because drizzle types leftJoin results as never[] in this repo; drop it when that is fixed
+    const rows = (await db
+      .select({ ...getTableColumns(cameraDevices), deviceName: tplinkDevices.name })
       .from(cameraDevices)
-      .innerJoin(tplinkDevices, eq(tplinkDevices.id, cameraDevices.tplinkDeviceId));
+      .leftJoin(tplinkDevices, eq(tplinkDevices.id, cameraDevices.tplinkDeviceId))
+      .where(where)
+      .orderBy(tplinkDevices.name)) as unknown as (typeof cameraDevices.$inferSelect & { deviceName: string | null })[];
+    return rows.map(({ deviceName, ...camera }) => ({ camera, name: deviceName ?? camera.tplinkDeviceId }));
   }
 
   static async create(body: CameraInput): Promise<{ id: string }> {
@@ -103,9 +108,19 @@ export abstract class CameraDeviceService {
     const changes: Record<string, unknown> = { ...body };
     if (body.password !== undefined) changes.password = await encryptRouterPassword(body.password);
     if (Object.keys(changes).length === 0) return;
+    // only credentials that really changed allow a login again (saving the form untouched does not)
+    const [stored] = blockedUntil.has(id)
+      ? await db
+          .select({ username: cameraDevices.username, passwordHashed: cameraDevices.passwordHashed })
+          .from(cameraDevices)
+          .where(eq(cameraDevices.id, id))
+      : [];
     await db.update(cameraDevices).set(changes).where(eq(cameraDevices.id, id));
-    // only new credentials allow a login again
-    if (body.password !== undefined || body.username !== undefined || body.passwordHashed !== undefined) {
+    if (
+      body.password !== undefined ||
+      (body.username !== undefined && body.username !== stored?.username) ||
+      (body.passwordHashed !== undefined && body.passwordHashed !== stored?.passwordHashed)
+    ) {
       blockedUntil.delete(id);
     }
   }
@@ -233,7 +248,7 @@ export abstract class CameraDeviceService {
     now: number,
     fn: (client: DvripClient, camera: { name: string; host: string }) => Promise<T>,
   ): Promise<T | null> {
-    const [row] = await CameraDeviceService.select().where(eq(cameraDevices.id, id));
+    const [row] = await CameraDeviceService.select(eq(cameraDevices.id, id));
     if (!row) return null;
     const { camera, name } = row;
     if (inFlight.has(id)) throw new DvripError("Já há uma sessão em andamento com esta câmera; tente de novo em instantes");

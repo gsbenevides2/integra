@@ -10,7 +10,7 @@ const seenCreds: any[] = [];
 
 const row = { id: "c1", tplinkDeviceId: "d1", port: 34567, username: "admin", password: "enc:abcdEFGH", passwordHashed: true };
 // readInfo: the camera joined with its TP-Link device name, then the device's interface IPs
-const queueCamera = (id = "c1") => fake.queue([{ camera: { ...row, id }, name: "frente" }], [{ ip: "192.168.0.10" }]);
+const queueCamera = (id = "c1") => fake.queue([{ ...row, id, deviceName: "frente" }], [{ ip: "192.168.0.10" }]);
 
 beforeAll(async () => {
   realCrypto = { ...(await import("@server/modules/tplink/service/passwordCrypto")) };
@@ -64,10 +64,13 @@ test("redactSecrets hides string secrets at any depth", () => {
 });
 
 test("list never returns the password", async () => {
-  fake.queue([{ camera: row, name: "frente" }]);
+  fake.queue([{ ...row, deviceName: "frente" }]);
   const [listed] = await S.CameraDeviceService.list();
   expect(listed!.password).toBeUndefined();
   expect(listed!.name).toBe("frente");
+  // TP-Link device gone: still listed, named by its id, so it can be removed
+  fake.queue([{ ...row, deviceName: null }]);
+  expect((await S.CameraDeviceService.list())[0]!.name).toBe("d1");
 });
 
 test("create encrypts; update encrypts only a new password and skips empty updates", async () => {
@@ -118,7 +121,7 @@ test("a wrong password blocks new logins until the credentials change or time pa
   queueCamera(id);
   await expect(S.CameraDeviceService.readInfo(id, 1000)).rejects.toThrow("Usuário ou senha incorretos");
 
-  fake.queue([{ camera: { ...row, id }, name: "frente" }]); // blocked before the interfaces lookup
+  fake.queue([{ ...row, id, deviceName: "frente" }]); // blocked before the interfaces lookup
   await expect(S.CameraDeviceService.readInfo(id, 2000)).rejects.toThrow("Login bloqueado");
   expect(seenCreds).toHaveLength(1);
 
@@ -321,7 +324,7 @@ test("only one session per camera at a time", async () => {
   queueCamera();
   const first = S.CameraDeviceService.readInfo("c1");
   await Bun.sleep(5);
-  fake.queue([{ camera: row, name: "frente" }]);
+  fake.queue([{ ...row, deviceName: "frente" }]);
   await expect(S.CameraDeviceService.readInfo("c1")).rejects.toThrow("Já há uma sessão em andamento");
   release();
   await first;
@@ -330,7 +333,7 @@ test("only one session per camera at a time", async () => {
   await S.CameraDeviceService.readInfo("c1"); // free again
 });
 
-test("editing something other than the credentials keeps a wrong-password block", async () => {
+test("only a real credential change lifts a wrong-password block", async () => {
   const id = "keep-block";
   dvripImpl = async () => {
     throw new realDvrip.DvripError("Usuário ou senha incorretos", 203);
@@ -338,9 +341,13 @@ test("editing something other than the credentials keeps a wrong-password block"
   queueCamera(id);
   await expect(S.CameraDeviceService.readInfo(id, 1000)).rejects.toThrow();
   await S.CameraDeviceService.update(id, { port: 34568 });
-  fake.queue([{ camera: { ...row, id }, name: "frente" }]);
+  // the edit form sends username and the hash flag even when untouched
+  fake.queue([{ username: "admin", passwordHashed: true }]);
+  await S.CameraDeviceService.update(id, { username: "admin", passwordHashed: true });
+  fake.queue([{ ...row, id, deviceName: "frente" }]);
   await expect(S.CameraDeviceService.readInfo(id, 2000)).rejects.toThrow("Login bloqueado");
   for (const change of [{ username: "root" }, { passwordHashed: false }]) {
+    fake.queue([{ username: "admin", passwordHashed: true }]);
     await S.CameraDeviceService.update(id, change);
     queueCamera(id);
     await expect(S.CameraDeviceService.readInfo(id, 3000)).rejects.toThrow("Usuário ou senha incorretos");
