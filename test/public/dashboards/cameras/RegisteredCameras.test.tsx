@@ -10,12 +10,18 @@ import { renderWithProviders } from "../../../helpers/public-render";
 
 const { RegisteredCameras } = await import("@public/dashboards/cameras/RegisteredCameras");
 
-const frente = { id: "c1", name: "frente", host: "192.168.0.10", username: "admin", passwordHashed: true };
+const frente = { id: "c1", name: "frente", tplinkDeviceId: "d1", username: "admin", passwordHashed: true };
+let tplinkDevices: unknown = [
+  { id: "d1", name: "Câmera Frente", type: "client" },
+  { id: "d2", name: "Câmera Trás", type: "client" },
+  { id: "r1", name: "Roteador", type: "router" },
+];
 let list: unknown = [frente];
 let write: unknown = { id: "c1" };
 let info: unknown = { name: "frente", host: "h", items: { "NetWork.Upnp": { Enable: false } } };
 const calls = useApi({
   "GET /api/cameras/devices": () => list,
+  "GET /api/tplink/devices": () => tplinkDevices,
   "POST /api/cameras/devices": () => write,
   "PUT /api/cameras/devices/:id": () => write,
   "DELETE /api/cameras/devices/:id": () => write,
@@ -114,16 +120,16 @@ describe("RegisteredCameras", () => {
     list = [];
     renderWithProviders(<RegisteredCameras />);
     fireEvent.click(screen.getByText("Cadastrar"));
-    type("Nome", "tras");
-    type("Endereço", "192.168.0.11");
+    await screen.findByText("Câmera Trás");
+    expect(screen.queryByText("Roteador")).toBeNull();
+    type("Aparelho no TP-Link", "d2");
     type("Usuário", "root");
     type("Senha", "segredo");
     fireEvent.click(screen.getByText("Senha já está em hash (8 caracteres)"));
     fireEvent.click(screen.getByText("Salvar"));
     await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
     expect(calls.find((c) => c.method === "POST")!.body).toEqual({
-      name: "tras",
-      host: "192.168.0.11",
+      tplinkDeviceId: "d2",
       username: "root",
       passwordHashed: true,
       password: "segredo",
@@ -133,13 +139,15 @@ describe("RegisteredCameras", () => {
   test("editing with an empty password keeps the stored one; save errors toast", async () => {
     renderWithProviders(<RegisteredCameras />);
     fireEvent.click(await screen.findByText("Editar"));
-    type("Endereço", "192.168.0.20");
+    await screen.findByText("Câmera Frente");
+    type("Usuário", "root");
     fireEvent.click(screen.getByText("Salvar"));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
     expect(calls.find((c) => c.method === "PUT")!.body).not.toHaveProperty("password");
 
     write = fail();
     fireEvent.click(await screen.findByText("Editar"));
+    await screen.findByText("Câmera Frente");
     type("Senha (vazio mantém a atual)", "nova");
     fireEvent.click(screen.getByText("Salvar"));
     await screen.findByText("Falha ao salvar a câmera");
@@ -159,6 +167,14 @@ describe("RegisteredCameras", () => {
     info = fail(503, "boom");
     fireEvent.click(screen.getByText("Ler configuração"));
     await screen.findByText("Falha ao ler a câmera");
+  });
+
+  test("toasts when the TP-Link devices cannot be listed", async () => {
+    tplinkDevices = fail();
+    renderWithProviders(<RegisteredCameras />);
+    fireEvent.click(screen.getByText("Cadastrar"));
+    await screen.findByText("Falha ao listar os aparelhos do TP-Link");
+    tplinkDevices = [{ id: "d1", name: "Câmera Frente", type: "client" }];
   });
 
   test("removes after confirming; list and delete errors toast", async () => {

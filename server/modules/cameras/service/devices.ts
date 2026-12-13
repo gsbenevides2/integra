@@ -1,5 +1,5 @@
 import { db } from "@server/db";
-import { cameraDevices } from "@server/db/schema";
+import { cameraDevices, tplinkDevices, tplinkInterfaces } from "@server/db/schema";
 import { decryptRouterPassword, encryptRouterPassword } from "@server/modules/tplink/service/passwordCrypto";
 import safeEnvGet from "@server/safeEnvGet";
 
@@ -30,25 +30,65 @@ export const CONFIG_ITEMS = [
 /** After a wrong password, no new login for this long: the camera locks the user after a few failures. */
 export const LOGIN_BLOCK_MS = 15 * 60 * 1000;
 const blockedUntil = new Map<string, number>();
+// one DVRIP session per camera at a time, so parallel requests cannot both try a wrong password
+const inFlight = new Set<string>();
+
+/** The camera answered with a Ret (item not available, wrong password...), as opposed to a connection failure. */
+const cameraReplied = (error: unknown) => error instanceof DvripError && error.ret !== undefined;
 
 /** Hides secrets the camera hands back (Wi-Fi key, NTP/alarm server passwords). */
 export function redactSecrets(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redactSecrets);
   if (value && typeof value === "object") {
     return Object.fromEntries(
-      Object.entries(value).map(([k, v]) => [k, /pass|key/i.test(k) && typeof v === "string" ? "***" : redactSecrets(v)]),
+      Object.entries(value).map(([k, v]) => [k, /pass|key|pwd|token|secret/i.test(k) && typeof v === "string" ? "***" : redactSecrets(v)]),
     );
   }
   return value;
+}
+
+/**
+ * Runs a DVRIP session on the first of `hosts` that answers. A connection
+ * failure before login moves on to the next one; any reply from the camera (a
+ * wrong password included) or any failure once logged in stops there, so a bad
+ * password is tried once and `fn` (which may write) never runs twice.
+ */
+export async function connect<T>(
+  creds: { port: number; username: string; password: string; passwordHashed: boolean },
+  hosts: string[],
+  fn: (client: DvripClient, host: string) => Promise<T>,
+): Promise<T> {
+  let failure: unknown = new DvripError("Nenhuma interface cadastrada para esta câmera no TP-Link");
+  for (const host of hosts) {
+    let loggedIn = false;
+    try {
+      return await withDvrip({ ...creds, host }, (client) => {
+        loggedIn = true;
+        return fn(client, host);
+      });
+    } catch (error) {
+      if (loggedIn || cameraReplied(error)) throw error;
+      failure = error;
+    }
+  }
+  throw failure;
 }
 
 export abstract class CameraDeviceService {
   // explicit ctor: bun reports an implicit constructor as an uncovered function
   constructor() {}
 
+  /** Registered cameras, named after their TP-Link device; passwords never leave. */
   static async list() {
-    const rows = await db.select().from(cameraDevices).orderBy(cameraDevices.name);
-    return rows.map((row) => ({ ...row, password: undefined }));
+    const rows = await CameraDeviceService.select().orderBy(tplinkDevices.name);
+    return rows.map(({ camera, name }) => ({ ...camera, password: undefined, name }));
+  }
+
+  private static select() {
+    return db
+      .select({ camera: cameraDevices, name: tplinkDevices.name })
+      .from(cameraDevices)
+      .innerJoin(tplinkDevices, eq(tplinkDevices.id, cameraDevices.tplinkDeviceId));
   }
 
   static async create(body: CameraInput): Promise<{ id: string }> {
@@ -64,7 +104,10 @@ export abstract class CameraDeviceService {
     if (body.password !== undefined) changes.password = await encryptRouterPassword(body.password);
     if (Object.keys(changes).length === 0) return;
     await db.update(cameraDevices).set(changes).where(eq(cameraDevices.id, id));
-    blockedUntil.delete(id); // new credentials: allow a login again
+    // only new credentials allow a login again
+    if (body.password !== undefined || body.username !== undefined || body.passwordHashed !== undefined) {
+      blockedUntil.delete(id);
+    }
   }
 
   static async delete(id: string): Promise<void> {
@@ -80,7 +123,7 @@ export abstract class CameraDeviceService {
    * password blocks new logins to this camera for LOGIN_BLOCK_MS.
    */
   static async readInfo(id: string, now = Date.now()) {
-    return CameraDeviceService.session(id, "cameras.readInfo", now, async (client, camera) => {
+    return CameraDeviceService.session(id, "cameras.readInfo", now, async (client, { name, host }) => {
       const items: Record<string, unknown> = {};
       const read = async (name: string, fn: () => Promise<unknown>) => {
         items[name] = await fn().then(redactSecrets, (e: Error) => ({ error: e.message }));
@@ -94,7 +137,7 @@ export abstract class CameraDeviceService {
         });
         return reply.OPLogQuery ?? [];
       });
-      return { name: camera.name, host: camera.host, items };
+      return { name, host, items };
     });
   }
 
@@ -108,20 +151,24 @@ export abstract class CameraDeviceService {
   static async enableAlarms(id: string, now = Date.now()) {
     const address = ipToHex(safeEnvGet("CAMERA_ALARM_SERVER_HOST"));
     return CameraDeviceService.session(id, "cameras.enableAlarms", now, async (client) => {
-      const servers = (await client.getConfig("NetWork.AlarmServer")) as Record<string, unknown>[];
+      const servers = await client.getConfig("NetWork.AlarmServer");
+      if (!Array.isArray(servers) || !servers[0]) throw new DvripError("NetWork.AlarmServer: resposta inesperada da câmera");
       servers[0] = {
         ...servers[0],
         Enable: true,
         Alarm: true,
         Protocol: "GENERAL",
-        Server: { ...(servers[0]!.Server as object), Address: address, Port: ALARM_SERVER_PORT },
+        Server: { ...servers[0].Server, Address: address, Port: ALARM_SERVER_PORT },
       };
       await client.setConfig("NetWork.AlarmServer", servers);
 
       const enabled: string[] = [];
       const skipped: string[] = [];
       for (const name of ALARM_CONFIGS) {
-        const config = (await client.getConfig(name).catch(() => null)) as { EventHandler: object } | null;
+        const config = (await client.getConfig(name).catch((e) => {
+          if (cameraReplied(e)) return null;
+          throw e;
+        })) as { EventHandler: object } | null;
         if (!config) {
           skipped.push(name);
           continue;
@@ -145,10 +192,18 @@ export abstract class CameraDeviceService {
       const applied: string[] = [];
       const skipped: string[] = [];
       const patch = async (name: string, change: (config: Record<string, unknown>) => Record<string, unknown>) => {
-        const config = (await client.getConfig(name).catch(() => null)) as Record<string, unknown> | null;
-        if (!config) return void skipped.push(name);
-        await client.setConfig(name, change(config));
-        applied.push(name);
+        try {
+          const config = (await client.getConfig(name).catch((e) => {
+            if (cameraReplied(e)) return null;
+            throw e;
+          })) as Record<string, unknown> | null;
+          if (!config) return void skipped.push(name);
+          await client.setConfig(name, change(config));
+          applied.push(name);
+        } catch (error) {
+          // the camera may already hold part of the change: say which
+          throw new DvripError(`${(error as Error).message} (já gravado: ${applied.join(", ") || "nada"})`);
+        }
       };
 
       if (input.disableUpnp) await patch("NetWork.Upnp", (c) => ({ ...c, Enable: false }));
@@ -176,10 +231,12 @@ export abstract class CameraDeviceService {
     id: string,
     spanName: string,
     now: number,
-    fn: (client: DvripClient, camera: typeof cameraDevices.$inferSelect) => Promise<T>,
+    fn: (client: DvripClient, camera: { name: string; host: string }) => Promise<T>,
   ): Promise<T | null> {
-    const [camera] = await db.select().from(cameraDevices).where(eq(cameraDevices.id, id));
-    if (!camera) return null;
+    const [row] = await CameraDeviceService.select().where(eq(cameraDevices.id, id));
+    if (!row) return null;
+    const { camera, name } = row;
+    if (inFlight.has(id)) throw new DvripError("Já há uma sessão em andamento com esta câmera; tente de novo em instantes");
     const until = blockedUntil.get(id) ?? 0;
     if (until > now) {
       throw new DvripError(
@@ -187,19 +244,21 @@ export abstract class CameraDeviceService {
         RET_WRONG_PASSWORD,
       );
     }
-    const password = await decryptRouterPassword(camera.password);
-
-    return withSpan(
-      tracer,
-      spanName,
-      { kind: SpanKind.CLIENT, attributes: { "server.address": camera.host, "camera.name": camera.name } },
-      () =>
-        withDvrip({ ...camera, password }, (client) => fn(client, camera)).catch((error: unknown) => {
-          if (error instanceof DvripError && error.ret === RET_WRONG_PASSWORD) {
-            blockedUntil.set(id, now + LOGIN_BLOCK_MS);
-          }
-          throw error;
-        }),
-    );
+    inFlight.add(id);
+    try {
+      const password = await decryptRouterPassword(camera.password);
+      const interfaces = await db
+        .select({ ip: tplinkInterfaces.ip })
+        .from(tplinkInterfaces)
+        .where(eq(tplinkInterfaces.deviceId, camera.tplinkDeviceId));
+      return await withSpan(tracer, spanName, { kind: SpanKind.CLIENT, attributes: { "camera.name": name } }, () =>
+        connect({ ...camera, password }, interfaces.map((i) => i.ip), (client, host) => fn(client, { name, host })),
+      );
+    } catch (error) {
+      if (error instanceof DvripError && error.ret === RET_WRONG_PASSWORD) blockedUntil.set(id, now + LOGIN_BLOCK_MS);
+      throw error;
+    } finally {
+      inFlight.delete(id);
+    }
   }
 }

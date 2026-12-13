@@ -2,13 +2,16 @@ import { boolean, integer, pgSchema, text, timestamp } from "drizzle-orm/pg-core
 
 export const camerasSchema = pgSchema("cameras");
 
-/** Xiongmai/iCSee cameras reachable over DVRIP. `password` is encrypted at rest. */
+/**
+ * DVRIP credentials of a Xiongmai/iCSee camera, tied to its TP-Link device
+ * (`tp_link_center.devices.id`): the camera is reached through any of that
+ * device's registered interfaces. `password` is encrypted at rest.
+ */
 export const cameraDevices = camerasSchema.table("devices", {
   id: text()
     .primaryKey()
     .$defaultFn(() => crypto.randomUUID()),
-  name: text().notNull(),
-  host: text().notNull(),
+  tplinkDeviceId: text().notNull().unique(),
   port: integer().notNull().default(34567),
   username: text().notNull(),
   password: text().notNull(),

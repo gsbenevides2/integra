@@ -1,8 +1,10 @@
 import { z } from "zod";
 
 export const cameraBody = z.object({
-  name: z.string().min(1).meta({ title: "Name", example: "frente" }),
-  host: z.string().min(1).meta({ title: "Host", example: "192.168.0.10" }),
+  tplinkDeviceId: z.string().min(1).meta({
+    title: "TP-Link device",
+    description: "The camera's device in the TP-Link registry; it is reached through that device's interfaces.",
+  }),
   port: z.number().int().optional().meta({ title: "DVRIP port", example: 34567 }),
   username: z.string().min(1).meta({ title: "User", example: "admin" }),
   password: z.string().meta({ title: "Password", description: "Stored encrypted at rest; never returned." }),

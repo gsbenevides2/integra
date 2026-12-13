@@ -44,15 +44,15 @@ test("GET /api/cameras/discovery returns the scan", async () => {
 });
 
 test("device routes delegate to the service and validate the body", async () => {
-  const body = { name: "frente", host: "192.168.0.10", username: "admin", password: "x", passwordHashed: true };
+  const body = { tplinkDeviceId: "d1", username: "admin", password: "x", passwordHashed: true };
   expect(await (await call("GET", "/api/cameras/devices")).json()).toEqual({ ok: "list" });
   await call("POST", "/api/cameras/devices", body);
-  await call("PUT", "/api/cameras/devices/c1", { host: "h" });
+  await call("PUT", "/api/cameras/devices/c1", { username: "root" });
   await call("DELETE", "/api/cameras/devices/c1");
   expect(seen).toContain("create:" + JSON.stringify([body]));
-  expect(seen).toContain('update:["c1",{"host":"h"}]');
+  expect(seen).toContain('update:["c1",{"username":"root"}]');
   expect(seen).toContain('delete:["c1"]');
-  expect((await call("POST", "/api/cameras/devices", { name: "" })).status).toBe(422);
+  expect((await call("POST", "/api/cameras/devices", { tplinkDeviceId: "" })).status).toBe(422);
 });
 
 test("info maps not-found to 404 and camera failures to 503", async () => {
