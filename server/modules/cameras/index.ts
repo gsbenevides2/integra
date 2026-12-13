@@ -1,6 +1,7 @@
 import { authz } from "@server/shared/authz";
 
 import Elysia, { status } from "elysia";
+import { z } from "zod";
 
 import {
   cameraBody,
@@ -9,15 +10,16 @@ import {
   networkSettingsBody,
   presetBody,
   recordingFileQuery,
+  recordingPrepareBody,
   recordingsQuery,
 } from "./model";
 import { CameraDeviceService } from "./service/devices";
 import { scanCameras } from "./service/network";
+import { prepareRecording, recordingJob, recordingPath, serveFile } from "./service/recordings";
 import {
   applyCameraSettings,
   captureThumbnail,
   changePreset,
-  downloadRecording,
   formatStorage,
   gotoPreset,
   listPresets,
@@ -256,25 +258,45 @@ export const camerasRoutes = new Elysia({
       },
     },
   )
-  .get(
-    "/devices/:id/recordings/download",
-    async ({ params, query }) => {
-      const mp4 = await cameraCall(downloadRecording(params.id, query.file));
-      if (!(mp4 instanceof Uint8Array)) return mp4;
-      const name = query.file.split("/").at(-1)!.replace(/\[.*$/, "");
-      return new Response(mp4, {
-        headers: {
-          "content-type": "video/mp4",
-          "content-disposition": `inline; filename="${query.file.split("/")[2]}_${name}.mp4"`,
-        },
-      });
+  .post(
+    "/devices/:id/recordings/prepare",
+    ({ params, body }) => prepareRecording(params.id, body.file, body.size * 1024),
+    {
+      body: recordingPrepareBody,
+      detail: {
+        summary: "Prepare SD recording",
+        description:
+          "Starts pulling one recording from the SD card in the background (OPPlayBack over DVRIP, one at a time per camera) and converting it to MP4 (H.265 copied, audio to AAC). Poll /recordings/job, then fetch /recordings/file.mp4. A camera sends ~1 MB/s: a 5-minute file takes ~40 s.",
+      },
     },
+  )
+  .get(
+    "/devices/:id/recordings/job",
+    ({ params, query }) => recordingJob(params.id, query.file) ?? status(404, { error: "Gravação não preparada" }),
     {
       query: recordingFileQuery,
       detail: {
-        summary: "Download SD recording",
-        description:
-          "Downloads one recording from the SD card over DVRIP (OPPlayBack) and returns it as MP4 (H.265 copied, audio to AAC). Takes about as long as the camera needs to send the file.",
+        summary: "SD recording job",
+        description: "Where a prepared recording stands: queued, downloading (bytes received of total), converting, ready or error.",
+      },
+    },
+  )
+  .get(
+    "/devices/:id/recordings/file.mp4",
+    ({ params, query, request }) => {
+      const path = recordingPath(params.id, query.file);
+      if (!path) return status(404, { error: "Gravação não preparada" });
+      const name = `${query.file.split("/")[2]}_${query.file.split("/").at(-1)!.replace(/\[.*$/, "")}.mp4`;
+      return serveFile(path, request.headers.get("range"), {
+        "content-type": "video/mp4",
+        "content-disposition": `${query.download ? "attachment" : "inline"}; filename="${name}"`,
+      });
+    },
+    {
+      query: recordingFileQuery.extend({ download: z.stringbool().optional().meta({ title: "Save instead of play" }) }),
+      detail: {
+        summary: "SD recording MP4",
+        description: "A prepared recording as MP4, with Range support (seeking, Safari). download=true makes the browser save it.",
       },
     },
   )

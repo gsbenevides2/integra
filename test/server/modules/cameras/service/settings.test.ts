@@ -12,14 +12,11 @@ const {
   applyCameraSettings,
   captureThumbnail,
   changePreset,
-  downloadRecording,
   formatStorage,
   gotoPreset,
   listPresets,
   listRecordings,
   presetThumbnail,
-  splitMediaFrames,
-  toMp4,
 } = await import("@server/modules/cameras/service/settings");
 const snapshot = spyOn(frigate, "cameraSnapshot").mockResolvedValue(new Uint8Array([0xff, 0xd8]));
 afterAll(() => snapshot.mockRestore());
@@ -39,12 +36,8 @@ const client = {
     commands.push({ msgId, name, body });
     return onCommand(msgId, name, body);
   },
-  download: async (file: { name: string; begin: string; end: string }) => {
-    downloads.push(file);
-    return Buffer.from([0, 0, 1, 0xfd, 1, 0, 0, 0, 7]);
-  },
+  download: async () => Buffer.alloc(0),
 };
-const downloads: { name: string; begin: string; end: string }[] = [];
 const session = spyOn(CameraDeviceService, "session").mockImplementation((async (_id: string, _span: string, _now: number, fn: any) =>
   fn(client, { name: "frente", host: "h" })) as any);
 afterAll(() => session.mockRestore());
@@ -233,67 +226,4 @@ test("captureThumbnail and presetThumbnail", async () => {
   fake.queue([{ jpeg: Buffer.from([1]) }]);
   expect([...(await presetThumbnail("c1", 1))!]).toEqual([1]);
   expect(await presetThumbnail("c1", 2)).toBeNull();
-});
-
-const frame = (type: number, header: number[], payload: number[]) => [0, 0, 1, type, ...header, ...payload];
-const u32 = (n: number) => [n & 0xff, (n >> 8) & 0xff, 0, 0];
-
-test("splitMediaFrames keeps video and A-law audio, skipping headers, info and junk", () => {
-  const data = new Uint8Array([
-    9, 9, // junk before the first frame
-    ...frame(0xfc, [3, 12, 240, 135, 0, 0, 0, 0, ...u32(3)], [0xa, 0xb, 0xc]),
-    ...frame(0xfa, [0x0e, 2, 2, 0], [0x55, 0x56]),
-    ...frame(0xfa, [0x0a, 2, 1, 0], [0x77]), // other audio codec: dropped
-    ...frame(0xf9, [1, 0, 1, 0], [0x88]),
-    0, 0, 1, 0x99, // unknown marker
-    ...frame(0xfd, u32(2), [0xd, 0xe]),
-    ...frame(0xfc, [3, 25, 0, 0, 0, 0, 0, 0, ...u32(1)], [0xf]), // later key frame: fps kept
-  ]);
-  const { video, audio, format, fps } = splitMediaFrames(data);
-  expect([...video]).toEqual([0xa, 0xb, 0xc, 0xd, 0xe, 0xf]);
-  expect([...audio]).toEqual([0x55, 0x56]);
-  expect({ format, fps }).toEqual({ format: "hevc", fps: 12 });
-
-  // a key frame cut off at the end keeps what came before
-  const cut = splitMediaFrames(new Uint8Array([...frame(0xfd, u32(1), [0xd]), 0, 0, 1, 0xfc, 3, 12, 0, 0, 0, 0]));
-  expect([...cut.video]).toEqual([0xd]);
-
-  const h264 = splitMediaFrames(new Uint8Array(frame(0xfe, [2, 0, 0, 0, 0, 0, 0, 0, ...u32(1)], [1])));
-  expect({ format: h264.format, fps: h264.fps }).toEqual({ format: "h264", fps: 15 });
-});
-
-const fakeFfmpeg = (code: number) =>
-  spyOn(Bun, "spawn").mockImplementation(((cmd: string[]) => ({
-    exited: code ? Promise.resolve(code) : Bun.write(cmd.at(-1)!, "mp4!").then(() => 0),
-    stderr: new Response("bad input").body,
-  })) as any);
-
-test("toMp4 runs ffmpeg with the audio when there is some, and reports its failure", async () => {
-  const spawn = fakeFfmpeg(0);
-  const bytes = await toMp4({ video: Buffer.from([1]), audio: Buffer.from([2]), format: "hevc", fps: 12 });
-  expect(new TextDecoder().decode(bytes)).toBe("mp4!");
-  let args = spawn.mock.calls[0]![0] as unknown as string[];
-  expect(args).toEqual(expect.arrayContaining(["-framerate", "12", "-f", "hevc", "alaw", "aac", "hvc1", "+faststart"]));
-
-  await toMp4({ video: Buffer.from([1]), audio: Buffer.alloc(0), format: "h264", fps: 15 });
-  args = spawn.mock.calls[1]![0] as unknown as string[];
-  expect(args).not.toContain("alaw");
-  expect(args).not.toContain("hvc1");
-  spawn.mockRestore();
-
-  const failing = fakeFfmpeg(1);
-  await expect(toMp4({ video: Buffer.from([1]), audio: Buffer.alloc(0), format: "hevc", fps: 12 })).rejects.toThrow(
-    "Falha ao converter a gravação: bad input",
-  );
-  failing.mockRestore();
-});
-
-test("downloadRecording claims the file with the times from its name", async () => {
-  const spawn = fakeFfmpeg(0);
-  const file = "/idea0/2026-12-13/001/00.34.49-00.35.01[M][@198d][0].h264";
-  expect(new TextDecoder().decode((await downloadRecording("c1", file))!)).toBe("mp4!");
-  expect(downloads.at(-1)).toEqual({ name: file, begin: "2026-12-13 00:34:49", end: "2026-12-13 00:35:01" });
-  session.mockImplementationOnce((async () => null) as any);
-  expect(await downloadRecording("nope", file)).toBeNull();
-  spawn.mockRestore();
 });

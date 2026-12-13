@@ -8,8 +8,6 @@ import { Slider } from "@public/components/Slider";
 import { Switch } from "@public/components/Switch";
 import { useToast } from "@public/components/Toast";
 
-import { ArrowDownTrayIcon, PlayIcon } from "@heroicons/react/24/outline";
-
 import { getCamerasEdenClient } from "./client";
 import { type CameraDescription, DAY_NIGHT_LABELS, type DayNight, RECORD_LABELS, type RecordMode } from "./describe";
 
@@ -231,105 +229,5 @@ export function RecordModeSelect({ description, settings }: { description: Camer
       value={settings.values.recordMode ?? ""}
       onChange={(e) => settings.change("recordMode", e.target.value as RecordMode)}
     />
-  );
-}
-
-interface Recording {
-  begin: string;
-  end: string;
-  size: number;
-  file: string;
-}
-
-const downloadUrl = (camera: Camera, r: Recording) =>
-  `/api/cameras/devices/${camera.id}/recordings/download?file=${encodeURIComponent(r.file)}`;
-
-/**
- * The SD card's recordings for a day. Each one can be watched or saved: the
- * server pulls the file from the camera (about as long as it was recorded
- * for, at worst) and converts it to MP4.
- */
-export function RecordingsList({ camera }: { camera: Camera }) {
-  const [date, setDate] = useState(() => new Date().toLocaleDateString("sv-SE"));
-  const [list, setList] = useState<Recording[]>();
-  const [loading, setLoading] = useState(false);
-  const [playing, setPlaying] = useState<Recording>();
-  const { showToast } = useToast();
-
-  const load = async () => {
-    setLoading(true);
-    setPlaying(undefined);
-    const { data, error } = await devices(camera.id).recordings.get({ query: { date } });
-    setLoading(false);
-    if (error) return showToast(errorMessage(error, "Falha ao listar as gravações"), "error");
-    setList(data);
-  };
-
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-end gap-2">
-        <Input id="camera-recordings-date" label="Dia" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        <Button onClick={load} isLoading={loading}>
-          Listar
-        </Button>
-      </div>
-      {playing && (
-        <div className="flex animate-fade-up flex-col gap-1">
-          <video
-            key={playing.file}
-            src={downloadUrl(camera, playing)}
-            aria-label={`Gravação ${playing.begin.slice(11)}`}
-            controls
-            autoPlay
-            playsInline
-            className="aspect-video w-full rounded-lg bg-gray-900"
-          />
-          <p className="text-xs text-mist-400">
-            {playing.begin.slice(11)} – {playing.end.slice(11)} · baixando da câmera, pode levar alguns segundos para começar
-          </p>
-        </div>
-      )}
-      {list && list.length === 0 && <p className="
-        animate-fade-in text-sm text-mist-400
-      ">Nenhuma gravação neste dia.</p>}
-      {list && list.length > 0 && (
-        <div className="flex animate-fade-up flex-col gap-2">
-          <p className="text-xs text-mist-400">
-            {list.length} arquivos, {(list.reduce((sum, r) => sum + r.size, 0) / 1024 / 1024).toFixed(1)} GB
-          </p>
-          <ul className="max-h-[50vh] overflow-auto text-sm">
-            {list.map((r) => (
-              <li
-                key={r.begin}
-                className={`
-                  flex items-center gap-2 border-b border-gray-700 py-1
-                  ${playing?.file === r.file ? "text-mist-200" : ""}
-                `}
-              >
-                <button type="button" onClick={() => setPlaying(r)} className="
-                  flex flex-1 cursor-pointer items-center gap-2 text-left
-                  hover:text-mist-200
-                ">
-                  <PlayIcon className="size-4 shrink-0" />
-                  {r.begin.slice(11)} – {r.end.slice(11)}
-                </button>
-                <span className="text-mist-400">{(r.size / 1024).toFixed(0)} MB</span>
-                <a
-                  href={downloadUrl(camera, r)}
-                  download
-                  aria-label={`Baixar ${r.begin.slice(11)}`}
-                  className="
-                    rounded-sm p-1 text-mist-400
-                    hover:bg-gray-700 hover:text-mist-200
-                  "
-                >
-                  <ArrowDownTrayIcon className="size-4" />
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
   );
 }

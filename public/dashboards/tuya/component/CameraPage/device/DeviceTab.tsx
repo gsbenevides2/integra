@@ -13,10 +13,10 @@ import {
   errorMessage,
   ImageMotionControls,
   NetworkSettingsForm,
-  RecordingsList,
   RecordModeSelect,
   useCameraSettings,
 } from "./forms";
+import { RecordingsList } from "./RecordingsList";
 
 const cameras = () => getCamerasEdenClient().api.cameras;
 
