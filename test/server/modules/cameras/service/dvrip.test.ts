@@ -1,5 +1,6 @@
 import net from "node:net";
 
+import * as withSpanModule from "@server/instrumentation/withSpan";
 import { DOWNLOAD_IDLE_MS, DvripError, encodeFrame, MSG, sofiaHash, withDvrip } from "@server/modules/cameras/service/dvrip";
 
 import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
@@ -151,12 +152,14 @@ test("download claims the file, then collects the data frames until the empty on
   };
   const file = { name: "/idea0/2026-12-13/001/00.34.49-00.35.01[M][@198d][0].h264", begin: "2026-12-13 00:34:49", end: "2026-12-13 00:35:01" };
   const timeouts = spyOn(net.Socket.prototype, "setTimeout");
-  const data = await withDvrip(creds(), (c) => c.download(file));
+  const progress: number[] = [];
+  const data = await withDvrip(creds(), (c) => c.download(file, (bytes) => progress.push(bytes)));
   // the idle limit is raised while the file streams in, then put back
   const set = timeouts.mock.calls.map((c) => c[0]);
   timeouts.mockRestore();
   expect(set.slice(0, 3)).toEqual([5000, DOWNLOAD_IDLE_MS, 5000]);
   expect([...data]).toEqual([0, 0, 1, 0xfd, 1, 2]);
+  expect(progress).toEqual([4, 6]);
   const claim = received.find((r) => r.msgId === MSG.PLAYBACK_CLAIM)!.body;
   expect(claim.OPPlayBack).toMatchObject({ Action: "Claim", Parameter: { PlayMode: "ByName", FileName: file.name }, StartTime: file.begin, EndTime: file.end });
   expect(received.find((r) => r.msgId === MSG.PLAYBACK)!.body.OPPlayBack.Action).toBe("DownloadStart");
@@ -170,4 +173,35 @@ test("a connection lost mid-download rejects it", async () => {
     socket.end();
   };
   await expect(withDvrip(creds(), (c) => c.download({ name: "f", begin: "a", end: "b" }))).rejects.toThrow("DVRIP connection closed");
+});
+
+test("each session and request is a span, with the camera's Ret", async () => {
+  // a recording stand-in: the global tracer provider is shared (and cached) across test files
+  const spans: { name: string; attributes: Record<string, unknown>; error?: string }[] = [];
+  const spy = spyOn(withSpanModule, "withSpan").mockImplementation((async (_t: unknown, name: string, options: any, fn: any) => {
+    const span = { name, attributes: { ...options.attributes } as Record<string, unknown>, error: undefined as string | undefined };
+    try {
+      return await fn({ setAttribute: (k: string, v: unknown) => (span.attributes[k] = v) });
+    } catch (error) {
+      span.error = (error as Error).message;
+      throw error;
+    } finally {
+      spans.push(span);
+    }
+  }) as any);
+  try {
+    handler = camera;
+    await withDvrip(creds(), async (c) => {
+      await c.getConfig("NetWork.Upnp");
+      await c.getConfig("NetWork.TUTKIOTC").catch(() => null);
+      await c.request(MSG.SYSINFO, {});
+    });
+  } finally {
+    spy.mockRestore();
+  }
+  const byName = (name: string) => spans.find((s) => s.name === name)!;
+  expect(spans.map((s) => s.name)).toEqual(["dvrip LOGIN", "dvrip CONFIG_GET NetWork.Upnp", "dvrip CONFIG_GET NetWork.TUTKIOTC", "dvrip SYSINFO", "dvrip session"]);
+  expect(byName("dvrip session").attributes).toEqual({ "server.address": "127.0.0.1", "server.port": port });
+  expect(byName("dvrip CONFIG_GET NetWork.Upnp").attributes).toMatchObject({ "dvrip.msg_id": MSG.CONFIG_GET, "dvrip.ret": 100 });
+  expect(byName("dvrip CONFIG_GET NetWork.TUTKIOTC").error).toBe("NetWork.TUTKIOTC: Ret 607");
 });

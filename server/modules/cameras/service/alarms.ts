@@ -4,11 +4,14 @@ import { db } from "@server/db";
 import { tplinkDevices, tplinkInterfaces } from "@server/db/schema";
 import { sendGotifyMessage } from "@server/shared/gotify";
 
+import { SpanKind, trace } from "@opentelemetry/api";
 import { eq } from "drizzle-orm";
 
 import { getLogger, logError, logInfo } from "../../../instrumentation/instrumentLogger";
+import { withSpan } from "../../../instrumentation/withSpan";
 
 const log = getLogger("cameras");
+const tracer = trace.getTracer("cameras");
 
 export const ALARM_SERVER_PORT = Number(process.env.CAMERA_ALARM_SERVER_PORT ?? "15002");
 /** Bytes buffered per connection before it is dropped (a real alarm is < 1 KiB). */
@@ -74,9 +77,16 @@ export function extractMessages(buffer: Buffer): { messages: Record<string, unkn
  * in the TP-Link registry count; the device name labels the message. The
  * `Address` inside the message is not trusted.
  */
-export async function handleAlarm(message: Record<string, unknown>, remoteIp: string): Promise<void> {
+export function handleAlarm(message: Record<string, unknown>, remoteIp: string): Promise<void> {
   const event = String(message.Event ?? "").replace(/^Alarm\./, "");
   const ip = remoteIp.replace(/^::ffff:/, "");
+  // a push from the camera: its own trace
+  return withSpan(tracer, "cameras.alarm", { kind: SpanKind.SERVER, attributes: { "camera.alarm.event": event, "client.address": ip } }, () =>
+    forwardAlarm(message, event, ip),
+  );
+}
+
+async function forwardAlarm(message: Record<string, unknown>, event: string, ip: string): Promise<void> {
   logInfo(log, "Camera alarm", { "camera.alarm.event": event, "client.address": ip, "camera.alarm.message": JSON.stringify(message) });
   const label = EVENT_LABELS[event.toLowerCase()];
   if (!label) return;

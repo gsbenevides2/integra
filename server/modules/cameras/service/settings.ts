@@ -1,14 +1,10 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 import { db } from "@server/db";
 import { cameraDevices, presetThumbnails } from "@server/db/schema";
 import { cameraSnapshot } from "@server/modules/frigate/service/frigate";
 
 import { and, eq } from "drizzle-orm";
 
-import { type CameraSettingsInput, RECORDING_FILE } from "../model";
+import type { CameraSettingsInput } from "../model";
 import { CameraDeviceService, configPatcher } from "./devices";
 import { type DvripClient, DvripError, MSG } from "./dvrip";
 
@@ -270,80 +266,4 @@ export async function listRecordings(id: string, date: string, now = Date.now())
     }
     return recordings;
   });
-}
-
-/**
- * Splits the camera's download (Xiongmai media frames) into the raw video
- * (H.265/H.264 Annex B) and G.711 A-law audio. Frame headers: 00 00 01 then
- * FC/FE key frame (16 bytes: codec, fps, size, time, length), FD other frame
- * (8 bytes: length), FA audio (8 bytes: codec, rate, u16 length), F9 info.
- */
-export function splitMediaFrames(data: Uint8Array) {
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  const video: Uint8Array[] = [];
-  const audio: Uint8Array[] = [];
-  let codec = 3;
-  let fps = 0;
-  let i = 0;
-  while (i + 8 <= data.length) {
-    if (data[i] !== 0 || data[i + 1] !== 0 || data[i + 2] !== 1) {
-      i++;
-      continue;
-    }
-    const type = data[i + 3];
-    if (type === 0xfc || type === 0xfe) {
-      if (i + 16 > data.length) break; // truncated header at the end: keep what came before
-      codec = data[i + 4]!;
-      fps ||= data[i + 5]!;
-      const length = view.getUint32(i + 12, true);
-      video.push(data.subarray(i + 16, i + 16 + length));
-      i += 16 + length;
-    } else if (type === 0xfd) {
-      const length = view.getUint32(i + 4, true);
-      video.push(data.subarray(i + 8, i + 8 + length));
-      i += 8 + length;
-    } else if (type === 0xfa || type === 0xf9) {
-      const length = view.getUint16(i + 6, true);
-      // 0x0e = G.711 A-law, the only audio these cameras record
-      if (type === 0xfa && data[i + 4] === 0x0e) audio.push(data.subarray(i + 8, i + 8 + length));
-      i += 8 + length;
-    } else {
-      i++;
-    }
-  }
-  return { video: Buffer.concat(video), audio: Buffer.concat(audio), format: codec === 2 ? "h264" : "hevc", fps: fps || 15 };
-}
-
-/** Remuxes the split streams into an MP4 a browser plays (video copied, audio to AAC). */
-export async function toMp4({ video, audio, format, fps }: ReturnType<typeof splitMediaFrames>) {
-  const dir = await mkdtemp(join(tmpdir(), "camera-rec-"));
-  try {
-    const out = join(dir, "out.mp4");
-    await Bun.write(join(dir, "video"), video);
-    const withAudio = audio.length > 0;
-    if (withAudio) await Bun.write(join(dir, "audio"), audio);
-    const proc = Bun.spawn(
-      [
-        "ffmpeg", "-v", "error", "-y",
-        "-framerate", String(fps), "-f", format, "-i", join(dir, "video"),
-        ...(withAudio ? ["-f", "alaw", "-ar", "8000", "-ac", "1", "-i", join(dir, "audio"), "-c:a", "aac"] : []),
-        "-c:v", "copy", ...(format === "hevc" ? ["-tag:v", "hvc1"] : []),
-        "-movflags", "+faststart", out,
-      ],
-      { stdout: "ignore", stderr: "pipe" },
-    );
-    if ((await proc.exited) !== 0) throw new Error(`Falha ao converter a gravação: ${(await new Response(proc.stderr).text()).trim()}`);
-    return await Bun.file(out).bytes();
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-}
-
-/** Downloads one SD recording from the camera and returns it as MP4. Read-only. */
-export async function downloadRecording(id: string, file: string, now = Date.now()) {
-  const [, day, h1, m1, s1, h2, m2, s2] = RECORDING_FILE.exec(file)!;
-  const raw = await CameraDeviceService.session(id, "cameras.recordingDownload", now, (client) =>
-    client.download({ name: file, begin: `${day} ${h1}:${m1}:${s1}`, end: `${day} ${h2}:${m2}:${s2}` }),
-  );
-  return raw && toMp4(splitMediaFrames(raw));
 }

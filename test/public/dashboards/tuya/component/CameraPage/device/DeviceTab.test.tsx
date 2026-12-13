@@ -230,11 +230,6 @@ describe("DeviceTab", () => {
     recordings = [{ begin: "2026-12-13 08:00:00", end: "2026-12-13 08:05:00", size: 35117, file }];
     fireEvent.click(screen.getByText("Listar"));
     await screen.findByText("08:00:00 – 08:05:00");
-    expect(screen.getByText("34 MB")).toBeDefined();
-    const url = `/api/cameras/devices/c1/recordings/download?file=${encodeURIComponent(file)}`;
-    expect(screen.getByLabelText("Baixar 08:00:00").getAttribute("href")).toBe(url);
-    fireEvent.click(screen.getByText("08:00:00 – 08:05:00"));
-    expect((await screen.findByLabelText("Gravação 08:00:00")).getAttribute("src")).toBe(url);
     recordings = fail(503, { error: "Ret 607" });
     fireEvent.click(screen.getByText("Listar"));
     await screen.findByText("Ret 607");

@@ -144,7 +144,6 @@ test("preset list, goto, thumbnails and recording download", async () => {
   const goto = spyOn(Settings, "gotoPreset").mockResolvedValue({ ok: true });
   const capture = spyOn(Settings, "captureThumbnail").mockResolvedValue({ ok: true });
   const thumb = spyOn(Settings, "presetThumbnail").mockResolvedValueOnce(Buffer.from([0xff, 0xd8])).mockResolvedValueOnce(null);
-  const download = spyOn(Settings, "downloadRecording").mockResolvedValueOnce(new Uint8Array([1, 2])).mockResolvedValueOnce(null);
 
   expect(await (await call("GET", "/api/cameras/devices/c1/presets")).json()).toEqual([{ Id: 1, PresetName: "Rua", thumbnailAt: null }]);
   await call("POST", "/api/cameras/devices/c1/presets/3/goto");
@@ -157,12 +156,36 @@ test("preset list, goto, thumbnails and recording download", async () => {
   expect([...new Uint8Array(await jpeg.arrayBuffer())]).toEqual([0xff, 0xd8]);
   expect((await call("GET", "/api/cameras/devices/c1/presets/4/thumbnail.jpg")).status).toBe(404);
 
-  const file = encodeURIComponent("/idea0/2026-12-13/001/00.34.49-00.35.01[M][@198d][0].h264");
-  const mp4 = await call("GET", `/api/cameras/devices/c1/recordings/download?file=${file}`);
-  expect(mp4.headers.get("content-type")).toBe("video/mp4");
-  expect(mp4.headers.get("content-disposition")).toBe('inline; filename="2026-12-13_00.34.49-00.35.01.mp4"');
-  expect([...new Uint8Array(await mp4.arrayBuffer())]).toEqual([1, 2]);
-  expect((await call("GET", `/api/cameras/devices/x/recordings/download?file=${file}`)).status).toBe(404);
-  expect((await call("GET", "/api/cameras/devices/c1/recordings/download?file=/etc/passwd")).status).toBe(422);
-  for (const m of [list, goto, capture, thumb, download]) m.mockRestore();
+  for (const m of [list, goto, capture, thumb]) m.mockRestore();
+});
+
+test("recording jobs: prepare, poll and fetch the MP4", async () => {
+  const Rec = await import("@server/modules/cameras/service/recordings");
+  const prepare = spyOn(Rec, "prepareRecording").mockReturnValue({ status: "queued", received: 0, total: 1024 });
+  const job = spyOn(Rec, "recordingJob").mockReturnValueOnce({ status: "ready", received: 1, total: 1 }).mockReturnValueOnce(null);
+  const path = `${process.env.TMPDIR ?? "/tmp"}/route-${crypto.randomUUID()}.mp4`;
+  await Bun.write(path, "0123456789");
+  const where = spyOn(Rec, "recordingPath").mockReturnValue(path);
+
+  const raw = "/idea0/2026-12-13/001/00.34.49-00.35.01[M][@198d][0].h264";
+  const file = encodeURIComponent(raw);
+  expect((await (await call("POST", "/api/cameras/devices/c1/recordings/prepare", { file: raw, size: 1 })).json()).status).toBe("queued");
+  expect(prepare.mock.calls[0]).toEqual(["c1", raw, 1024]);
+  expect((await call("POST", "/api/cameras/devices/c1/recordings/prepare", { file: "/etc/passwd", size: 1 })).status).toBe(422);
+  expect((await call("POST", "/api/cameras/devices/c1/recordings/prepare", { file: raw, size: 0 })).status).toBe(422);
+
+  expect((await (await call("GET", `/api/cameras/devices/c1/recordings/job?file=${file}`)).json()).status).toBe("ready");
+  expect((await call("GET", `/api/cameras/devices/c1/recordings/job?file=${file}`)).status).toBe(404);
+
+  const play = await call("GET", `/api/cameras/devices/c1/recordings/file.mp4?file=${file}`);
+  expect(play.headers.get("content-disposition")).toBe('inline; filename="2026-12-13_00.34.49-00.35.01.mp4"');
+  expect(await play.text()).toBe("0123456789");
+  const save = await app.handle(
+    new Request(`http://localhost/api/cameras/devices/c1/recordings/file.mp4?file=${file}&download=true`, { headers: { range: "bytes=0-3" } }),
+  );
+  expect(save.status).toBe(206);
+  expect(save.headers.get("content-disposition")).toStartWith("attachment;");
+  where.mockReturnValueOnce(null);
+  expect((await call("GET", `/api/cameras/devices/c1/recordings/file.mp4?file=${file}`)).status).toBe(404);
+  for (const m of [prepare, job, where]) m.mockRestore();
 });

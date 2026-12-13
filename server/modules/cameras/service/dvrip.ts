@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import net from "node:net";
 
+import { SpanKind, trace } from "@opentelemetry/api";
+
+import { withSpan } from "../../../instrumentation/withSpan";
+
+const tracer = trace.getTracer("cameras.dvrip");
+
 export const DVRIP_PORT = 34567;
 const HEADER_SIZE = 20;
 /** Idle limit while a recording streams in: the camera may pause, but a dead one must not hang the session. */
@@ -20,6 +26,8 @@ export const MSG = {
   LOG_QUERY: 1442,
   STORAGE: 1460,
 } as const;
+
+const MSG_NAMES = Object.fromEntries(Object.entries(MSG).map(([name, id]) => [id, name])) as Record<number, string>;
 
 // 603/604: saved, takes full effect after an app restart / reboot
 const RET_OK = new Set([100, 515, 603, 604]);
@@ -83,7 +91,7 @@ export interface DvripClient {
   /** Writes one config item (msgId 1040). */
   setConfig(name: string, value: unknown): Promise<void>;
   /** Downloads one SD file (OPPlayBack Claim + DownloadStart): the raw media frames, until the empty frame that ends them. */
-  download(file: { name: string; begin: string; end: string }): Promise<Buffer>;
+  download(file: { name: string; begin: string; end: string }, onProgress?: (bytes: number) => void): Promise<Buffer>;
 }
 
 /**
@@ -92,10 +100,17 @@ export interface DvripClient {
  * DvripError with `ret` set: callers must not retry it, the camera locks the
  * user after a few failures.
  */
-export async function withDvrip<T>(
+export function withDvrip<T>(creds: DvripCredentials, fn: (client: DvripClient) => Promise<T>, timeoutMs = 5000): Promise<T> {
+  const attributes = { "server.address": creds.host, "server.port": creds.port };
+  // one span per session (connect, login, logout) with a child per request
+  return withSpan(tracer, "dvrip session", { kind: SpanKind.CLIENT, attributes }, () => session(creds, fn, timeoutMs, attributes));
+}
+
+async function session<T>(
   creds: DvripCredentials,
   fn: (client: DvripClient) => Promise<T>,
-  timeoutMs = 5000,
+  timeoutMs: number,
+  attributes: Record<string, string | number>,
 ): Promise<T> {
   const socket = net.createConnection({ host: creds.host, port: creds.port });
   socket.setTimeout(timeoutMs);
@@ -104,7 +119,7 @@ export async function withDvrip<T>(
   // each reply carries msgId + 1; frames the camera pushes on its own are skipped
   const waiting: { replyId: number; resolve: (r: Reply) => void; reject: (e: Error) => void }[] = [];
   // a download in progress: binary PLAYBACK_DATA frames go here instead of to `waiting`
-  let sink: { chunks: Buffer[]; done: () => void; fail: (e: Error) => void } | undefined;
+  let sink: { push: (chunk: Buffer) => void; done: () => void; fail: (e: Error) => void } | undefined;
   const failAll = (error: Error) => {
     for (const w of waiting.splice(0)) w.reject(error);
     sink?.fail(error);
@@ -119,7 +134,7 @@ export async function withDvrip<T>(
       const payload = buffer.subarray(HEADER_SIZE, HEADER_SIZE + length);
       buffer = buffer.subarray(HEADER_SIZE + length);
       if (msgId === MSG.PLAYBACK_DATA && sink) {
-        if (length) sink.chunks.push(payload);
+        if (length) sink.push(payload);
         else sink.done();
         continue;
       }
@@ -148,36 +163,47 @@ export async function withDvrip<T>(
     if (!RET_OK.has(body.Ret as number)) throw new DvripError(`${name}: Ret ${body.Ret}`, body.Ret as number);
     return body;
   };
+  /** A request in its own span ("dvrip CONFIG_GET NetWork.Upnp"), with the camera's Ret; `checked` throws on a bad Ret. */
+  const traced = (msgId: number, body: Record<string, unknown>, checked?: string) =>
+    withSpan(
+      tracer,
+      `dvrip ${MSG_NAMES[msgId] ?? msgId}${body.Name ? ` ${body.Name}` : ""}`,
+      { kind: SpanKind.CLIENT, attributes: { ...attributes, "dvrip.msg_id": msgId } },
+      async (span) => {
+        const reply = (await send(msgId, body)).body;
+        if (typeof reply.Ret === "number") span.setAttribute("dvrip.ret", reply.Ret);
+        return checked ? check(checked, reply) : reply;
+      },
+    );
 
   try {
     await new Promise<void>((resolve, reject) => {
       socket.once("connect", resolve);
       socket.once("error", reject);
     });
-    const login = await send(MSG.LOGIN, {
-      EncryptType: "MD5",
-      LoginType: "DVRIP-Web",
-      PassWord: creds.passwordHashed ? creds.password : sofiaHash(creds.password),
-      UserName: creds.username,
+    const login = await withSpan(tracer, "dvrip LOGIN", { kind: SpanKind.CLIENT, attributes: { ...attributes, "dvrip.msg_id": MSG.LOGIN } }, async (span) => {
+      const reply = await send(MSG.LOGIN, {
+        EncryptType: "MD5",
+        LoginType: "DVRIP-Web",
+        PassWord: creds.passwordHashed ? creds.password : sofiaHash(creds.password),
+        UserName: creds.username,
+      });
+      span.setAttribute("dvrip.ret", reply.body.Ret as number);
+      if (reply.body.Ret === RET_WRONG_PASSWORD) throw new DvripError("Usuário ou senha incorretos", RET_WRONG_PASSWORD);
+      check("Login", reply.body);
+      return reply;
     });
-    if (login.body.Ret === RET_WRONG_PASSWORD) {
-      throw new DvripError("Usuário ou senha incorretos", RET_WRONG_PASSWORD);
-    }
-    check("Login", login.body);
     session = login.session;
     const sessionId = (login.body.SessionID as string | undefined) ?? `0x${session.toString(16).toUpperCase().padStart(8, "0")}`;
 
     const client: DvripClient = {
-      request: async (msgId, body) => (await send(msgId, { ...body, SessionID: sessionId })).body,
-      getConfig: async (name) => {
-        const body = check(name, await client.request(MSG.CONFIG_GET, { Name: name }));
-        return body[name];
-      },
-      command: async (msgId, name, body) => check(name, await client.request(msgId, { Name: name, [name]: body })),
+      request: (msgId, body) => traced(msgId, { ...body, SessionID: sessionId }),
+      getConfig: async (name) => (await traced(MSG.CONFIG_GET, { Name: name, SessionID: sessionId }, name))[name],
+      command: (msgId, name, body) => traced(msgId, { Name: name, [name]: body, SessionID: sessionId }, name),
       setConfig: async (name, value) => {
-        check(name, await client.request(MSG.CONFIG_SET, { Name: name, [name]: value }));
+        await traced(MSG.CONFIG_SET, { Name: name, [name]: value, SessionID: sessionId }, name);
       },
-      download: async ({ name, begin, end }) => {
+      download: async ({ name, begin, end }, onProgress) => {
         const playback = (Action: string) => ({
           Action,
           Parameter: { PlayMode: "ByName", FileName: name, StreamType: 0, Value: 0, TransMode: "TCP" },
@@ -185,17 +211,34 @@ export async function withDvrip<T>(
           EndTime: end,
         });
         await client.command(MSG.PLAYBACK_CLAIM, "OPPlayBack", playback("Claim"));
-        const chunks: Buffer[] = [];
-        // DownloadStart gets no JSON reply: the data frames are the answer
         socket.setTimeout(DOWNLOAD_IDLE_MS);
-        await new Promise<void>((resolve, reject) => {
-          sink = { chunks, done: resolve, fail: reject };
-          socket.write(encodeFrame(session, seq++, MSG.PLAYBACK, { Name: "OPPlayBack", OPPlayBack: playback("DownloadStart"), SessionID: sessionId }));
-        }).finally(() => {
-          sink = undefined;
-          socket.setTimeout(timeoutMs);
-        });
-        return Buffer.concat(chunks);
+        // DownloadStart gets no JSON reply: the data frames are the answer
+        return withSpan(
+          tracer,
+          "dvrip PLAYBACK DownloadStart",
+          { kind: SpanKind.CLIENT, attributes: { ...attributes, "dvrip.msg_id": MSG.PLAYBACK, "dvrip.file": name } },
+          async (span) => {
+            const chunks: Buffer[] = [];
+            let bytes = 0;
+            await new Promise<void>((resolve, reject) => {
+              sink = {
+                push: (chunk) => {
+                  chunks.push(chunk);
+                  bytes += chunk.length;
+                  onProgress?.(bytes);
+                },
+                done: resolve,
+                fail: reject,
+              };
+              socket.write(encodeFrame(session, seq++, MSG.PLAYBACK, { Name: "OPPlayBack", OPPlayBack: playback("DownloadStart"), SessionID: sessionId }));
+            }).finally(() => {
+              sink = undefined;
+              socket.setTimeout(timeoutMs);
+              span.setAttribute("dvrip.bytes", bytes);
+            });
+            return Buffer.concat(chunks);
+          },
+        );
       },
     };
     const result = await fn(client);
