@@ -57,6 +57,7 @@ server/
     ├── google/                # Account linking, Calendar reminders, Gmail watchers, payslips
     ├── tuya/                  # Cloud devices/sensors + Pulsar real-time push
     ├── tplink/                # Router device sync, DHCP/firewall reconciliation
+    ├── cameras/               # Xiongmai/iCSee camera discovery and interface alerts
     ├── server-metrics/         # SSH-collected system stats + Cloudflare speedtest
     ├── status-platform/        # Uptime checks against status pages
     ├── train-status/           # São Paulo train/metro line status

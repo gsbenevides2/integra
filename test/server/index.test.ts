@@ -19,10 +19,13 @@ delete process.env.USER_NAME;
 // Stub every process-level side effect index.ts triggers on import.
 const realGaxios = { ...(await import("@server/instrumentation/instrumentGaxios")) };
 const realPulsar = { ...(await import("@server/modules/tuya/service/pulsar")) };
+const realAlarms = { ...(await import("@server/modules/cameras/service/alarms")) };
+const alarmServer = mock(() => ({}) as never);
 const gaxios = mock(() => {});
 const pulsar = mock(() => {});
 mock.module("@server/instrumentation/instrumentGaxios", () => ({ instrumentGaxios: gaxios }));
 mock.module("@server/modules/tuya/service/pulsar", () => ({ ...realPulsar, startTuyaPulsar: pulsar }));
+mock.module("@server/modules/cameras/service/alarms", () => ({ ...realAlarms, startCameraAlarmServer: alarmServer }));
 const realPermissionsService = { ...(await import("@server/modules/permissions/service")) };
 mock.module("@server/modules/permissions/service", () => ({
   ...realPermissionsService,
@@ -52,6 +55,7 @@ afterAll(() => {
   globalThis.fetch = realFetch;
   mock.module("@server/instrumentation/instrumentGaxios", () => realGaxios);
   mock.module("@server/modules/tuya/service/pulsar", () => realPulsar);
+  mock.module("@server/modules/cameras/service/alarms", () => realAlarms);
   mock.module("@server/modules/permissions/service", () => realPermissionsService);
   for (const [k, v] of Object.entries(saved)) {
     if (v === undefined) delete process.env[k];
@@ -62,6 +66,7 @@ afterAll(() => {
 test("startup wires instrumentation, server, pulsar and crons", () => {
   expect(gaxios).toHaveBeenCalledTimes(1);
   expect(pulsar).toHaveBeenCalledTimes(1);
+  expect(alarmServer).toHaveBeenCalledTimes(1);
   expect(serve).toHaveBeenCalledTimes(1);
   const opts = serve.mock.calls[0]![0] as { port: number; development: boolean };
   expect(opts.port).toBe(3000);

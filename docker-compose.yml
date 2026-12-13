@@ -5,3 +5,4 @@ services:
       - .env.local
     ports:
       - "3000:3000"
+      - "15002:15002" # camera alarm listener
