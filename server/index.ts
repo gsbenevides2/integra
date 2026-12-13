@@ -16,6 +16,7 @@ import { uploadSourceMapsOnStartup } from "./instrumentation/sourceMaps";
 import { assistantRoutes, voskAssetRoutes } from "./modules/assistant";
 import { authentikRoutes } from "./modules/authentik";
 import { birthdayRoutes } from "./modules/birthday";
+import { camerasRoutes } from "./modules/cameras";
 import { clientConfigRoutes } from "./modules/client-config";
 import { cloudflareRoutes } from "./modules/cloudlflare";
 import { cronsRoutes } from "./modules/crons";
@@ -93,6 +94,7 @@ export const app = new Elysia()
   .use(birthdayRoutes)
   .use(serverMetricsRoutes)
   .use(tplinkRoutes)
+  .use(camerasRoutes)
   .use(cronsRoutes)
   .use(assistantRoutes)
   .use(authentikRoutes)
