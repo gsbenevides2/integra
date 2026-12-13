@@ -1,17 +1,18 @@
 import net from "node:net";
 
 import { db } from "@server/db";
-import { cameraDevices } from "@server/db/schema";
+import { tplinkDevices, tplinkInterfaces } from "@server/db/schema";
 import { sendGotifyMessage } from "@server/shared/gotify";
 
 import { eq } from "drizzle-orm";
 
 import { getLogger, logError, logInfo } from "../../../instrumentation/instrumentLogger";
-import { hexToIp } from "./discovery";
 
 const log = getLogger("cameras");
 
 export const ALARM_SERVER_PORT = Number(process.env.CAMERA_ALARM_SERVER_PORT ?? "15002");
+/** Bytes buffered per connection before it is dropped (a real alarm is < 1 KiB). */
+export const MAX_BUFFER = 64 * 1024;
 
 /** Camera alarm configs whose events are pushed to Integra (and forwarded to Gotify). */
 export const ALARM_CONFIGS = ["Alarm.NetAbort", "Alarm.NetIPConflict", "Alarm.LoginFailed"] as const;
@@ -27,13 +28,18 @@ const STATUS_LABELS: Record<string, string> = { start: "início", stop: "fim" };
 
 /** "1.2.3.4" → "0x04030201", the camera's little-endian hex address. */
 export function ipToHex(ip: string): string {
-  const [a, b, c, d] = ip.split(".").map(Number) as [number, number, number, number];
+  const parts = ip.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    throw new Error(`IPv4 inválido: ${ip}`);
+  }
+  const [a, b, c, d] = parts as [number, number, number, number];
   return `0x${(((d << 24) | (c << 16) | (b << 8) | a) >>> 0).toString(16).toUpperCase().padStart(8, "0")}`;
 }
 
 /**
  * Splits the bytes a camera pushed into JSON messages: DVRIP frames (20-byte
- * header + JSON), or a bare JSON body. Returns the unconsumed tail.
+ * header + JSON), or a bare JSON body. Returns the unconsumed tail: a partial
+ * frame, or bare JSON that does not parse yet (it may still be arriving).
  */
 export function extractMessages(buffer: Buffer): { messages: Record<string, unknown>[]; rest: Buffer } {
   const messages: Record<string, unknown>[] = [];
@@ -45,8 +51,13 @@ export function extractMessages(buffer: Buffer): { messages: Record<string, unkn
       raw = rest.subarray(20, 20 + rest.readUInt32LE(16)).toString("utf8");
       rest = rest.subarray(20 + rest.readUInt32LE(16));
     } else {
-      raw = rest.toString("utf8");
-      rest = Buffer.alloc(0);
+      try {
+        messages.push(JSON.parse(rest.toString("utf8").replace(/[\0\n]+$/, "")));
+        rest = Buffer.alloc(0);
+      } catch {
+        // incomplete: wait for more bytes (the listener caps the buffer)
+      }
+      break;
     }
     try {
       messages.push(JSON.parse(raw.replace(/[\0\n]+$/, "")));
@@ -57,17 +68,27 @@ export function extractMessages(buffer: Buffer): { messages: Record<string, unkn
   return { messages, rest };
 }
 
-/** Forwards a network-related alarm to Gotify, naming the camera by its registered host. */
+/**
+ * Forwards a network-related alarm to Gotify. The listener is unauthenticated
+ * (the protocol has nothing for it), so only connections from an IP registered
+ * in the TP-Link registry count; the device name labels the message. The
+ * `Address` inside the message is not trusted.
+ */
 export async function handleAlarm(message: Record<string, unknown>, remoteIp: string): Promise<void> {
   const event = String(message.Event ?? "").replace(/^Alarm\./, "");
-  logInfo(log, "Camera alarm", { "camera.alarm.event": event, "camera.alarm.message": JSON.stringify(message) });
+  const ip = remoteIp.replace(/^::ffff:/, "");
+  logInfo(log, "Camera alarm", { "camera.alarm.event": event, "client.address": ip, "camera.alarm.message": JSON.stringify(message) });
   const label = EVENT_LABELS[event.toLowerCase()];
   if (!label) return;
 
-  const ip = typeof message.Address === "string" ? hexToIp(message.Address) : remoteIp.replace(/^::ffff:/, "");
-  const [camera] = await db.select({ name: cameraDevices.name }).from(cameraDevices).where(eq(cameraDevices.host, ip));
+  const [device] = await db
+    .select({ name: tplinkDevices.name })
+    .from(tplinkInterfaces)
+    .innerJoin(tplinkDevices, eq(tplinkDevices.id, tplinkInterfaces.deviceId))
+    .where(eq(tplinkInterfaces.ip, ip));
+  if (!device) return logInfo(log, "Camera alarm from unregistered IP dropped", { "client.address": ip });
   const status = STATUS_LABELS[String(message.Status ?? "").toLowerCase()];
-  await sendGotifyMessage(`📷 ${camera?.name ?? ip}: ${label}${status ? ` (${status})` : ""}.`);
+  await sendGotifyMessage(`📷 ${device.name}: ${label}${status ? ` (${status})` : ""}.`);
 }
 
 /**
@@ -84,6 +105,7 @@ export function startCameraAlarmServer(port = ALARM_SERVER_PORT): net.Server {
     socket.on("data", (chunk: Buffer) => {
       const { messages, rest } = extractMessages(Buffer.concat([buffer, chunk]));
       buffer = rest;
+      if (buffer.length > MAX_BUFFER) return void socket.destroy();
       for (const message of messages) {
         handleAlarm(message, socket.remoteAddress ?? "").catch((e) => logError(log, "Camera alarm forward failed", e));
       }

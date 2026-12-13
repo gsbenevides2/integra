@@ -50,8 +50,10 @@ afterAll(() => server.close());
 
 const camera: Handler = (msgId, body, socket) => {
   if (msgId === MSG.LOGIN) return reply(socket, 0x2a, msgId, { Ret: 100, SessionID: "0x0000002A" });
-  if (msgId === MSG.CONFIG_GET && body.Name === "NetWork.Upnp")
+  if (msgId === MSG.CONFIG_GET && body.Name === "NetWork.Upnp") {
+    socket.write(encodeFrame(0x2a, 0, 1503, { Name: "AlarmInfo", Ret: 100 })); // unsolicited push: skipped
     return reply(socket, 0x2a, msgId, { Ret: 100, "NetWork.Upnp": { Enable: false } }, true);
+  }
   if (msgId === MSG.CONFIG_SET) return reply(socket, 0x2a, msgId, { Ret: body.Name === "Bad" ? 607 : 603 });
   if (msgId === MSG.CONFIG_GET) return reply(socket, 0x2a, msgId, { Ret: 607, [body.Name]: null });
   if (msgId === MSG.SYSINFO) {
@@ -61,7 +63,7 @@ const camera: Handler = (msgId, body, socket) => {
   }
   if (msgId === 9999) {
     const bad = Buffer.from("not json\n\0");
-    const h = encodeFrame(0x2a, 0, 1, {}).subarray(0, 20);
+    const h = encodeFrame(0x2a, 0, 10000, {}).subarray(0, 20);
     h.writeUInt32LE(bad.length, 16);
     return void socket.write(Buffer.concat([h, bad]));
   }

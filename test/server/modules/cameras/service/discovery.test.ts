@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, mock, test } from "bun:test";
 let D: typeof import("@server/modules/cameras/service/discovery");
 let realDgram: any;
 let bindError: Error | null = null;
+let sendError: Error | null = null;
 const sent: unknown[][] = [];
 let closed = 0;
 
@@ -29,6 +30,8 @@ class FakeSocket extends EventEmitter {
   setBroadcast() {}
   send(...args: unknown[]) {
     sent.push(args);
+    const done = args.at(-1) as (e: Error | null) => void;
+    if (sendError) return done(sendError);
     for (const msg of [
       Buffer.alloc(20), // our own probe echoing back
       reply(cam("00:12:43:a3:92:16", "0x0A00A8C0")),
@@ -37,6 +40,7 @@ class FakeSocket extends EventEmitter {
       reply({ ...cam("a0:ac:78:64:fd:26", "0x1000A8C0"), HostName: "camera_fd26", SN: undefined, Version: undefined, BuildDate: undefined }),
     ])
       this.emit("message", msg);
+    done(null);
   }
   close() {
     closed++;
@@ -60,6 +64,8 @@ test("parseReply ignores echoes, junk and bodies without NetCommon", () => {
   expect(D.parseReply(Buffer.concat([Buffer.alloc(20), Buffer.from("not json")]))).toBeNull();
   expect(D.parseReply(Buffer.concat([Buffer.alloc(20), Buffer.from("{}")]))).toBeNull();
   expect(D.parseReply(reply({ HostName: "x" }))).toBeNull();
+  // address fields missing: not turned into a fake 0.0.0.0
+  expect(D.parseReply(reply({ ...cam("00:12:43:a3:92:16", "0x0A00A8C0"), HostIP: undefined }))).toBeNull();
 });
 
 test("discoverCameras groups replies by HostName and dedupes interfaces", async () => {
@@ -89,9 +95,17 @@ test("discoverCameras groups replies by HostName and dedupes interfaces", async 
   expect(closed).toBe(1);
 });
 
+test("a probe that cannot be sent rejects instead of reporting no cameras", async () => {
+  sendError = new Error("ENETUNREACH");
+  const before = closed;
+  await expect(D.discoverCameras(1)).rejects.toThrow("ENETUNREACH");
+  expect(closed).toBe(before + 1);
+  sendError = null;
+});
+
 test("a bind failure rejects and still closes the socket", async () => {
   bindError = new Error("EADDRINUSE");
   await expect(D.discoverCameras(1)).rejects.toThrow("EADDRINUSE");
-  expect(closed).toBe(2);
+  expect(closed).toBe(3);
   bindError = null;
 });

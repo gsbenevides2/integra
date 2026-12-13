@@ -5,6 +5,7 @@ import { createFakeDb } from "../../../../helpers/tplink-db";
 const fake = createFakeDb();
 const store = new Map<string, string>();
 const sent: string[] = [];
+let gotifyDown = false;
 let found: unknown[] = [];
 let N: typeof import("@server/modules/cameras/service/network");
 let realCache: any, realGotify: any, realDiscovery: any;
@@ -35,7 +36,12 @@ beforeAll(async () => {
     redisGet: async (k: string) => store.get(k) ?? null,
     redisSet: async (k: string, v: string) => void store.set(k, v),
   }));
-  mock.module("@server/shared/gotify", () => ({ ...realGotify, sendGotifyMessage: async (m: string) => void sent.push(m) }));
+  mock.module("@server/shared/gotify", () => ({ ...realGotify, notifyGotify: async (m: string) => {
+      if (gotifyDown) return false;
+      sent.push(m);
+      return true;
+    },
+  }));
   mock.module("@server/modules/cameras/service/discovery", () => ({ ...realDiscovery, discoverCameras: async () => found }));
   N = await import("@server/modules/cameras/service/network");
 });
@@ -95,4 +101,20 @@ test("unregistered cameras are labelled by HostName and MAC", async () => {
   fake.queue(registry);
   await N.checkCameraInterfaces();
   expect(sent).toEqual(["📷 camera_new voltou a responder pela interface AA:AA:AA:AA:AA:AA (192.168.0.99)."]);
+});
+
+test("a Gotify outage is retried on the next run", async () => {
+  gotifyDown = true;
+  found = [frente(WIFI)];
+  fake.queue(registry);
+  await N.checkCameraInterfaces();
+  expect(store.get("cameras:silent-interfaces")).toBe("[]");
+
+  store.set("cameras:silent-interfaces", '["001243A39216"]');
+  found = [frente(CABO, WIFI)];
+  fake.queue(registry);
+  await N.checkCameraInterfaces();
+  expect(store.get("cameras:silent-interfaces")).toBe('["001243A39216"]');
+  gotifyDown = false;
+  expect(sent).toEqual([]);
 });

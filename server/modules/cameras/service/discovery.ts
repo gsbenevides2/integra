@@ -42,7 +42,7 @@ export function parseReply(msg: Buffer): (DiscoveredInterface & Omit<DiscoveredC
   try {
     const body = JSON.parse(msg.subarray(HEADER_SIZE).toString("utf8").replace(/[\0\n]+$/, ""));
     const net = body["NetWork.NetCommon"];
-    if (!net?.HostName || !net.MAC) return null;
+    if (!net?.HostName || !net.MAC || !net.HostIP || !net.GateWay || !net.Submask) return null;
     return {
       hostName: net.HostName,
       serial: net.SN ?? "",
@@ -82,7 +82,9 @@ export function discoverCameras(timeoutMs = 4000): Promise<DiscoveredCamera[]> {
         socket.bind(DISCOVERY_PORT, () => resolve());
       });
       socket.setBroadcast(true);
-      socket.send(PROBE, DISCOVERY_PORT, "255.255.255.255");
+      await new Promise<void>((resolve, reject) =>
+        socket.send(PROBE, DISCOVERY_PORT, "255.255.255.255", (error) => (error ? reject(error) : resolve())),
+      );
       await Bun.sleep(timeoutMs);
     } finally {
       socket.close();

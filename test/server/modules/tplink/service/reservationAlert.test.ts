@@ -5,6 +5,7 @@ import { createFakeDb } from "../../../../helpers/tplink-db";
 const fake = createFakeDb();
 const store = new Map<string, string>();
 const sent: string[] = [];
+let gotifyDown = false;
 let check: typeof import("@server/modules/tplink/service/reservationAlert").checkMissingReservations;
 let realCache: any, realGotify: any;
 
@@ -28,7 +29,11 @@ beforeAll(async () => {
   }));
   mock.module("@server/shared/gotify", () => ({
     ...realGotify,
-    sendGotifyMessage: async (m: string) => void sent.push(m),
+    notifyGotify: async (m: string) => {
+      if (gotifyDown) return false;
+      sent.push(m);
+      return true;
+    },
   }));
   check = (await import("@server/modules/tplink/service/reservationAlert")).checkMissingReservations;
 });
@@ -76,6 +81,27 @@ test("alerts once when it goes missing and once when it comes back", async () =>
   fake.queue([cam], window("AABBCCDDEEFF"));
   await check(NOW);
   expect(sent).toHaveLength(2);
+  expect(store.get("tplink:reservation-alert:missing")).toBe("[]");
+});
+
+test("a Gotify outage is retried on the next run instead of being lost or repeated", async () => {
+  gotifyDown = true;
+  fake.queue([cam], window());
+  await check(NOW);
+  expect(store.get("tplink:reservation-alert:missing")).toBe("[]"); // drop not recorded: retried
+  gotifyDown = false;
+  fake.queue([cam], window());
+  await check(NOW);
+  expect(sent).toHaveLength(1);
+
+  gotifyDown = true;
+  fake.queue([cam], window("AA:BB:CC:DD:EE:FF"));
+  await check(NOW);
+  expect(store.get("tplink:reservation-alert:missing")).toBe('["AABBCCDDEEFF"]'); // recovery retried
+  gotifyDown = false;
+  fake.queue([cam], window("AA:BB:CC:DD:EE:FF"));
+  await check(NOW);
+  expect(sent[1]).toContain("voltou para a rede");
   expect(store.get("tplink:reservation-alert:missing")).toBe("[]");
 });
 

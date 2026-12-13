@@ -6,7 +6,7 @@ import {
   tplinkOnlineDeviceChecks,
 } from "@server/db/schema";
 import { redisGet, redisSet } from "@server/shared/cache";
-import { sendGotifyMessage } from "@server/shared/gotify";
+import { notifyGotify } from "@server/shared/gotify";
 
 import { eq, gte } from "drizzle-orm";
 
@@ -54,13 +54,14 @@ export async function checkMissingReservations(now = Date.now()): Promise<void> 
   for (const iface of reserved) {
     const mac = normalizeMac(iface.mac);
     const label = `${iface.deviceName} / ${iface.interfaceName} (${iface.ip}, ${iface.mac})`;
+    // a transition is recorded only once its message got through, so a Gotify
+    // outage neither repeats nor loses alerts: the next run retries it
     if (!seen.has(mac)) {
-      missing.add(mac);
-      if (!previous.has(mac)) {
-        await sendGotifyMessage(`⚠️ ${label} sumiu da rede: não aparece no roteador há mais de 15 min.`);
+      if (previous.has(mac) || (await notifyGotify(`⚠️ ${label} sumiu da rede: não aparece no roteador há mais de 15 min.`))) {
+        missing.add(mac);
       }
-    } else if (previous.has(mac)) {
-      await sendGotifyMessage(`✅ ${label} voltou para a rede.`);
+    } else if (previous.has(mac) && !(await notifyGotify(`✅ ${label} voltou para a rede.`))) {
+      missing.add(mac);
     }
   }
 

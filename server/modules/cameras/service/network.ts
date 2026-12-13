@@ -2,7 +2,7 @@ import { db } from "@server/db";
 import { tplinkDevices, tplinkInterfaces } from "@server/db/schema";
 import { normalizeMac } from "@server/modules/tplink/service/normalizeMac";
 import { redisGet, redisSet } from "@server/shared/cache";
-import { sendGotifyMessage } from "@server/shared/gotify";
+import { notifyGotify } from "@server/shared/gotify";
 
 import { eq } from "drizzle-orm";
 
@@ -68,17 +68,16 @@ export async function checkCameraInterfaces(): Promise<void> {
   for (const camera of cameras) {
     const label = camera.deviceName ? `${camera.deviceName} (${camera.hostName})` : camera.hostName;
     const describe = (i: CameraStatus["interfaces"][number]) => `${i.registeredName ?? i.mac} (${i.ip})`;
+    // recorded only once delivered: a Gotify outage is retried on the next run
     for (const iface of camera.silent) {
       const mac = normalizeMac(iface.mac);
-      silent.add(mac);
-      if (previous.has(mac)) continue;
-      await sendGotifyMessage(
-        `📷 ${label}: a interface ${iface.name} (${iface.ip}) não respondeu; a câmera só respondeu por ${camera.interfaces.map(describe).join(", ")}.`,
-      );
+      const message = `📷 ${label}: a interface ${iface.name} (${iface.ip}) não respondeu; a câmera só respondeu por ${camera.interfaces.map(describe).join(", ")}.`;
+      if (previous.has(mac) || (await notifyGotify(message))) silent.add(mac);
     }
     for (const iface of camera.interfaces) {
-      if (previous.has(normalizeMac(iface.mac))) {
-        await sendGotifyMessage(`📷 ${label} voltou a responder pela interface ${describe(iface)}.`);
+      const mac = normalizeMac(iface.mac);
+      if (previous.has(mac) && !(await notifyGotify(`📷 ${label} voltou a responder pela interface ${describe(iface)}.`))) {
+        silent.add(mac);
       }
     }
   }

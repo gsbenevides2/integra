@@ -33,9 +33,10 @@ beforeEach(() => {
   failSend = false;
 });
 
-test("ipToHex is the inverse of hexToIp", () => {
+test("ipToHex is the inverse of hexToIp and rejects anything but IPv4", () => {
   expect(A.ipToHex("192.168.0.3")).toBe("0x0300A8C0");
   expect(A.ipToHex("10.0.0.255")).toBe("0xFF00000A");
+  for (const bad of ["integra.local", "1.2.3", "1.2.3.256", "::1"]) expect(() => A.ipToHex(bad)).toThrow("IPv4 inválido");
 });
 
 test("extractMessages reads DVRIP frames, bare JSON and keeps partial frames", () => {
@@ -45,25 +46,32 @@ test("extractMessages reads DVRIP frames, bare JSON and keeps partial frames", (
   expect(rest).toHaveLength(25);
   expect(A.extractMessages(frame.subarray(0, 10)).rest).toHaveLength(10);
   expect(A.extractMessages(Buffer.from('{"Event":"X"}\n')).messages).toEqual([{ Event: "X" }]);
-  expect(A.extractMessages(Buffer.from("garbage")).messages).toEqual([]);
+  // bare JSON split across TCP segments is kept until it parses
+  const partial = A.extractMessages(Buffer.from('{"Event":'));
+  expect(partial).toEqual({ messages: [], rest: Buffer.from('{"Event":') });
+  expect(A.extractMessages(Buffer.concat([partial.rest, Buffer.from('"Y"}')])).messages).toEqual([{ Event: "Y" }]);
+  // a framed body that is not JSON is logged and skipped
+  const bad = encodeFrame(0, 0, 1573, {});
+  bad.writeUInt32LE(3, 16);
+  expect(A.extractMessages(Buffer.concat([bad.subarray(0, 20), Buffer.from("bad")])).messages).toEqual([]);
 });
 
-test("handleAlarm forwards network events with the camera name and drops the rest", async () => {
-  fake.queue([{ name: "frente" }]);
-  await A.handleAlarm({ Event: "NetAbort", Status: "Start", Address: "0x0A00A8C0" }, "::ffff:192.168.0.13");
-  expect(sent).toEqual(["📷 frente: a rede caiu (início)."]);
-  fake.queue([]);
-  await A.handleAlarm({ Event: "NetAbort", Status: "Stop", Address: "0x0A00A8C0" }, "::ffff:192.168.0.13");
-  expect(sent[1]).toBe("📷 192.168.0.10: a rede caiu (fim).");
+test("handleAlarm forwards network events from registered IPs only, ignoring the message Address", async () => {
+  fake.queue([{ name: "Câmera Frente" }]);
+  await A.handleAlarm({ Event: "NetAbort", Status: "Start", Address: "0x0B00A8C0" }, "::ffff:192.168.0.13");
+  expect(sent).toEqual(["📷 Câmera Frente: a rede caiu (início)."]);
 
-  fake.queue([]);
-  await A.handleAlarm({ Event: "Alarm.NetIpConflict" }, "::ffff:192.168.0.11");
-  expect(sent[2]).toBe("📷 192.168.0.11: conflito de IP.");
+  fake.queue([{ name: "Câmera Trás" }]);
+  await A.handleAlarm({ Event: "Alarm.NetIpConflict" }, "192.168.0.16");
+  expect(sent[1]).toBe("📷 Câmera Trás: conflito de IP.");
 
+  fake.queue([]); // spoofed from an unknown host: dropped
+  await A.handleAlarm({ Event: "NetAbort", Status: "Stop" }, "::ffff:10.9.9.9");
   await A.handleAlarm({ Event: "MotionDetect", Status: "Start" }, "1.1.1.1");
   await A.handleAlarm({}, "1.1.1.1");
-  expect(sent).toHaveLength(3);
+  expect(sent).toHaveLength(2);
 });
+
 
 test("the TCP listener forwards pushed alarms and survives bad input", async () => {
   const server = A.startCameraAlarmServer(0);
@@ -85,8 +93,17 @@ test("the TCP listener forwards pushed alarms and survives bad input", async () 
   expect(sent).toEqual(["📷 tras: falha de login (fim)."]);
 
   failSend = true;
+  fake.queue([{ name: "tras" }]);
   await push([encodeFrame(0, 0, 1573, { Event: "NetAbort" })]); // logged, not thrown
   await Bun.sleep(30);
+
+  // a connection that keeps sending an endless frame is cut at MAX_BUFFER
+  const hog = net.createConnection({ host: "127.0.0.1", port });
+  await new Promise((r) => hog.once("connect", r));
+  const header = encodeFrame(0, 0, 1573, {}).subarray(0, 20);
+  header.writeUInt32LE(0xffffffff, 16);
+  hog.write(Buffer.concat([header, Buffer.alloc(A.MAX_BUFFER)]));
+  await new Promise((r) => hog.once("close", r));
 
   const other = A.startCameraAlarmServer(port); // port in use: logged, not thrown
   await Bun.sleep(30);

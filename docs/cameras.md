@@ -19,14 +19,14 @@ Cameras are registered in the dashboard (**Rede das câmeras → Cadastrar**) an
 
 - **"Senha já está em hash"** (`passwordHashed`): the stored password already is the 8-character Sofia hash and is sent as is. This is the case of the "frente" camera, whose Frigate config holds the hash. Otherwise Integra hashes it (`sofiaHash`: md5, then for i in 0..7 `tbl[(h[2i] + h[2i+1]) % 62]`, tbl = `0-9A-Za-z`).
 - `GET /api/cameras/devices/:id/info` (button **Ler configuração**) logs in (msgId 1000) and reads `SystemInfo` (msgId 1020), the config items `NetWork.NetDHCP`, `NetWork.NetCommon`, `NetWork.Wifi`, `NetWork.Upnp`, `NetWork.NetNTP`, `NetWork.XMHeartBeat`, `NetWork.TUTKIOTC`, `NetWork.CloudStorage`, `AVEnc.Encode`, `NetWork.AlarmServer` (msgId 1042) and the internal log `OPLogQuery` (msgId 1442, first page). Keys containing `pass`/`key` (Wi-Fi key, NTP/alarm-server passwords) are replaced by `***`. An item the firmware does not support (Ret 607: the cloud items on both current cameras) comes back as `{ "error": "...: Ret 607" }`.
-- Protocol (`service/dvrip.ts`): header `struct '<BB2xII2xHI'` = (0xFF, 0, session, seq, msgId, len), body JSON + `\n\0`. Ret 100/515 = OK, 203 = wrong password.
-- **Lockout guard:** the camera locks the user after a few wrong passwords. After a Ret 203 Integra refuses new logins to that camera for 15 min (in memory), unless its credentials are edited. Nothing is retried automatically.
+- Protocol (`service/dvrip.ts`): header `struct '<BB2xII2xHI'` = (0xFF, 0, session, seq, msgId, len), body JSON + `\n\0`. Each reply carries `msgId + 1`; frames the camera pushes on its own are skipped. Ret 100/515 = OK (603/604 on writes: saved, applies after a restart), 203 = wrong password.
+- **Lockout guard:** the camera locks the user after a few wrong passwords. After a Ret 203 Integra refuses new logins to that camera for 15 min (in memory), unless its credentials (user, password or the hash flag) are edited. Only one session per camera runs at a time, so parallel requests cannot both send a wrong password. Nothing is retried automatically.
 
 Read-only: this never writes to a camera.
 
 ## Camera alarms (TCP 15002)
 
-At boot Integra listens on TCP `CAMERA_ALARM_SERVER_PORT` (default 15002) for the cameras' alarm-center protocol (`NetWork.AlarmServer`, protocol `GENERAL`): the camera connects and pushes JSON alarm messages, DVRIP-framed (`service/alarms.ts`). Only `NetAbort` (a rede caiu), `NetIPConflict` (conflito de IP) and `LoginFailed` (falha de login) are forwarded to Gotify, named after the registered camera whose host matches the message `Address` (or the connection's IP). Everything else is logged and dropped. Motion detection already has `MessageEnable` on, and motion is Frigate's job.
+At boot Integra listens on TCP `CAMERA_ALARM_SERVER_PORT` (default 15002) for the cameras' alarm-center protocol (`NetWork.AlarmServer`, protocol `GENERAL`): the camera connects and pushes JSON alarm messages, DVRIP-framed (`service/alarms.ts`). Only `NetAbort` (a rede caiu), `NetIPConflict` (conflito de IP) and `LoginFailed` (falha de login) are forwarded to Gotify, and only from a connection whose source IP belongs to an interface in the TP-Link registry (named after that device). The protocol has no authentication, so the `Address` inside the message is not trusted and anything from an unknown IP is logged and dropped. A connection buffering more than 64 KiB is cut. Everything else is logged and dropped. Motion detection already has `MessageEnable` on, and motion is Frigate's job.
 
 **Ativar alarmes** (`POST /api/cameras/devices/:id/alarms`, behind a confirmation) is the only action that **writes** to a camera:
 
@@ -45,7 +45,7 @@ Not verified end to end yet: the message format comes from the protocol's DVRIP 
 - `disableCloud`: `NetWork.Nat.NatEnable = false`. On these firmwares that is the XMeye/iCSee cloud (`secu100.net`), so **the iCSee/XMEye app loses remote access**; LAN access (Frigate, Integra) is unaffected. `NetWork.XMHeartBeat`, `NetWork.TUTKIOTC` and `NetWork.CloudStorage` are switched off too where supported (Ret 607 on both current cameras, so skipped).
 - `ntpServer` (default `a.st1.ntp.br` in the form): `NetWork.NetNTP.Enable = true`, `Server.Name` and every entry of `NtpServerList` replaced (the list keeps its length). Time zone and update period are left alone.
 
-Nothing reboots, updates firmware or resets the camera. Not exercised against a real camera yet (it writes); "Ler configuração" shows the result.
+Only a camera reply (Ret 607 and the like) counts as "not supported"; a connection failure is an error, and its message lists what had already been written. Nothing reboots, updates firmware or resets the camera. Not exercised against a real camera yet (it writes); "Ler configuração" shows the result.
 
 ## Network requirement for discovery: the container must be on the cameras' LAN
 

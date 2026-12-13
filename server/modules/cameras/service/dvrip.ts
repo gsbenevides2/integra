@@ -89,7 +89,8 @@ export async function withDvrip<T>(
   socket.setTimeout(timeoutMs);
 
   let buffer = Buffer.alloc(0);
-  const waiting: { resolve: (r: Reply) => void; reject: (e: Error) => void }[] = [];
+  // each reply carries msgId + 1; frames the camera pushes on its own are skipped
+  const waiting: { replyId: number; resolve: (r: Reply) => void; reject: (e: Error) => void }[] = [];
   const failAll = (error: Error) => {
     for (const w of waiting.splice(0)) w.reject(error);
   };
@@ -99,6 +100,7 @@ export async function withDvrip<T>(
       const length = buffer.readUInt32LE(16);
       if (buffer.length < HEADER_SIZE + length) break;
       const session = buffer.readUInt32LE(4);
+      const msgId = buffer.readUInt16LE(14);
       const raw = buffer.subarray(HEADER_SIZE, HEADER_SIZE + length).toString("utf8").replace(/[\0\n]+$/, "");
       buffer = buffer.subarray(HEADER_SIZE + length);
       let body: Record<string, unknown>;
@@ -107,7 +109,7 @@ export async function withDvrip<T>(
       } catch {
         body = { Ret: -1, raw };
       }
-      waiting.shift()?.resolve({ session, body });
+      if (waiting[0]?.replyId === msgId) waiting.shift()!.resolve({ session, body });
     }
   });
   socket.on("timeout", () => socket.destroy(new DvripError(`DVRIP timeout (${creds.host})`)));
@@ -118,7 +120,7 @@ export async function withDvrip<T>(
   let seq = 0;
   const send = (msgId: number, body: Record<string, unknown>) =>
     new Promise<Reply>((resolve, reject) => {
-      waiting.push({ resolve, reject });
+      waiting.push({ replyId: msgId + 1, resolve, reject });
       socket.write(encodeFrame(session, seq++, msgId, body));
     });
   const check = (name: string, body: Record<string, unknown>) => {
