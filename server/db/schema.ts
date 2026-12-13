@@ -1,6 +1,7 @@
 export * from "./assistant";
 export * from "./auth";
 export * from "./birthday";
+export * from "./cameras";
 export * from "./cloudflare";
 export * from "./google";
 export * from "./serverMetrics";

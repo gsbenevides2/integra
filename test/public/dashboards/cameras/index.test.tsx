@@ -11,7 +11,7 @@ import { renderWithProviders } from "../../../helpers/public-render";
 const { CamerasDashboard, camerasDashboard } = await import("@public/dashboards/cameras/index");
 
 let reply: unknown = [];
-const api = useApi({ "GET /api/cameras/discovery": () => reply });
+const api = useApi({ "GET /api/cameras/discovery": () => reply, "GET /api/cameras/devices": () => [] });
 
 afterEach(() => {
   cleanup();

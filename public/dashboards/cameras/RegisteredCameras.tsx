@@ -1,0 +1,135 @@
+import React, { useCallback, useEffect, useState } from "react";
+
+import { Button } from "@public/components/Button";
+import { useConfirm } from "@public/components/ConfirmContext";
+import { Input } from "@public/components/Input";
+import { Modal } from "@public/components/Modal";
+import { Switch } from "@public/components/Switch";
+import { useToast } from "@public/components/Toast";
+
+import { getCamerasEdenClient } from "./client";
+
+interface Camera {
+  id: string;
+  name: string;
+  host: string;
+  username: string;
+  passwordHashed: boolean;
+}
+
+const EMPTY = { name: "", host: "", username: "admin", password: "", passwordHashed: false };
+
+function CameraForm({ camera, onClose }: { camera: Camera | null; onClose: (saved: boolean) => void }) {
+  const [form, setForm] = useState(camera ? { ...camera, password: "" } : EMPTY);
+  const { showToast } = useToast();
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const body = {
+      name: form.name,
+      host: form.host,
+      username: form.username,
+      passwordHashed: form.passwordHashed,
+      // empty password on edit keeps the stored one
+      ...(form.password || !camera ? { password: form.password } : {}),
+    };
+    const devices = getCamerasEdenClient().api.cameras.devices;
+    const { error } = camera
+      ? await devices({ id: camera.id }).put(body)
+      : await devices.post(body as typeof body & { password: string });
+    if (error) return showToast("Falha ao salvar a câmera", "error");
+    onClose(true);
+  };
+
+  return (
+    <form onSubmit={save} className="flex flex-col gap-3">
+      <Input id="camera-name" label="Nome" value={form.name} onChange={(e) => set({ name: e.target.value })} required />
+      <Input id="camera-host" label="Endereço" value={form.host} onChange={(e) => set({ host: e.target.value })} required />
+      <Input id="camera-user" label="Usuário" value={form.username} onChange={(e) => set({ username: e.target.value })} required />
+      <Input
+        id="camera-password"
+        label={camera ? "Senha (vazio mantém a atual)" : "Senha"}
+        type="password"
+        value={form.password}
+        onChange={(e) => set({ password: e.target.value })}
+      />
+      <Switch
+        label="Senha já está em hash (8 caracteres)"
+        checked={form.passwordHashed}
+        onChange={(passwordHashed) => set({ passwordHashed })}
+      />
+      <Button type="submit">Salvar</Button>
+    </form>
+  );
+}
+
+export function RegisteredCameras() {
+  const [cameras, setCameras] = useState<Camera[]>([]);
+  const [editing, setEditing] = useState<Camera | null | undefined>(undefined);
+  const [info, setInfo] = useState<{ name: string; text: string }>();
+  const [reading, setReading] = useState<string>();
+  const { showToast } = useToast();
+  const confirm = useConfirm();
+
+  const load = useCallback(async () => {
+    const { data, error } = await getCamerasEdenClient().api.cameras.devices.get();
+    if (error) showToast("Falha ao listar as câmeras cadastradas", "error");
+    else setCameras(data as Camera[]);
+  }, [showToast]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const readInfo = async (camera: Camera) => {
+    setReading(camera.id);
+    const { data, error } = await getCamerasEdenClient().api.cameras.devices({ id: camera.id }).info.get();
+    setReading(undefined);
+    if (error) return showToast((error.value as { error?: string })?.error ?? "Falha ao ler a câmera", "error");
+    setInfo({ name: camera.name, text: JSON.stringify(data.items, null, 2) });
+  };
+
+  const remove = async (camera: Camera) => {
+    if (!(await confirm({ message: `Remover a câmera "${camera.name}"?` }))) return;
+    const { error } = await getCamerasEdenClient().api.cameras.devices({ id: camera.id }).delete();
+    if (error) return showToast("Falha ao remover a câmera", "error");
+    load();
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between">
+        <p className="text-xs text-mist-400">Câmeras cadastradas (acesso com senha)</p>
+        <Button variant="secondary" onClick={() => setEditing(null)}>Cadastrar</Button>
+      </div>
+      {cameras.map((camera) => (
+        <div key={camera.id} className="
+          flex flex-wrap items-center gap-2 rounded-md bg-gray-800 p-3 text-sm
+        ">
+          <p className="flex-1">
+            {camera.name} <span className="text-mist-400">{camera.username}@{camera.host}</span>
+          </p>
+          <Button onClick={() => readInfo(camera)} isLoading={reading === camera.id}>Ler configuração</Button>
+          <Button variant="secondary" onClick={() => setEditing(camera)}>Editar</Button>
+          <Button variant="secondary" onClick={() => remove(camera)}>Remover</Button>
+        </div>
+      ))}
+
+      <Modal isOpen={editing !== undefined} onClose={() => setEditing(undefined)} title={editing ? "Editar câmera" : "Cadastrar câmera"}>
+        {editing !== undefined && (
+          <CameraForm
+            camera={editing}
+            onClose={(saved) => {
+              setEditing(undefined);
+              if (saved) load();
+            }}
+          />
+        )}
+      </Modal>
+      <Modal isOpen={!!info} onClose={() => setInfo(undefined)} title={`Configuração: ${info?.name ?? ""}`}>
+        <pre className="max-h-[70vh] overflow-auto text-xs whitespace-pre-wrap">{info?.text}</pre>
+      </Modal>
+    </div>
+  );
+}

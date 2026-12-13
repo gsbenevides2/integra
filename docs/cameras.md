@@ -13,7 +13,20 @@
 
 Register both interfaces of each camera (cable and Wi-Fi, with their MACs) under one TP-Link device so the fallback can be detected.
 
-## Network requirement: the container must be on the cameras' LAN
+## Authenticated reads (DVRIP, TCP 34567)
+
+Cameras are registered in the dashboard (**Rede das câmeras → Cadastrar**) and stored in `cameras.devices` (schema pushed by the daemon on boot). The password is encrypted at rest with the same helper and secret as the TP-Link router password (`ROUTER_PASSWORD_SECRET`) and never returned by the API.
+
+- **"Senha já está em hash"** (`passwordHashed`): the stored password already is the 8-character Sofia hash and is sent as is. This is the case of the "frente" camera, whose Frigate config holds the hash. Otherwise Integra hashes it (`sofiaHash`: md5, then for i in 0..7 `tbl[(h[2i] + h[2i+1]) % 62]`, tbl = `0-9A-Za-z`).
+- `GET /api/cameras/devices/:id/info` (button **Ler configuração**) logs in (msgId 1000) and reads `SystemInfo` (msgId 1020), the config items `NetWork.NetDHCP`, `NetWork.NetCommon`, `NetWork.Wifi`, `NetWork.Upnp`, `NetWork.NetNTP`, `NetWork.XMHeartBeat`, `NetWork.TUTKIOTC`, `NetWork.CloudStorage`, `AVEnc.Encode` (msgId 1042) and the internal log `OPLogQuery` (msgId 1442, first page). Keys containing `pass`/`key` (Wi-Fi key, NTP/alarm-server passwords) are replaced by `***`. An item the firmware does not support (Ret 607: the cloud items on both current cameras) comes back as `{ "error": "...: Ret 607" }`.
+- Protocol (`service/dvrip.ts`): header `struct '<BB2xII2xHI'` = (0xFF, 0, session, seq, msgId, len), body JSON + `\n\0`. Ret 100/515 = OK, 203 = wrong password.
+- **Lockout guard:** the camera locks the user after a few wrong passwords. After a Ret 203 Integra refuses new logins to that camera for 15 min (in memory), unless its credentials are edited. Nothing is retried automatically.
+
+Read-only: this never writes to a camera.
+
+## Network requirement for discovery: the container must be on the cameras' LAN
+
+(Authenticated reads are plain TCP and work from the bridge network too.)
 
 The cameras send their replies **as broadcasts to port 34569**, not back to the sender, and binding any other port receives nothing. Verified on the server on 2026-12-13 with a throwaway container from the same image:
 

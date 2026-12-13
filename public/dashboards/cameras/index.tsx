@@ -12,6 +12,7 @@ import { useToast } from "@public/components/Toast";
 import { ArrowPathIcon, Bars3Icon, SignalIcon } from "@heroicons/react/24/outline";
 
 import { getCamerasEdenClient } from "./client";
+import { RegisteredCameras } from "./RegisteredCameras";
 
 function CameraCard({ camera }: { camera: CameraStatus }) {
   return (
@@ -75,6 +76,7 @@ export function CamerasDashboard() {
       <div className="flex stagger-in flex-col gap-3">
         {cameras?.map((camera) => <CameraCard key={camera.hostName} camera={camera} />)}
       </div>
+      <RegisteredCameras />
     </div>
   );
 }

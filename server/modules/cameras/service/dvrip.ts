@@ -1,0 +1,159 @@
+import { createHash } from "node:crypto";
+import net from "node:net";
+
+export const DVRIP_PORT = 34567;
+const HEADER_SIZE = 20;
+
+export const MSG = {
+  LOGIN: 1000,
+  LOGOUT: 1001,
+  SYSINFO: 1020,
+  CONFIG_GET: 1042,
+  LOG_QUERY: 1442,
+} as const;
+
+const RET_OK = new Set([100, 515]);
+export const RET_WRONG_PASSWORD = 203;
+
+/** Thrown when the camera answers with a non-OK `Ret`. */
+export class DvripError extends Error {
+  constructor(
+    message: string,
+    readonly ret?: number,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Sofia "MD5" password hash: md5 of the password, folded into 8 characters
+ * from 0-9A-Za-z (each char from the sum of two digest bytes, mod 62).
+ */
+export function sofiaHash(password: string): string {
+  const h = createHash("md5").update(password).digest();
+  const tbl = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+  let out = "";
+  for (let i = 0; i < 8; i++) out += tbl[(h[2 * i]! + h[2 * i + 1]!) % 62];
+  return out;
+}
+
+/** Header `struct '<BB2xII2xHI'` = (0xFF, 0, session, seq, msgId, len), then JSON + "\n\0". */
+export function encodeFrame(session: number, seq: number, msgId: number, body: unknown): Buffer {
+  const data = Buffer.from(JSON.stringify(body) + "\n\0");
+  const header = Buffer.alloc(HEADER_SIZE);
+  header.writeUInt8(0xff, 0);
+  header.writeUInt32LE(session, 4);
+  header.writeUInt32LE(seq, 8);
+  header.writeUInt16LE(msgId, 14);
+  header.writeUInt32LE(data.length, 16);
+  return Buffer.concat([header, data]);
+}
+
+interface Reply {
+  session: number;
+  body: Record<string, unknown>;
+}
+
+export interface DvripCredentials {
+  host: string;
+  port: number;
+  username: string;
+  password: string;
+  /** The stored password already is the 8-char Sofia hash: send it as is. */
+  passwordHashed: boolean;
+}
+
+export interface DvripClient {
+  /** Raw request on the logged-in session (SessionID added to the body). */
+  request(msgId: number, body: Record<string, unknown>): Promise<Record<string, unknown>>;
+  /** Reads one config item (msgId 1042) and returns its value. */
+  getConfig(name: string): Promise<unknown>;
+}
+
+/**
+ * Opens a DVRIP (TCP 34567) session, logs in, runs `fn` and logs out. Requests
+ * are sequential, one reply per request. A wrong password (Ret 203) throws a
+ * DvripError with `ret` set: callers must not retry it, the camera locks the
+ * user after a few failures.
+ */
+export async function withDvrip<T>(
+  creds: DvripCredentials,
+  fn: (client: DvripClient) => Promise<T>,
+  timeoutMs = 5000,
+): Promise<T> {
+  const socket = net.createConnection({ host: creds.host, port: creds.port });
+  socket.setTimeout(timeoutMs);
+
+  let buffer = Buffer.alloc(0);
+  const waiting: { resolve: (r: Reply) => void; reject: (e: Error) => void }[] = [];
+  const failAll = (error: Error) => {
+    for (const w of waiting.splice(0)) w.reject(error);
+  };
+  socket.on("data", (chunk: Buffer) => {
+    buffer = Buffer.concat([buffer, chunk]);
+    while (buffer.length >= HEADER_SIZE) {
+      const length = buffer.readUInt32LE(16);
+      if (buffer.length < HEADER_SIZE + length) break;
+      const session = buffer.readUInt32LE(4);
+      const raw = buffer.subarray(HEADER_SIZE, HEADER_SIZE + length).toString("utf8").replace(/[\0\n]+$/, "");
+      buffer = buffer.subarray(HEADER_SIZE + length);
+      let body: Record<string, unknown>;
+      try {
+        body = raw ? JSON.parse(raw) : {};
+      } catch {
+        body = { Ret: -1, raw };
+      }
+      waiting.shift()?.resolve({ session, body });
+    }
+  });
+  socket.on("timeout", () => socket.destroy(new DvripError(`DVRIP timeout (${creds.host})`)));
+  socket.on("error", failAll);
+  socket.on("close", () => failAll(new DvripError(`DVRIP connection closed (${creds.host})`)));
+
+  let session = 0;
+  let seq = 0;
+  const send = (msgId: number, body: Record<string, unknown>) =>
+    new Promise<Reply>((resolve, reject) => {
+      waiting.push({ resolve, reject });
+      socket.write(encodeFrame(session, seq++, msgId, body));
+    });
+  const check = (name: string, body: Record<string, unknown>) => {
+    if (!RET_OK.has(body.Ret as number)) throw new DvripError(`${name}: Ret ${body.Ret}`, body.Ret as number);
+    return body;
+  };
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      socket.once("connect", resolve);
+      socket.once("error", reject);
+    });
+    const login = await send(MSG.LOGIN, {
+      EncryptType: "MD5",
+      LoginType: "DVRIP-Web",
+      PassWord: creds.passwordHashed ? creds.password : sofiaHash(creds.password),
+      UserName: creds.username,
+    });
+    if (login.body.Ret === RET_WRONG_PASSWORD) {
+      throw new DvripError("Usuário ou senha incorretos", RET_WRONG_PASSWORD);
+    }
+    check("Login", login.body);
+    session = login.session;
+    const sessionId = (login.body.SessionID as string | undefined) ?? `0x${session.toString(16).toUpperCase().padStart(8, "0")}`;
+
+    const client: DvripClient = {
+      request: async (msgId, body) => (await send(msgId, { ...body, SessionID: sessionId })).body,
+      getConfig: async (name) => {
+        const body = check(name, await client.request(MSG.CONFIG_GET, { Name: name }));
+        return body[name];
+      },
+    };
+    const result = await fn(client);
+    // fire-and-forget: some firmwares never answer the logout
+    socket.setTimeout(0);
+    socket.end(encodeFrame(session, seq++, MSG.LOGOUT, { Name: "", SessionID: sessionId }));
+    return result;
+  } catch (error) {
+    socket.destroy();
+    throw error;
+  }
+}
