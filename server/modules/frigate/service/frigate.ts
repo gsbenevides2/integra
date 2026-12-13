@@ -105,9 +105,12 @@ export async function listEnabledCameras(): Promise<string[]> {
 export const SNAPSHOT_HEIGHT = 720;
 
 /** The camera's latest frame as a JPEG. */
-export async function cameraSnapshot(name: string): Promise<Uint8Array> {
+export async function cameraSnapshot(
+  name: string,
+  height = SNAPSHOT_HEIGHT,
+): Promise<Uint8Array> {
   const res = await frigateFetch(
-    `/api/${encodeURIComponent(name)}/latest.jpg?h=${SNAPSHOT_HEIGHT}`,
+    `/api/${encodeURIComponent(name)}/latest.jpg?h=${height}`,
   );
   if (!res.ok) throw new Error(`Câmera ${name} indisponível`);
   return new Uint8Array(await res.arrayBuffer());

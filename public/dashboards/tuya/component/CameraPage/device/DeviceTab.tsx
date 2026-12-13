@@ -1,14 +1,22 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Button } from "@public/components/Button";
 import { useConfirm } from "@public/components/ConfirmContext";
-import { Input } from "@public/components/Input";
 import { Modal } from "@public/components/Modal";
 import { useToast } from "@public/components/Toast";
 
 import { getCamerasEdenClient } from "./client";
-import { describeCamera, type Preset, type Row } from "./describe";
-import { type Camera, CameraSettingsForm, CredentialsForm, errorMessage, NetworkSettingsForm, RecordingsList } from "./forms";
+import { type CameraDescription, describeCamera, type Row } from "./describe";
+import {
+  type Camera,
+  CredentialsForm,
+  errorMessage,
+  ImageMotionControls,
+  NetworkSettingsForm,
+  RecordingsList,
+  RecordModeSelect,
+  useCameraSettings,
+} from "./forms";
 
 const cameras = () => getCamerasEdenClient().api.cameras;
 
@@ -28,6 +36,84 @@ function Section({ title, rows, children }: { title: string; rows?: Row[]; child
       )}
       {children}
     </section>
+  );
+}
+
+/** Placeholder cards while the camera is read (a couple of seconds over DVRIP). */
+function Skeleton() {
+  return (
+    <div className="
+      grid gap-3
+      md:grid-cols-2
+    " aria-label="Lendo a câmera">
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="h-40 animate-pulse rounded-lg bg-gray-800" />
+      ))}
+    </div>
+  );
+}
+
+/** The sections, fading up one after another once the reading arrives. */
+function Sections({
+  camera,
+  d,
+  openDialog,
+  enableAlarms,
+  format,
+}: {
+  camera: Camera;
+  d: CameraDescription;
+  openDialog: (dialog: Dialog) => void;
+  enableAlarms: () => void;
+  format: () => void;
+}) {
+  const settings = useCameraSettings(camera, d);
+  return (
+    <div className="
+      grid stagger-in gap-3
+      md:grid-cols-2
+    ">
+      <Section title="Aparelho" rows={d.device} />
+      <Section title="Rede" rows={d.network} />
+      <Section title="Acesso remoto e horário" rows={[...d.remote, ["Alarmes para o Integra", d.alarmsToIntegra ? "Ativos" : "Desligados"]]}>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => openDialog("network")}>
+            Ajustes de rede
+          </Button>
+          {!d.alarmsToIntegra && (
+            <Button variant="secondary" onClick={enableAlarms}>
+              Ativar alarmes
+            </Button>
+          )}
+        </div>
+      </Section>
+      <Section title="Imagem e movimento">
+        <ImageMotionControls description={d} settings={settings} />
+      </Section>
+      <Section title="Cartão SD" rows={d.storage ?? undefined}>
+        <RecordModeSelect description={d} settings={settings} />
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => openDialog("recordings")}>
+            Ver gravações
+          </Button>
+          <Button variant="secondary" onClick={format}>
+            Formatar cartão
+          </Button>
+        </div>
+      </Section>
+      <Section title="Vídeo" rows={d.video} />
+      <Section title="Registro da câmera (última semana)">
+        <ul className="max-h-64 overflow-auto text-xs">
+          {d.log.map((entry) => (
+            <li key={`${entry.time}${entry.type}${entry.data}`} className="
+              border-b border-gray-700 py-1
+            ">
+              <span className="text-mist-400">{entry.time}</span> {entry.type} {entry.user && `· ${entry.user}`}
+            </li>
+          ))}
+        </ul>
+      </Section>
+    </div>
   );
 }
 
@@ -60,81 +146,19 @@ function ImportButton({ onDone }: { onDone: () => void }) {
   );
 }
 
-function Presets({ camera, presets, onChange }: { camera: Camera; presets: Preset[]; onChange: () => void }) {
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const { showToast } = useToast();
-  const confirm = useConfirm();
-  const presetsApi = cameras().devices({ id: camera.id }).presets;
-
-  const call = async (run: () => Promise<{ error: { value: unknown } | null }>, done: string) => {
-    setBusy(true);
-    const { error } = await run();
-    setBusy(false);
-    if (error) return showToast(errorMessage(error, "Falha ao gravar na câmera"), "error");
-    showToast(done, "success");
-    onChange();
-  };
-
-  const save = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!(await confirm({ title: "Gravar na câmera", message: `Salvar a posição atual da câmera "${camera.name}" como "${name}"?` }))) return;
-    await call(() => presetsApi.post({ name }), "Posição salva");
-    setName("");
-  };
-
-  const rename = async (preset: Preset) => {
-    const newName = window.prompt(`Novo nome para "${preset.PresetName}"`, preset.PresetName)?.trim();
-    if (!newName || newName === preset.PresetName) return;
-    await call(() => presetsApi({ presetId: preset.Id }).put({ name: newName }), "Posição renomeada");
-  };
-
-  const remove = async (preset: Preset) => {
-    if (!(await confirm({ title: "Gravar na câmera", message: `Apagar a posição "${preset.PresetName}" da câmera "${camera.name}"?` }))) return;
-    await call(() => presetsApi({ presetId: preset.Id }).delete(), "Posição apagada");
-  };
-
-  return (
-    <Section title="Posições (PTZ)">
-      {presets.length === 0 && <p className="text-sm text-mist-400">Nenhuma posição salva.</p>}
-      {presets.map((preset) => (
-        <div key={preset.Id} className="flex items-center gap-2 text-sm">
-          <span className="flex-1">
-            {preset.PresetName} <span className="text-mist-400">#{preset.Id}</span>
-          </span>
-          <Button variant="secondary" disabled={busy} onClick={() => rename(preset)}>
-            Renomear
-          </Button>
-          <Button variant="secondary" disabled={busy} onClick={() => remove(preset)}>
-            Apagar
-          </Button>
-        </div>
-      ))}
-      <form onSubmit={save} className="flex items-end gap-2">
-        <Input id="camera-preset-name" label="Salvar a posição atual como" value={name} onChange={(e) => setName(e.target.value)} required />
-        <Button type="submit" isLoading={busy}>
-          Salvar
-        </Button>
-      </form>
-      <p className="text-xs text-mist-400">Mova a câmera pela aba Ao vivo antes de salvar. O Frigate só mostra posições novas depois de reiniciar.</p>
-    </Section>
-  );
-}
-
-type Dialog = "credentials" | "network" | "settings" | "recordings" | "raw";
+type Dialog = "credentials" | "network" | "recordings" | "raw";
 
 const DIALOG_TITLES: Record<Dialog, string> = {
   credentials: "Credenciais",
   network: "Ajustes de rede",
-  settings: "Imagem, movimento e gravação",
   recordings: "Gravações no cartão",
   raw: "Dados brutos",
 };
 
 /**
  * The camera device behind a Frigate camera, read over DVRIP: model, network,
- * remote access, image, motion, SD card, PTZ presets and log, with the actions
- * that write to it (each behind a confirmation).
+ * remote access, image, motion, SD card and log. Reversible settings write on
+ * change (with undo); the rest asks first. PTZ presets live in the Live tab.
  */
 export function DeviceTab({ name }: { name: string }) {
   const [camera, setCamera] = useState<Camera | null>();
@@ -162,6 +186,9 @@ export function DeviceTab({ name }: { name: string }) {
     setReadError(undefined);
     setInfo(data);
   }, []);
+
+  // memoized: the settings controls reset to it whenever a new reading arrives
+  const d = useMemo(() => info && describeCamera(info.items, info.host), [info]);
 
   useEffect(() => {
     loadCamera();
@@ -211,7 +238,6 @@ export function DeviceTab({ name }: { name: string }) {
     read(camera);
   };
 
-  const d = info && describeCamera(info.items, info.host);
 
   return (
     <div className="flex flex-col gap-3">
@@ -229,73 +255,20 @@ export function DeviceTab({ name }: { name: string }) {
         )}
       </div>
       {readError && <p className="text-sm text-red-400">{readError}</p>}
-      {!d && !readError && <p className="text-sm text-mist-400">Lendo a câmera...</p>}
+      {!d && !readError && <Skeleton />}
       {d && (
-        <div className="
-          grid gap-3
-          md:grid-cols-2
-        ">
-          <Section title="Aparelho" rows={d.device} />
-          <Section title="Rede" rows={d.network} />
-          <Section title="Acesso remoto e horário" rows={[...d.remote, ["Alarmes para o Integra", d.alarmsToIntegra ? "Ativos" : "Desligados"]]}>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" onClick={() => setDialog("network")}>
-                Ajustes de rede
-              </Button>
-              {!d.alarmsToIntegra && (
-                <Button variant="secondary" onClick={enableAlarms}>
-                  Ativar alarmes
-                </Button>
-              )}
-            </div>
-          </Section>
-          <Section
-            title="Imagem e movimento"
-            rows={[
-              ...(d.image
-                ? ([
-                    ["Dia/noite", d.image.label],
-                    ["Invertida / espelhada", `${d.image.flip ? "sim" : "não"} / ${d.image.mirror ? "sim" : "não"}`],
-                    ["Brilho, contraste, saturação", `${d.image.brightness}, ${d.image.contrast}, ${d.image.saturation}`],
-                  ] as Row[])
-                : []),
-              ...(d.motion ? ([["Detecção de movimento", d.motion.enabled ? `Ligada, sensibilidade ${d.motion.level} de 6` : "Desligada"]] as Row[]) : []),
-              ...d.video,
-            ]}
-          >
-            <Button variant="secondary" onClick={() => setDialog("settings")}>
-              Ajustar
-            </Button>
-          </Section>
-          <Section title="Cartão SD" rows={[...(d.storage ?? []), ...(d.record ? ([["Gravação", d.record.label]] as Row[]) : [])]}>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" onClick={() => setDialog("recordings")}>
-                Ver gravações
-              </Button>
-              <Button variant="secondary" onClick={format}>
-                Formatar cartão
-              </Button>
-            </div>
-          </Section>
-          {d.presets && <Presets camera={camera} presets={d.presets} onChange={() => read(camera)} />}
-          <Section title="Registro da câmera (última semana)">
-            <ul className="max-h-64 overflow-auto text-xs">
-              {d.log.map((entry) => (
-                <li key={`${entry.time}${entry.type}${entry.data}`} className="
-                  border-b border-gray-700 py-1
-                ">
-                  <span className="text-mist-400">{entry.time}</span> {entry.type} {entry.user && `· ${entry.user}`}
-                </li>
-              ))}
-            </ul>
-          </Section>
-        </div>
+        <Sections
+          camera={camera}
+          d={d}
+          openDialog={setDialog}
+          enableAlarms={enableAlarms}
+          format={format}
+        />
       )}
 
       <Modal isOpen={!!dialog} onClose={() => setDialog(undefined)} title={dialog ? `${DIALOG_TITLES[dialog]}: ${camera.name}` : ""}>
         {dialog === "credentials" && <CredentialsForm camera={camera} onClose={closeDialog} />}
         {dialog === "network" && <NetworkSettingsForm camera={camera} onClose={closeDialog} />}
-        {dialog === "settings" && d && <CameraSettingsForm camera={camera} description={d} onClose={closeDialog} />}
         {dialog === "recordings" && <RecordingsList camera={camera} />}
         {dialog === "raw" && <pre className="
           max-h-[70vh] overflow-auto text-xs whitespace-pre-wrap

@@ -19,7 +19,6 @@ const ITEMS = {
   "AVEnc.VideoColor": [[{ VideoColorParam: { Brightness: 50, Contrast: 50, Saturation: 50 } }]],
   "Detect.MotionDetect": [{ Enable: true, Level: 3 }],
   Record: [{ RecordMode: "ClosedRecord" }],
-  "Uart.PTZPreset": [[{ Id: 1, PresetName: "Frente" }]],
   StorageInfo: [{ Partition: [{ DirverType: 0, Status: 0, TotalSpace: "0x7000", RemainSpace: "0x0", OldStartTime: "a", NewEndTime: "b" }] }],
   OPLogQuery: [{ Time: "2026-12-13 10:00:00", Type: "LogIn", User: "admin", Data: "a" }],
 };
@@ -29,7 +28,6 @@ let linked: unknown = frente;
 let info: unknown = { name: "Câmera Frente", host: "192.168.0.10", items: ITEMS };
 let imported: unknown = [{ frigate: "frente", status: "atualizada" }];
 let write: unknown = { applied: [], skipped: [] };
-let presets: unknown = [];
 let recordings: unknown = [];
 const calls = useApi({
   "GET /api/cameras/devices/by-frigate/:name": () => linked,
@@ -39,9 +37,6 @@ const calls = useApi({
   "POST /api/cameras/devices/:id/alarms": () => write,
   "POST /api/cameras/devices/:id/network-settings": () => write,
   "POST /api/cameras/devices/:id/settings": () => write,
-  "POST /api/cameras/devices/:id/presets": () => presets,
-  "PUT /api/cameras/devices/:id/presets/:presetId": () => presets,
-  "DELETE /api/cameras/devices/:id/presets/:presetId": () => presets,
   "GET /api/cameras/devices/:id/recordings": () => recordings,
   "POST /api/cameras/devices/:id/storage/format": () => write,
 });
@@ -52,7 +47,6 @@ afterEach(() => {
   info = { name: "Câmera Frente", host: "192.168.0.10", items: ITEMS };
   imported = [{ frigate: "frente", status: "atualizada" }];
   write = { applied: [], skipped: [] };
-  presets = [];
   recordings = [];
 });
 
@@ -94,9 +88,9 @@ describe("DeviceTab", () => {
   test("reads the camera into sections, reports read errors and shows the raw data", async () => {
     await render();
     expect(screen.getByText("Cabo (192.168.0.10)")).toBeDefined();
-    expect(screen.getByText("Modo 3 (definido pelo app)")).toBeDefined();
-    expect(screen.getByText("Ligada, sensibilidade 3 de 6")).toBeDefined();
-    expect(screen.getByText("Desligada")).toBeDefined(); // recording
+    expect(screen.getByText("Modo 3 (definido pelo app)")).toBeDefined(); // the select's placeholder
+    expect(screen.getByText("Sensibilidade · 3 de 6")).toBeDefined();
+    expect((screen.getByLabelText("Gravação no cartão") as HTMLSelectElement).value).toBe("off");
     expect(screen.getByText("2026-12-13 10:00:00")).toBeDefined(); // log time kept as text
     fireEvent.click(screen.getByText("Dados brutos"));
     await screen.findByText(/"DeviceModel": "X2-WQ-BL"/);
@@ -110,14 +104,18 @@ describe("DeviceTab", () => {
     await screen.findByText("Falha ao ler a câmera");
   });
 
-  test("a camera without presets, image or motion data still renders", async () => {
+  test("shows placeholder cards while reading", async () => {
+    renderWithProviders(<DeviceTab name="frente" />);
+    expect(await screen.findByLabelText("Lendo a câmera")).toBeDefined();
+    await screen.findByText("X2-WQ-BL");
+  });
+
+  test("a camera without image, motion or recording data still renders", async () => {
     info = { name: "x", host: "h", items: { SystemInfo: { DeviceModel: "X2-WQ-BL" }, "NetWork.AlarmServer": [{ Enable: true, Server: { Address: "0x1" } }] } };
     await render();
-    expect(screen.queryByText("Posições (PTZ)")).toBeNull();
     expect(screen.queryByText("Ativar alarmes")).toBeNull();
-    fireEvent.click(screen.getByText("Ajustar"));
-    fireEvent.click(await screen.findByText("Aplicar"));
-    await waitFor(() => expect(screen.queryByText("Imagem, movimento e gravação: Câmera Frente")).toBeNull());
+    expect(screen.queryByLabelText("Modo dia/noite")).toBeNull();
+    expect(screen.queryByLabelText("Gravação no cartão")).toBeNull();
   });
 
   test("credentials: an empty password keeps the stored one", async () => {
@@ -180,90 +178,44 @@ describe("DeviceTab", () => {
     await screen.findByText("Falha ao ativar os alarmes");
   });
 
-  test("image, motion and recording: only what changed, after a confirmation", async () => {
+  test("image, motion and recording write on change, with undo", async () => {
     await render();
-    const open = async () => {
-      fireEvent.click(screen.getByText("Ajustar"));
-      await screen.findByText("Imagem, movimento e gravação: Câmera Frente");
-    };
-    await open();
-    fireEvent.click(screen.getByText("Aplicar")); // nothing changed: no write
-    await waitFor(() => expect(screen.queryByText("Imagem, movimento e gravação: Câmera Frente")).toBeNull());
+    const switchOf = (label: string) => screen.getByText(label).parentElement!.querySelector("button")!;
 
-    await open();
+    // a mode the app set has no known value to go back to: no undo
     type("Modo dia/noite", "bw");
-    fireEvent.click(screen.getByText("Imagem invertida (de cabeça para baixo)"));
-    fireEvent.click(screen.getByText("Imagem espelhada"));
-    type("Brilho (0 a 100)", "70");
-    type("Contraste (0 a 100)", "40");
-    type("Saturação (0 a 100)", "30");
-    fireEvent.click(screen.getByText("Detecção de movimento na câmera"));
-    type("Sensibilidade (1 a 6)", "5");
-    type("Gravação no cartão SD", "motion");
-    fireEvent.click(screen.getByText("Aplicar"));
-    await screen.findByText(/modo dia\/noite: Preto e branco; imagem invertida: não; imagem espelhada: sim; brilho: 70.*gravação no cartão: Só com movimento/);
-    fireEvent.click(screen.getByText("Cancelar"));
-    expect(paths("/settings")).toHaveLength(0);
-    write = { applied: [], skipped: ["Record"] };
-    fireEvent.click(screen.getByText("Aplicar"));
-    await confirmDialog();
-    await screen.findByText("Ajustes gravados (sem suporte: Record)");
-    expect(paths("/settings")[0]!.body).toEqual({
-      dayNight: "bw",
-      flip: false,
-      mirror: true,
-      brightness: 70,
-      contrast: 40,
-      saturation: 30,
-      motionDetection: false,
-      motionLevel: 5,
-      recordMode: "motion",
-    });
+    await screen.findByText("Modo dia/noite: Preto e branco");
+    expect(screen.queryByText("Desfazer")).toBeNull();
+    expect(paths("/settings")[0]!.body).toEqual({ dayNight: "bw" });
 
-    await open();
-    type("Brilho (0 a 100)", "10");
-    write = { applied: ["AVEnc.VideoColor"], skipped: [] };
-    fireEvent.click(screen.getByText("Aplicar"));
-    await confirmDialog();
-    await screen.findByText("Ajustes gravados");
-    await open();
-    type("Brilho (0 a 100)", "11");
+    fireEvent.click(switchOf("Invertida"));
+    await screen.findByText("Imagem invertida: desligado");
+    expect(switchOf("Invertida").getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(screen.getByText("Desfazer"));
+    await waitFor(() => expect(paths("/settings").at(-1)!.body).toEqual({ flip: true }));
+    await waitFor(() => expect(switchOf("Invertida").getAttribute("aria-checked")).toBe("true"));
+
+    fireEvent.change(screen.getByLabelText(/^Brilho/), { target: { value: "70" } });
+    await screen.findByText("Brilho: 70");
+    expect(paths("/settings").at(-1)!.body).toEqual({ brightness: 70 });
+    fireEvent.change(screen.getByLabelText(/^Brilho/), { target: { value: "70" } }); // same value: no write
+    fireEvent.change(screen.getByLabelText(/^Contraste/), { target: { value: "40" } });
+    fireEvent.change(screen.getByLabelText(/^Saturação/), { target: { value: "30" } });
+    fireEvent.change(screen.getByLabelText(/^Sensibilidade/), { target: { value: "5" } });
+    fireEvent.click(switchOf("Espelhada"));
+    await waitFor(() => expect(paths("/settings")).toHaveLength(8));
+
+    // a failure puts the control back
     write = fail(503, { error: "Ret 607" });
-    fireEvent.click(screen.getByText("Aplicar"));
-    await confirmDialog();
+    fireEvent.click(switchOf("Detecção de movimento na câmera"));
     await screen.findByText("Ret 607");
-  });
+    expect(switchOf("Detecção de movimento na câmera").getAttribute("aria-checked")).toBe("true");
 
-  test("presets: save the current position, rename and delete", async () => {
-    await render();
-    const prompt = spyOn(window, "prompt");
-    type("Salvar a posição atual como", "Garagem");
-    fireEvent.click(screen.getByText("Salvar"));
-    fireEvent.click(await screen.findByText("Cancelar"));
-    expect(paths("/presets")).toHaveLength(0);
-    fireEvent.click(screen.getByText("Salvar"));
-    await confirmDialog();
-    await screen.findByText("Posição salva");
-    expect(paths("/presets")[0]!.body).toEqual({ name: "Garagem" });
-
-    prompt.mockReturnValueOnce(null);
-    fireEvent.click(screen.getByText("Renomear"));
-    prompt.mockReturnValueOnce("Frente");
-    fireEvent.click(screen.getByText("Renomear"));
-    expect(paths("/presets/1")).toHaveLength(0);
-    prompt.mockReturnValueOnce(" Rua ");
-    fireEvent.click(screen.getByText("Renomear"));
-    await screen.findByText("Posição renomeada");
-    expect(paths("/presets/1")[0]).toMatchObject({ method: "PUT", body: { name: "Rua" } });
-
-    fireEvent.click(screen.getByText("Apagar"));
-    fireEvent.click(await screen.findByText("Cancelar"));
-    presets = fail(503, { error: "OPPTZControl: Ret 607" });
-    fireEvent.click(screen.getByText("Apagar"));
-    await confirmDialog();
-    await screen.findByText("OPPTZControl: Ret 607");
-    expect(paths("/presets/1").map((c) => c.method)).toEqual(["PUT", "DELETE"]);
-    prompt.mockRestore();
+    // so does a setting the camera does not have
+    write = { applied: [], skipped: ["Record"] };
+    type("Gravação no cartão", "motion");
+    await screen.findByText("Gravação no cartão: sem suporte nesta câmera");
+    expect((screen.getByLabelText("Gravação no cartão") as HTMLSelectElement).value).toBe("off");
   });
 
   test("recordings list and SD card format", async () => {
@@ -274,10 +226,15 @@ describe("DeviceTab", () => {
     await screen.findByText("Nenhuma gravação neste dia.");
     expect(calls.find((c) => c.path.endsWith("/recordings"))!.query).toEqual({ date: "2026-12-12" });
     // 01h-12h look like dates to Eden's parser: they must stay text
-    recordings = [{ begin: "2026-12-13 08:00:00", end: "2026-12-13 08:05:00", size: 35117 }];
+    const file = "/idea0/2026-12-13/001/08.00.00-08.05.00[R][@1][0].h264";
+    recordings = [{ begin: "2026-12-13 08:00:00", end: "2026-12-13 08:05:00", size: 35117, file }];
     fireEvent.click(screen.getByText("Listar"));
     await screen.findByText("08:00:00 – 08:05:00");
     expect(screen.getByText("34 MB")).toBeDefined();
+    const url = `/api/cameras/devices/c1/recordings/download?file=${encodeURIComponent(file)}`;
+    expect(screen.getByLabelText("Baixar 08:00:00").getAttribute("href")).toBe(url);
+    fireEvent.click(screen.getByText("08:00:00 – 08:05:00"));
+    expect((await screen.findByLabelText("Gravação 08:00:00")).getAttribute("src")).toBe(url);
     recordings = fail(503, { error: "Ret 607" });
     fireEvent.click(screen.getByText("Listar"));
     await screen.findByText("Ret 607");

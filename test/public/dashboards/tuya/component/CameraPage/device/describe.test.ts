@@ -26,7 +26,6 @@ export const ITEMS = {
   "AVEnc.VideoColor": [[{ VideoColorParam: { Brightness: 40, Contrast: 55, Saturation: 60 } }]],
   "Detect.MotionDetect": [{ Enable: true, Level: 3 }],
   Record: [{ RecordMode: "ConfigRecord", TimeSection: days("1 00:00:00-24:00:00"), Mask: masks("0x00000007") }],
-  "Uart.PTZPreset": [[{ Id: 1, PresetName: "Frente" }]],
   StorageInfo: [
     {
       PlysicalNo: 1,
@@ -73,7 +72,6 @@ test("describes a full read in pt-BR", () => {
     ["Livre", "1.0 GB (cheio sobrescreve o mais antigo)"],
     ["Gravações de", "2026-12-10 20:17:20 até 2026-12-13 13:36:30"],
   ]);
-  expect(d.presets).toEqual([{ Id: 1, PresetName: "Frente" }]);
   expect(d.alarmsToIntegra).toBe(false);
   expect(d.log).toEqual([
     { time: "2026-12-13 10:05:00", type: "Mystery", user: "", data: "b" },
@@ -128,6 +126,6 @@ test("an empty or unsupported read leaves sections out", () => {
   expect(d.network).toEqual([["Conectada agora por", "? (10.0.0.1)"]]);
   expect(d.remote).toEqual([]);
   expect(d.video).toEqual([]);
-  expect([d.image, d.motion, d.record, d.storage, d.presets]).toEqual([null, null, null, null, null]);
+  expect([d.image, d.motion, d.record, d.storage]).toEqual([null, null, null, null]);
   expect(describeCamera({ "AVEnc.Encode": [{}] }, "x").video).toEqual([]);
 });

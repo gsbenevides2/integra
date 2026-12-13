@@ -32,8 +32,11 @@ const event = (id: string, label: string, has_clip = true) => ({
   has_snapshot: id !== "e0",
 });
 
+// not linked to a camera device: the live tab shows Frigate's presets
+const NOT_LINKED = { "GET /api/cameras/devices/by-frigate/cam": () => new Response(JSON.stringify({ error: "x" }), { status: 404 }) };
+
 function open(routes: Parameters<typeof mockTuyaFetch>[0] = {}) {
-  m = mockTuyaFetch({ [`GET ${BASE}/state`]: () => state, ...routes });
+  m = mockTuyaFetch({ [`GET ${BASE}/state`]: () => state, ...NOT_LINKED, ...routes });
   const onBack = mock(() => {});
   renderTuya(<CameraPage name="cam" onBack={onBack} />);
   return onBack;

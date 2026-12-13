@@ -1,8 +1,8 @@
 import net from "node:net";
 
-import { DvripError, encodeFrame, MSG, sofiaHash, withDvrip } from "@server/modules/cameras/service/dvrip";
+import { DOWNLOAD_IDLE_MS, DvripError, encodeFrame, MSG, sofiaHash, withDvrip } from "@server/modules/cameras/service/dvrip";
 
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 
 type Handler = (msgId: number, body: any, socket: net.Socket, session: number) => void;
 let handler: Handler;
@@ -131,4 +131,43 @@ test("connection closed, timeout and refused connection", async () => {
   const deadPort = (closed.address() as net.AddressInfo).port;
   closed.close();
   await expect(withDvrip(creds({ port: deadPort }), async () => 1)).rejects.toThrow();
+});
+
+const dataFrame = (payload: Buffer) => {
+  const h = encodeFrame(0x2a, 0, MSG.PLAYBACK_DATA, {}).subarray(0, 20);
+  h.writeUInt32LE(payload.length, 16);
+  return Buffer.concat([h, payload]);
+};
+
+test("download claims the file, then collects the data frames until the empty one", async () => {
+  received.length = 0;
+  handler = (msgId, _b, socket) => {
+    if (msgId === MSG.LOGIN) return reply(socket, 0x2a, msgId, { Ret: 100, SessionID: "0x0000002A" });
+    if (msgId === MSG.PLAYBACK_CLAIM) return reply(socket, 0x2a, msgId, { Name: "OPPlayBack", Ret: 100 });
+    if (msgId === MSG.PLAYBACK) {
+      socket.write(Buffer.concat([dataFrame(Buffer.from([0, 0, 1, 0xfd])), dataFrame(Buffer.from([1, 2]))]));
+      setTimeout(() => socket.write(dataFrame(Buffer.alloc(0))), 5);
+    }
+  };
+  const file = { name: "/idea0/2026-12-13/001/00.34.49-00.35.01[M][@198d][0].h264", begin: "2026-12-13 00:34:49", end: "2026-12-13 00:35:01" };
+  const timeouts = spyOn(net.Socket.prototype, "setTimeout");
+  const data = await withDvrip(creds(), (c) => c.download(file));
+  // the idle limit is raised while the file streams in, then put back
+  const set = timeouts.mock.calls.map((c) => c[0]);
+  timeouts.mockRestore();
+  expect(set.slice(0, 3)).toEqual([5000, DOWNLOAD_IDLE_MS, 5000]);
+  expect([...data]).toEqual([0, 0, 1, 0xfd, 1, 2]);
+  const claim = received.find((r) => r.msgId === MSG.PLAYBACK_CLAIM)!.body;
+  expect(claim.OPPlayBack).toMatchObject({ Action: "Claim", Parameter: { PlayMode: "ByName", FileName: file.name }, StartTime: file.begin, EndTime: file.end });
+  expect(received.find((r) => r.msgId === MSG.PLAYBACK)!.body.OPPlayBack.Action).toBe("DownloadStart");
+});
+
+test("a connection lost mid-download rejects it", async () => {
+  handler = (msgId, _b, socket) => {
+    if (msgId === MSG.LOGIN) return reply(socket, 0x2a, msgId, { Ret: 100, SessionID: "0x0000002A" });
+    if (msgId === MSG.PLAYBACK_CLAIM) return reply(socket, 0x2a, msgId, { Ret: 100 });
+    socket.write(dataFrame(Buffer.from([1])));
+    socket.end();
+  };
+  await expect(withDvrip(creds(), (c) => c.download({ name: "f", begin: "a", end: "b" }))).rejects.toThrow("DVRIP connection closed");
 });

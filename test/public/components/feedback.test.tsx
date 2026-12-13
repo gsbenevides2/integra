@@ -43,6 +43,27 @@ describe("toast", () => {
     spy.mockRestore();
   });
 
+  test("an action button runs once and dismisses the toast, which stays longer", () => {
+    const realSet = globalThis.setTimeout;
+    const delays: number[] = [];
+    const spy = spyOn(globalThis, "setTimeout").mockImplementation(((fn: any, ms?: number, ...a: any[]) => {
+      delays.push(ms ?? 0);
+      return realSet(fn, ms === 7000 ? 1e9 : ms, ...a);
+    }) as any);
+    const undo = mock(() => {});
+    function Trigger() {
+      const t = useToast();
+      return <button onClick={() => t.showToast("salvo", "success", { label: "Desfazer", onClick: undo })}>s</button>;
+    }
+    renderWithProviders(<Trigger />);
+    fireEvent.click(screen.getByText("s"));
+    expect(delays).toContain(7000);
+    fireEvent.click(screen.getByText("Desfazer"));
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("salvo")).toBeNull();
+    spy.mockRestore();
+  });
+
   test("useToast outside provider throws", () => {
     const err = spyOn(console, "error").mockImplementation(() => {});
     function Bad() {

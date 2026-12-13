@@ -353,6 +353,25 @@ export const frigateRoutes = new Elysia({
       }),
     },
   )
+  .post(
+    "/restart",
+    async () => {
+      const res = await frigateFetch("/api/restart", { method: "POST" }).catch(
+        () => {
+          throw unavailable();
+        },
+      );
+      if (!res.ok) throw unavailable();
+      return { ok: true };
+    },
+    {
+      detail: {
+        summary: "Restart Frigate",
+        description:
+          "Restarts Frigate (recording stops for ~30 s) so it reads the cameras' PTZ presets again.",
+      },
+    },
+  )
   .put(
     "/cameras/:name/features/:feature",
     async ({ params, body }) => {

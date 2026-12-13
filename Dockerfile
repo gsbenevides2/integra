@@ -12,6 +12,9 @@ FROM oven/bun:1-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 
+# Converts the cameras' SD recordings (raw H.265 + G.711) to MP4.
+RUN apk add --no-cache ffmpeg
+
 COPY --from=manifest /app/package.json ./
 COPY bun.lock bunfig.toml ./
 COPY patches ./patches
