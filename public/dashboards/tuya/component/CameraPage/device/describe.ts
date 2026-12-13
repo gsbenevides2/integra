@@ -57,11 +57,12 @@ const LOG_TYPES: Record<string, string> = {
 function recordMode(record: Obj): RecordMode | null {
   if (record.RecordMode === "ClosedRecord") return "off";
   if (record.RecordMode !== "ConfigRecord") return null;
-  const days = record.TimeSection as string[][];
-  const masks = record.Mask as string[][];
+  const days = record.TimeSection;
+  const masks = record.Mask;
+  if (!Array.isArray(days) || !Array.isArray(masks)) return null;
   // every day: first section all day, the rest unused, one mask everywhere
-  const wholeDay = days.every((s) => s[0] === "1 00:00:00-24:00:00" && s.slice(1).every((x) => x.startsWith("0 ")));
-  const mask = new Set(masks.map((m) => Number.parseInt(m[0]!, 16)));
+  const wholeDay = (days as string[][]).every((s) => s[0] === "1 00:00:00-24:00:00" && s.slice(1).every((x) => x.startsWith("0 ")));
+  const mask = new Set((masks as string[][]).map((m) => Number.parseInt(m[0]!, 16)));
   if (!wholeDay || mask.size !== 1) return null;
   const [bits] = [...mask];
   return bits === 7 ? "always" : bits === 6 ? "motion" : null;

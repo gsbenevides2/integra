@@ -155,15 +155,18 @@ export async function changePreset(id: string, change: PresetAction, now = Date.
 export async function formatStorage(id: string, now = Date.now()) {
   return CameraDeviceService.session(id, "cameras.formatStorage", now, async (client) => {
     const disks = (await client.command(MSG.SYSINFO, "StorageInfo", undefined)).StorageInfo as
-      | { PlysicalNo: number; Partition: unknown[] }[]
+      | { PlysicalNo: number; Partition?: unknown[] }[]
       | undefined;
-    if (!disks?.length) throw new DvripError("A câmera não tem cartão SD");
+    const partitions = (disks ?? []).flatMap((disk) => (disk.Partition ?? []).map((_, part) => ({ disk, part })));
+    if (partitions.length === 0) throw new DvripError("A câmera não tem cartão SD");
     let cleared = 0;
-    for (const disk of disks) {
-      for (let part = 0; part < disk.Partition.length; part++) {
+    try {
+      for (const { disk, part } of partitions) {
         await client.command(MSG.STORAGE, "OPStorageManager", { Action: "Clear", PartNo: part, SerialNo: disk.PlysicalNo - 1, Type: "Data" });
         cleared++;
       }
+    } catch (error) {
+      throw new DvripError(`${(error as Error).message} (partições já apagadas: ${cleared} de ${partitions.length})`);
     }
     return { cleared };
   });

@@ -140,6 +140,7 @@ export function DeviceTab({ name }: { name: string }) {
   const [camera, setCamera] = useState<Camera | null>();
   const [info, setInfo] = useState<{ host: string; items: Record<string, unknown> }>();
   const [readError, setReadError] = useState<string>();
+  const [linkError, setLinkError] = useState<string>();
   const [reading, setReading] = useState(false);
   const [dialog, setDialog] = useState<Dialog>();
   const { showToast } = useToast();
@@ -147,6 +148,9 @@ export function DeviceTab({ name }: { name: string }) {
 
   const loadCamera = useCallback(async () => {
     const { data, error } = await cameras().devices["by-frigate"]({ name }).get();
+    // only a 404 means "not linked"; any other failure is shown as such
+    if (error && error.status !== 404) return setLinkError(errorMessage(error, "Falha ao buscar a câmera"));
+    setLinkError(undefined);
     setCamera(error ? null : (data as Camera));
   }, [name]);
 
@@ -167,6 +171,7 @@ export function DeviceTab({ name }: { name: string }) {
     if (camera) read(camera);
   }, [camera, read]);
 
+  if (linkError) return <p className="text-sm text-red-400">{linkError}</p>;
   if (camera === undefined) return <p className="text-sm text-mist-400">Carregando...</p>;
   if (camera === null) {
     return (

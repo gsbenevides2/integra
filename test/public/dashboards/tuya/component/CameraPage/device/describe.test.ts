@@ -113,6 +113,7 @@ test("variants: Wi-Fi link, things switched off, other modes", () => {
 
   const off = (record: object) => describeCamera({ ...ITEMS, Record: [record] }, "x").record;
   expect(off({ RecordMode: "ClosedRecord" })).toEqual({ mode: "off", label: "Desligada" });
+  expect(off({ RecordMode: "ConfigRecord" })!.mode).toBeNull(); // no schedule fields: not a crash
   expect(off({ RecordMode: "ManualRecord" })!.label).toBe("Agenda personalizada (definida pelo app)");
   expect(off({ RecordMode: "ConfigRecord", TimeSection: days("1 08:00:00-18:00:00"), Mask: masks("0x00000007") })!.mode).toBeNull();
   expect(off({ RecordMode: "ConfigRecord", TimeSection: days("1 00:00:00-24:00:00", "1 01:00:00-02:00:00"), Mask: masks("0x7") })!.mode).toBeNull();

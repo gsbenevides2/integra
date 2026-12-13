@@ -125,6 +125,16 @@ test("formatStorage clears every partition, and refuses without a card", async (
     { Action: "Clear", PartNo: 0, SerialNo: 0, Type: "Data" },
     { Action: "Clear", PartNo: 1, SerialNo: 0, Type: "Data" },
   ]);
+  // a disk without partitions is skipped; a failure midway says how far it got
+  onCommand = (msgId) => {
+    if (msgId === MSG.SYSINFO) return { StorageInfo: [{ PlysicalNo: 1 }, { PlysicalNo: 2, Partition: [{}, {}] }] };
+    if (commands.filter((c) => c.msgId === MSG.STORAGE).length > 3) throw new DvripError("OPStorageManager: Ret 607", 607);
+    return {};
+  };
+  await expect(formatStorage("c1")).rejects.toThrow("OPStorageManager: Ret 607 (partições já apagadas: 1 de 2)");
+  expect(commands.filter((c) => c.msgId === MSG.STORAGE).at(-1)!.body).toMatchObject({ PartNo: 1, SerialNo: 1 });
+  onCommand = () => ({ StorageInfo: [{ PlysicalNo: 1 }] });
+  await expect(formatStorage("c1")).rejects.toThrow("A câmera não tem cartão SD");
   onCommand = () => ({ StorageInfo: [] });
   await expect(formatStorage("c1")).rejects.toThrow("A câmera não tem cartão SD");
   onCommand = () => ({});

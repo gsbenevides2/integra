@@ -83,6 +83,13 @@ describe("DeviceTab", () => {
     await screen.findByText("X2-WQ-BL");
   });
 
+  test("a failure looking the camera up is shown, not taken as 'not linked'", async () => {
+    linked = fail(500, { error: "banco fora do ar" });
+    renderWithProviders(<DeviceTab name="frente" />);
+    await screen.findByText("banco fora do ar");
+    expect(screen.queryByText("Importar do Frigate")).toBeNull();
+  });
+
   test("reads the camera into sections, reports read errors and shows the raw data", async () => {
     await render();
     expect(screen.getByText("Cabo (192.168.0.10)")).toBeDefined();
