@@ -23,6 +23,7 @@ const ITEMS = {
   StorageInfo: [{ Partition: [{ DirverType: 0, Status: 0, TotalSpace: "0x7000", RemainSpace: "0x0", OldStartTime: "a", NewEndTime: "b" }] }],
   OPLogQuery: [{ Time: "2026-12-13 10:00:00", Type: "LogIn", User: "admin", Data: "a" }],
 };
+// what the API really sends; Eden must not turn it into a Date
 
 let linked: unknown = frente;
 let info: unknown = { name: "Câmera Frente", host: "192.168.0.10", items: ITEMS };
@@ -96,6 +97,7 @@ describe("DeviceTab", () => {
     expect(screen.getByText("Modo 3 (definido pelo app)")).toBeDefined();
     expect(screen.getByText("Ligada, sensibilidade 3 de 6")).toBeDefined();
     expect(screen.getByText("Desligada")).toBeDefined(); // recording
+    expect(screen.getByText("2026-12-13 10:00:00")).toBeDefined(); // log time kept as text
     fireEvent.click(screen.getByText("Dados brutos"));
     await screen.findByText(/"DeviceModel": "X2-WQ-BL"/);
     fireEvent.keyDown(document, { key: "Escape" });
@@ -271,9 +273,10 @@ describe("DeviceTab", () => {
     fireEvent.click(screen.getByText("Listar"));
     await screen.findByText("Nenhuma gravação neste dia.");
     expect(calls.find((c) => c.path.endsWith("/recordings"))!.query).toEqual({ date: "2026-12-12" });
-    recordings = [{ begin: "2026-12-13 00:00:00", end: "2026-12-13 00:05:00", size: 35117 }];
+    // 01h-12h look like dates to Eden's parser: they must stay text
+    recordings = [{ begin: "2026-12-13 08:00:00", end: "2026-12-13 08:05:00", size: 35117 }];
     fireEvent.click(screen.getByText("Listar"));
-    await screen.findByText("00:00:00 – 00:05:00");
+    await screen.findByText("08:00:00 – 08:05:00");
     expect(screen.getByText("34 MB")).toBeDefined();
     recordings = fail(503, { error: "Ret 607" });
     fireEvent.click(screen.getByText("Listar"));
