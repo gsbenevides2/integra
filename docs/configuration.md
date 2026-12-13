@@ -38,6 +38,7 @@ The app trusts the headers the Authentik proxy outpost injects. It never validat
 
 | Variable | Purpose |
 |----------|---------|
+| `HOST` | Address the HTTP server binds to. Unset: every interface. With `network_mode: host`, set it to the Docker bridge gateway (e.g. `10.0.12.1`) so port 3000 is not open to the LAN (see `docs/cameras.md`) |
 | `DATABASE_URL` | PostgreSQL connection string (Drizzle + Bun's SQL client) |
 | `REDIS_URL` | Read implicitly by Bun's built-in `Bun.redis` client — not referenced explicitly in code |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Trace collector base URL (backend spans, and the frontend's proxied spans) |

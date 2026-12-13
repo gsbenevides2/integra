@@ -33,7 +33,7 @@ At boot Integra listens on TCP `CAMERA_ALARM_SERVER_PORT` (default 15002) for th
 1. `NetWork.AlarmServer` entry #1: `Enable`, `Alarm`, protocol `GENERAL`, `Server.Address` = `CAMERA_ALARM_SERVER_HOST` (little-endian hex), `Server.Port` = `CAMERA_ALARM_SERVER_PORT`. The other entries are kept as they are.
 2. `Alarm.NetAbort`, `Alarm.NetIPConflict`, `Alarm.LoginFailed`: `Enable` and `EventHandler.MessageEnable` on. A config the firmware lacks is skipped and reported: `Alarm.LoginFailed` is Ret 607 on "frente".
 
-Deploy: publish the port (`ports: ["15002:15002"]`) and set `CAMERA_ALARM_SERVER_HOST=192.168.0.3`. Inbound TCP works through the Docker bridge port mapping; no host networking is needed for this part.
+Deploy: set `CAMERA_ALARM_SERVER_HOST=192.168.0.3`. With the host networking below the port is open on the host directly (on a bridge network it would need `ports: ["15002:15002"]`).
 
 Not verified end to end yet: the message format comes from the protocol's DVRIP framing and the parser also accepts bare JSON; check the `Camera alarm` log records after enabling it on one camera.
 
@@ -58,9 +58,22 @@ The cameras send their replies **as broadcasts to port 34569**, not back to the 
 | `nova` (Docker bridge, current deployment) | 0 |
 | `network_mode: host` | 22 |
 
-So with the current deployment the scan returns an empty list and the cron never alerts (it does not fail either). To make it work, pick one:
+So with the current deployment the scan returns an empty list and the cron never alerts (it does not fail either). The chosen deployment is **host networking**:
 
-1. **`network_mode: host`** (simplest, tested). Remove `networks:` from the service and add `network_mode: host`. `DATABASE_URL`/`REDIS_URL` already use the host IP, so they keep working. Traefik reaches Integra through the `nova` alias `integra.local:3000`, so its `dynamic/integra.yaml` must point to `http://192.168.0.3:3000` (port 3000 is free on the host). `extra_hosts` keeps working.
-2. **A second, macvlan network** on the LAN interface, attached next to `nova`. The container gets its own LAN IP and receives broadcasts while keeping the `integra.local` alias. More host configuration, and the host itself cannot reach a macvlan IP without an extra shim interface. Not tested.
+```yaml
+services:
+  integra:
+    network_mode: host # replaces `networks:` and `ports:`
+    environment:
+      HOST: 10.0.12.1 # gateway of the `nova` bridge: only Traefik (and the host) reach port 3000
+      CAMERA_ALARM_SERVER_HOST: 192.168.0.3
+```
+
+- `HOST` keeps the HTTP port off the LAN. Without it Integra listens on every interface, and anyone on the LAN could reach `192.168.0.3:3000` directly, past Authentik, and send the `x-authentik-*` headers themselves. Tested: Traefik in `nova` reaches `10.0.12.1:3000`; the LAN gets connection refused.
+- Traefik: `dynamic/integra.yaml` points to `http://10.0.12.1:3000` instead of `http://integra.local:3000`.
+- The camera alarm listener (TCP 15002) and the discovery socket (UDP 34569) still listen on every interface, as they must; the alarm listener accepts only IPs registered in the TP-Link module.
+- `DATABASE_URL`/`REDIS_URL` and `extra_hosts` already use the host IP, so they keep working.
+
+The alternative, a second macvlan network on the LAN interface, gives the container its own LAN IP, but the host cannot reach a macvlan IP without an extra shim interface (database, Redis and every `extra_hosts` entry point at the host). Not used.
 
 Changing the deployment is a manual step on the server; nothing in this repository applies it.
