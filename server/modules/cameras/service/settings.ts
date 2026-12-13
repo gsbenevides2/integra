@@ -292,6 +292,7 @@ export function splitMediaFrames(data: Uint8Array) {
     }
     const type = data[i + 3];
     if (type === 0xfc || type === 0xfe) {
+      if (i + 16 > data.length) break; // truncated header at the end: keep what came before
       codec = data[i + 4]!;
       fps ||= data[i + 5]!;
       const length = view.getUint32(i + 12, true);

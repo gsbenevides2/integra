@@ -3,6 +3,8 @@ import net from "node:net";
 
 export const DVRIP_PORT = 34567;
 const HEADER_SIZE = 20;
+/** Idle limit while a recording streams in: the camera may pause, but a dead one must not hang the session. */
+export const DOWNLOAD_IDLE_MS = 30_000;
 
 export const MSG = {
   LOGIN: 1000,
@@ -185,10 +187,14 @@ export async function withDvrip<T>(
         await client.command(MSG.PLAYBACK_CLAIM, "OPPlayBack", playback("Claim"));
         const chunks: Buffer[] = [];
         // DownloadStart gets no JSON reply: the data frames are the answer
+        socket.setTimeout(DOWNLOAD_IDLE_MS);
         await new Promise<void>((resolve, reject) => {
           sink = { chunks, done: resolve, fail: reject };
           socket.write(encodeFrame(session, seq++, MSG.PLAYBACK, { Name: "OPPlayBack", OPPlayBack: playback("DownloadStart"), SessionID: sessionId }));
-        }).finally(() => (sink = undefined));
+        }).finally(() => {
+          sink = undefined;
+          socket.setTimeout(timeoutMs);
+        });
         return Buffer.concat(chunks);
       },
     };

@@ -61,10 +61,13 @@ export function PresetPanel({
     cameras()
       .devices["by-frigate"]({ name })
       .get()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        // only "not linked" falls back to Frigate's presets; other failures are shown
+        if (error && error.status !== 404) return setLoadError(errorMessage(error, "Falha ao buscar a câmera"));
         setDeviceId(data?.id ?? null);
         if (data) reload(data.id);
-      });
+      })
+      .catch(() => setLoadError("Falha ao buscar a câmera"));
   }, [name, reload]);
 
   if (deviceId === null) {

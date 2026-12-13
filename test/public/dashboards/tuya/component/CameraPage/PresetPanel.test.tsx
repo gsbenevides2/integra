@@ -21,7 +21,7 @@ let write: unknown = { ok: true };
 let restart: unknown = { ok: true };
 let thumb: unknown = { ok: true };
 const calls = useApi({
-  "GET /api/cameras/devices/by-frigate/:name": () => linked,
+  "GET /api/cameras/devices/by-frigate/:name": () => (typeof linked === "function" ? (linked as () => unknown)() : linked),
   "GET /api/cameras/devices/:id/presets": () => list,
   "POST /api/cameras/devices/:id/presets": () => saved,
   "POST /api/cameras/devices/:id/presets/:presetId/goto": () => write,
@@ -59,6 +59,19 @@ test("a camera not linked to a device falls back to Frigate's presets", async ()
   await waitFor(() => expect(calls.some((c) => c.path.includes("by-frigate"))).toBe(true));
   await Bun.sleep(10);
   expect(container.textContent).not.toContain("Posição");
+});
+
+test("a failure looking the camera up is shown instead of the fallback", async () => {
+  linked = fail(500, { error: "banco fora do ar" });
+  renderWithProviders(<PresetPanel name="frente" frigatePresets={["1"]} send={send} />);
+  await screen.findByText("banco fora do ar");
+  expect(screen.queryByText("Posição 1")).toBeNull();
+  cleanup();
+  linked = () => {
+    throw new Error("rede");
+  };
+  renderWithProviders(<PresetPanel name="frente" frigatePresets={["1"]} send={send} />);
+  await screen.findByText("Falha ao buscar a câmera");
 });
 
 test("lists the camera's presets with thumbnails, after placeholder rows", async () => {

@@ -1,8 +1,8 @@
 import net from "node:net";
 
-import { DvripError, encodeFrame, MSG, sofiaHash, withDvrip } from "@server/modules/cameras/service/dvrip";
+import { DOWNLOAD_IDLE_MS, DvripError, encodeFrame, MSG, sofiaHash, withDvrip } from "@server/modules/cameras/service/dvrip";
 
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 
 type Handler = (msgId: number, body: any, socket: net.Socket, session: number) => void;
 let handler: Handler;
@@ -150,7 +150,12 @@ test("download claims the file, then collects the data frames until the empty on
     }
   };
   const file = { name: "/idea0/2026-12-13/001/00.34.49-00.35.01[M][@198d][0].h264", begin: "2026-12-13 00:34:49", end: "2026-12-13 00:35:01" };
+  const timeouts = spyOn(net.Socket.prototype, "setTimeout");
   const data = await withDvrip(creds(), (c) => c.download(file));
+  // the idle limit is raised while the file streams in, then put back
+  const set = timeouts.mock.calls.map((c) => c[0]);
+  timeouts.mockRestore();
+  expect(set.slice(0, 3)).toEqual([5000, DOWNLOAD_IDLE_MS, 5000]);
   expect([...data]).toEqual([0, 0, 1, 0xfd, 1, 2]);
   const claim = received.find((r) => r.msgId === MSG.PLAYBACK_CLAIM)!.body;
   expect(claim.OPPlayBack).toMatchObject({ Action: "Claim", Parameter: { PlayMode: "ByName", FileName: file.name }, StartTime: file.begin, EndTime: file.end });

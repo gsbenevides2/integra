@@ -254,6 +254,10 @@ test("splitMediaFrames keeps video and A-law audio, skipping headers, info and j
   expect([...audio]).toEqual([0x55, 0x56]);
   expect({ format, fps }).toEqual({ format: "hevc", fps: 12 });
 
+  // a key frame cut off at the end keeps what came before
+  const cut = splitMediaFrames(new Uint8Array([...frame(0xfd, u32(1), [0xd]), 0, 0, 1, 0xfc, 3, 12, 0, 0, 0, 0]));
+  expect([...cut.video]).toEqual([0xd]);
+
   const h264 = splitMediaFrames(new Uint8Array(frame(0xfe, [2, 0, 0, 0, 0, 0, 0, 0, ...u32(1)], [1])));
   expect({ format: h264.format, fps: h264.fps }).toEqual({ format: "h264", fps: 15 });
 });
