@@ -3,6 +3,7 @@ export * from "./auth";
 export * from "./birthday";
 export * from "./cameras";
 export * from "./cloudflare";
+export * from "./crons";
 export * from "./google";
 export * from "./serverMetrics";
 export * from "./statusPlatform";

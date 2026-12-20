@@ -6,6 +6,7 @@ import { asc, eq } from "drizzle-orm";
 import type { DeviceCommand, DeviceState } from "../model";
 import {
   getDeviceDetail,
+  getDevicesMacs,
   getDevicesStatus,
   getDeviceStatus,
   sendDeviceCommands,
@@ -33,9 +34,25 @@ export interface DeviceInput {
   hidden?: boolean;
 }
 
+/** A device's MAC never changes, so each one is asked of the cloud only once. */
+const macCache = new Map<string, string>();
+
 export abstract class DeviceService {
   // Explicit constructor: bun counts an implicit one as an uncoverable function.
   constructor() {}
+
+  /** Devices whose MAC the cloud knows, so other modules can recognise them on the LAN. */
+  static async listMacs(): Promise<{ id: string; name: string; mac: string }[]> {
+    const devices = await DeviceService.list();
+    const missing = devices
+      .map((d) => d.tuyaDeviceId)
+      .filter((id) => !macCache.has(id));
+    for (const [id, mac] of await getDevicesMacs(missing)) macCache.set(id, mac);
+    return devices.flatMap((d) => {
+      const mac = macCache.get(d.tuyaDeviceId);
+      return mac ? [{ id: d.id, name: d.name, mac }] : [];
+    });
+  }
 
   static async list(): Promise<PublicDevice[]> {
     return db.select().from(tuyaDevices).orderBy(asc(tuyaDevices.id));

@@ -81,3 +81,19 @@ test("baseUrl maps the data centre and rejects unknown ones", () => {
   expect(() => client.baseUrl()).toThrow("Unknown TUYA_DATA_CENTER");
   delete process.env.TUYA_DATA_CENTER;
 });
+
+test("getDevicesMacs short-circuits on empty input and keeps only devices with a mac", async () => {
+  expect((await client.getDevicesMacs([])).size).toBe(0);
+
+  const { calls, spy } = mockTuyaFetch(() => ({
+    success: true,
+    result: [
+      { id: "a", mac: "aa:bb:cc:dd:ee:01", sn: "s", uuid: "u" },
+      { id: "b", sn: "s", uuid: "u" },
+    ],
+  }));
+  const map = await client.getDevicesMacs(["a", "b"]);
+  expect([...map]).toEqual([["a", "aa:bb:cc:dd:ee:01"]]);
+  expect(decodeURIComponent(calls[0]!.path)).toContain("/v1.0/devices/factory-infos?device_ids=a,b");
+  spy.mockRestore();
+});

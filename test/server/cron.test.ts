@@ -41,6 +41,16 @@ for (const [p, names] of Object.entries(mods)) {
   }
   mock.module(p, () => exportsObj);
 }
+const settingsState = { disabled: new Set<string>(), fail: false };
+const realSettings = { ...(await import("@server/modules/crons/service")) };
+mock.module("@server/modules/crons/service", () => ({
+  CronSettingsService: {
+    disabledNames: async () => {
+      if (settingsState.fail) throw new Error("db down");
+      return settingsState.disabled;
+    },
+  },
+}));
 const { HistoryService } = await import("@server/modules/tuya/service/history");
 const prune = spyOn(HistoryService, "pruneAll").mockResolvedValue(undefined as never);
 
@@ -52,6 +62,7 @@ afterAll(() => {
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;
   }
+  mock.module("@server/modules/crons/service", () => realSettings);
   for (const [p, r] of Object.entries(real)) mock.module(p, () => r);
   for (const [k, v] of Object.entries(prevEnv)) {
     if (v === undefined) delete process.env[k];
@@ -100,5 +111,31 @@ test("registerCrons schedules all jobs in production or when enabled", async () 
   expect(cron).toHaveBeenCalledTimes(30);
   // the scheduled callback is the traced wrapper
   await (cron.mock.calls[0]![1] as unknown as () => Promise<void>)();
+  cron.mockRestore();
+});
+
+test("a scheduled run skips a job switched off, and runs it when the setting cannot be read", async () => {
+  const cron = spyOn(Bun, "cron").mockImplementation((() => {}) as never);
+  process.env.NODE_ENV = "production";
+  registerCrons();
+  const scheduled = (name: string) => {
+    const i = [...jobRegistry.keys()].indexOf(name);
+    return cron.mock.calls[i]![1] as unknown as () => Promise<void>;
+  };
+  const sync = fns.get("syncTpLinkData")!;
+  const before = sync.mock.calls.length;
+
+  settingsState.disabled = new Set(["tplink.sync"]);
+  await scheduled("tplink.sync")();
+  expect(sync.mock.calls.length).toBe(before); // switched off: skipped
+
+  settingsState.disabled = new Set();
+  await scheduled("tplink.sync")();
+  expect(sync.mock.calls.length).toBe(before + 1);
+
+  settingsState.fail = true;
+  await scheduled("tplink.sync")();
+  expect(sync.mock.calls.length).toBe(before + 2); // unreadable setting: fail open
+  settingsState.fail = false;
   cron.mockRestore();
 });

@@ -92,6 +92,25 @@ export const tuyaRoutes = new Elysia({
       query: includeHiddenQuery,
     },
   )
+  .get(
+    "/devices/macs",
+    async (ctx) => {
+      const readable = await readableResourceIds(
+        currentUser(ctx).id,
+        "tuya_device",
+      );
+      return (await DeviceService.listMacs()).filter((d) => readable.has(d.id));
+    },
+    {
+      detail: {
+        summary: "List Device MACs",
+        description:
+          "Name and MAC address of every device the user can read whose MAC " +
+          "the Tuya cloud reports. Used to recognise Tuya devices on the " +
+          "network topology.",
+      },
+    },
+  )
   .post(
     "/devices",
     async (ctx) => {

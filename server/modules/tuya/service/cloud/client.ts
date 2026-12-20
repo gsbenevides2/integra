@@ -109,6 +109,25 @@ export async function getDevicesStatus(
 }
 
 /**
+ * Hardware (MAC) addresses, by Tuya device id. Only this endpoint carries them: the
+ * device-detail ones (`/v1.0/devices/:id`, `/v2.0/cloud/thing/:id`) do not. Comma-joined
+ * `device_ids` for the same reason as `getDevicesStatus`.
+ */
+export async function getDevicesMacs(
+  deviceIds: string[],
+): Promise<Map<string, string>> {
+  if (deviceIds.length === 0) return new Map();
+
+  const result = unwrap(
+    await tuya.request<{ id: string; mac?: string }[]>({
+      path: `/v1.0/devices/factory-infos?device_ids=${deviceIds.join(",")}`,
+      method: "GET",
+    }),
+  );
+  return new Map(result.flatMap((e) => (e.mac ? [[e.id, e.mac] as const] : [])));
+}
+
+/**
  * Sends data point commands through the cloud.
  *
  * Deliberately bypasses `tuya.deviceFunction.command` — that typed helper is simply broken

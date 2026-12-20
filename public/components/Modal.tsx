@@ -57,7 +57,10 @@ export function Modal({ isOpen, onClose, title, children }: Props) {
         }
         `}
       >
-        <h3 className="text-base font-semibold first-letter:uppercase">{title}</h3>
+        <h3 className="
+          text-base font-semibold
+          first-letter:uppercase
+        ">{title}</h3>
         {children}
       </div>
     </div>,

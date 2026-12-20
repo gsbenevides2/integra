@@ -6,6 +6,7 @@ import {
   useGlobalDrawer,
 } from "@public/components/GlobalDrawerContext";
 import { IconButton } from "@public/components/IconButton";
+import { Switch } from "@public/components/Switch";
 import { useToast } from "@public/components/Toast";
 
 import {
@@ -21,6 +22,7 @@ interface CronJob {
   label: string;
   schedule: string;
   scheduleLabel: string;
+  enabled: boolean;
 }
 
 interface CronListResponse {
@@ -70,6 +72,23 @@ export function CronsDashboard() {
     const interval = setInterval(() => fetchJobs(false), REFRESH_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [fetchJobs]);
+
+  const toggleJob = useCallback(
+    async ({ name: jobName, label }: CronJob, enabled: boolean) => {
+      // optimistic: the switch moves at once and goes back if the server refuses
+      const set = (value: boolean) =>
+        setJobs((current) => current.map((j) => (j.name === jobName ? { ...j, enabled: value } : j)));
+      set(enabled);
+      const { error } = await getCronsEdenClient().api.crons({ jobName }).enabled.put({ enabled });
+      if (error) {
+        set(!enabled);
+        showToast(`Falha ao ${enabled ? "ativar" : "desativar"} ${label}`, "error");
+        return;
+      }
+      showToast(`${label} ${enabled ? "ativada" : "desativada"}`, "success");
+    },
+    [showToast],
+  );
 
   const runJob = useCallback(
     async ({ name: jobName, label }: CronJob) => {
@@ -144,6 +163,7 @@ export function CronsDashboard() {
                 "
               >
                 <th className="px-3 py-2 font-normal">Tarefa</th>
+                <th className="px-3 py-2 font-normal">Ativa</th>
                 <th className="px-3 py-2 font-normal">Agendamento</th>
                 <th className="
                   hidden px-3 py-2 font-normal
@@ -172,6 +192,16 @@ export function CronsDashboard() {
                     </span>
                   </td>
                   <td className="px-3 py-2">
+                    <Switch
+                      checked={job.enabled}
+                      onChange={(value) => toggleJob(job, value)}
+                      label={job.enabled ? "Ativa" : "Pausada"}
+                    />
+                  </td>
+                  <td className={`
+                    px-3 py-2
+                    ${job.enabled ? "" : "opacity-50"}
+                  `}>
                     <span className="text-xs text-mist-300">
                       {job.scheduleLabel}
                     </span>

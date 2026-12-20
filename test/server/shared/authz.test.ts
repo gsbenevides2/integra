@@ -392,6 +392,7 @@ describe("resource requirements", () => {
         "PUT /api/frigate/cameras/:name/features/:feature",
       ].map((k): [string, unknown] => [k, { type: "frigate_camera", id: "cam", action: "write" }]),
       ["POST /api/crons/run/:jobName", { type: "cron_job", id: "job", action: "execute" }],
+      ["PUT /api/crons/:jobName/enabled", { type: "cron_job", id: "job", action: "execute" }],
     ];
     for (const [key, expected] of cases) {
       expect(authz.resourceRequirements(key, ctx)).toEqual([expected] as never);

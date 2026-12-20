@@ -21,9 +21,17 @@ const CONNECTION_LABEL: Record<string, string> = {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-xs text-mist-400">{label}</span>
-      <span className="text-sm font-medium">{value}</span>
+    <div
+      className="
+        flex flex-col gap-0.5
+        xl:flex-row xl:items-baseline xl:justify-between xl:gap-3
+      "
+    >
+      <span className="shrink-0 text-xs text-mist-400">{label}</span>
+      <span title={value} className="
+        text-sm font-medium
+        xl:truncate
+      ">{value}</span>
     </div>
   );
 }
@@ -42,6 +50,7 @@ export function RouterStatusPanel({ status }: { status: RouterStatus | null }) {
       grid grid-cols-2 gap-3 rounded-md bg-gray-800 p-3
       sm:grid-cols-3
       lg:grid-cols-5
+      xl:grid-cols-1 xl:content-between
     ">
       <Stat label="WAN IP" value={status.wanIp || "-"} />
       <Stat

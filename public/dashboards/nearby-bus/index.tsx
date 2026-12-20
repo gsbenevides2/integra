@@ -183,9 +183,14 @@ export function NearbyBusDashboard() {
               setPlace(id);
               setStops(undefined);
             }}
-            className={`rounded-full border px-3 py-1 text-sm ${
-              place === id ? "border-mist-200 bg-mist-700 text-white" : "border-mist-700 text-mist-300"
-            }`}
+            className={`
+              rounded-full border px-3 py-1 text-sm
+              ${
+              place === id ? "border-mist-200 bg-mist-700 text-white" : `
+                border-mist-700 text-mist-300
+              `
+            }
+            `}
           >
             {id === "auto" ? "Minha localização" : PLACES[id].label}
           </button>

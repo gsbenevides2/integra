@@ -134,3 +134,24 @@ test("command on a switch drives channels", async () => {
   await expect(DeviceService.command(sw, { channels: {} })).rejects.toThrow("No supported command");
   spy.mockRestore();
 });
+
+test("listMacs asks the cloud only for MACs it has not cached yet", async () => {
+  const { calls, spy } = mockTuyaFetch(() => ({
+    success: true,
+    result: [{ id: "mac-t1", mac: "aa:bb:cc:dd:ee:01" }],
+  }));
+  const devices = [
+    { id: "1", name: "Lamp", tuyaDeviceId: "mac-t1" },
+    { id: "2", name: "No mac", tuyaDeviceId: "mac-t2" },
+  ];
+  fakeDbResults.push(devices);
+  expect(await DeviceService.listMacs()).toEqual([{ id: "1", name: "Lamp", mac: "aa:bb:cc:dd:ee:01" }]);
+  expect(decodeURIComponent(calls.at(-1)!.path)).toContain("device_ids=mac-t1,mac-t2");
+
+  // mac-t1 is cached now; only the one without a MAC is asked again
+  fakeDbResults.push(devices);
+  await DeviceService.listMacs();
+  expect(decodeURIComponent(calls.at(-1)!.path)).toContain("device_ids=mac-t2");
+  expect(decodeURIComponent(calls.at(-1)!.path)).not.toContain("mac-t1");
+  spy.mockRestore();
+});

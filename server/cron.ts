@@ -6,6 +6,7 @@ import { withSpan } from "./instrumentation/withSpan";
 import { sweepAssistantImages } from "./modules/assistant/jobs/sweepImages";
 import { sendBirthdayMessage } from "./modules/birthday/jobs/sendMessage";
 import { checkCameraInterfaces } from "./modules/cameras/service/network";
+import { CronSettingsService } from "./modules/crons/service";
 import { cleanAccessCodeEmails } from "./modules/google/jobs/accessCodeCleaner";
 import {
   scheduleCalendarMessages,
@@ -187,6 +188,19 @@ for (const def of jobDefinitions) {
   });
 }
 
+/**
+ * A job the user switched off is skipped at its scheduled time (running it by hand still
+ * works). If the setting cannot be read, the job runs: a database hiccup must not
+ * silently stop the router sync or the alarms.
+ */
+async function isEnabled(name: string): Promise<boolean> {
+  try {
+    return !(await CronSettingsService.disabledNames()).has(name);
+  } catch {
+    return true;
+  }
+}
+
 export function registerCrons() {
   // Crons hit real hardware/APIs (routers, SSH boxes, Gotify, Google, Tuya) — only
   // run them in production by default. Set ENABLE_CRONS=true to test one locally.
@@ -199,6 +213,9 @@ export function registerCrons() {
   }
 
   for (const def of jobDefinitions) {
-    Bun.cron(def.schedule, tracedCronJob(def.name, def.fn));
+    const run = tracedCronJob(def.name, def.fn);
+    Bun.cron(def.schedule, async () => {
+      if (await isEnabled(def.name)) await run();
+    });
   }
 }

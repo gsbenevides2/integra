@@ -13,12 +13,14 @@ const job = (name: string) => ({
   label: `Label ${name}`,
   schedule: "* * * * *",
   scheduleLabel: `every ${name}`,
+  enabled: name !== "b",
 });
 
 let list: unknown = { ok: true, jobs: [job("a"), job("b"), job("c"), job("d")] };
 let release: (() => void) | undefined;
 const calls = useApi({
   "GET /api/crons/list": () => (list === "fail" ? fail() : list),
+  "PUT /api/crons/:jobName/enabled": ({ path }) => (path.includes("/d/") ? fail() : { ok: true }),
   "POST /api/crons/run/:jobName": async ({ path }) => {
     const name = path.split("/").pop();
     if (name === "a") return { ok: true, elapsed: 42 };
@@ -97,5 +99,27 @@ describe("CronsDashboard", () => {
     list = { ok: true, jobs: [job("a"), job("z")] };
     await act(async () => tick!());
     await waitFor(() => screen.getByText("Label z"));
+  });
+
+  test("switch turns a job on or off; a refusal puts it back", async () => {
+    list = { ok: true, jobs: [job("a"), job("b"), job("c"), job("d")] };
+    renderWithProviders(<CronsDashboard />);
+    await screen.findByText("Label a");
+    const sw = () => screen.getAllByRole("switch");
+    expect(sw().map((s) => s.getAttribute("aria-checked"))).toEqual(["true", "false", "true", "true"]);
+    expect(screen.getByText("Pausada")).toBeTruthy();
+
+    fireEvent.click(sw()[0]!);
+    await screen.findByText("Label a desativada");
+    expect(sw()[0]!.getAttribute("aria-checked")).toBe("false");
+    expect(calls.filter((c) => c.method === "PUT").at(-1)).toMatchObject({ path: "/api/crons/a/enabled", body: { enabled: false } });
+
+    fireEvent.click(sw()[1]!);
+    await screen.findByText("Label b ativada");
+    expect(sw()[1]!.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(sw()[3]!);
+    await screen.findByText("Falha ao desativar Label d");
+    expect(sw()[3]!.getAttribute("aria-checked")).toBe("true");
   });
 });

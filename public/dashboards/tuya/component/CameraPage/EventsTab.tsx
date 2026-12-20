@@ -157,7 +157,9 @@ export function EventsTab({ name }: { name: string }) {
       >
         {selected && (
           <div className="flex flex-col gap-4">
-            <div className="relative aspect-video overflow-hidden rounded-lg bg-gray-800">
+            <div className="
+              relative aspect-video overflow-hidden rounded-lg bg-gray-800
+            ">
               {view === "clip" && selected.has_clip ? (
                 <SpeedVideo
                   key={selected.id}

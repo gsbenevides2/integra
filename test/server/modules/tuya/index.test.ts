@@ -199,3 +199,13 @@ test("a failed creator grant rolls the new resource back", async () => {
   expect(remove).toHaveBeenCalledWith("new");
   expect(revoke).toHaveBeenLastCalledWith("tuya_device", "new");
 });
+
+test("GET /devices/macs lists only readable devices", async () => {
+  const s = spy(Device, "listMacs", [
+    { id: "1", name: "Lamp", mac: "aa:bb:cc:dd:ee:01" },
+  ]);
+  const res = await call("GET", "/devices/macs");
+  expect(res.status).toBe(200);
+  expect(res.json).toEqual([{ id: "1", name: "Lamp", mac: "aa:bb:cc:dd:ee:01" }]);
+  expect(s).toHaveBeenCalledTimes(1);
+});

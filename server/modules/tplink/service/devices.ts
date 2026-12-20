@@ -21,6 +21,7 @@ export interface DeviceInput {
   type: DeviceType;
   isController?: boolean;
   routerPassword?: string | null;
+  icon?: string | null;
 }
 
 export abstract class TpLinkDeviceService {

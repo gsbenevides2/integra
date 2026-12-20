@@ -606,10 +606,7 @@ export function PermissionsDashboard() {
           "
         >
           {!frigateAvailable && (
-            <p className="
-              text-xs text-yellow-300
-              [column-span:all]
-            ">
+            <p className="text-xs text-yellow-300 [column-span:all]">
               Frigate indisponível: câmeras não verificadas.
             </p>
           )}
@@ -703,7 +700,8 @@ export function PermissionsDashboard() {
                         "
                       >
                         <span className="
-                          min-w-0 text-sm text-mist-100 first-letter:uppercase
+                          min-w-0 text-sm text-mist-100
+                          first-letter:uppercase
                         ">
                           {row.label}
                           <KindBadge kind={row.kind} />

@@ -93,7 +93,10 @@ function Content({ stats }: { stats: Stats }) {
                     ${cam.fps > 0 ? "bg-green-500" : "bg-red-500"}
                   `}
                 />
-                <span className="font-medium first-letter:uppercase">{name}</span>
+                <span className="
+                  font-medium
+                  first-letter:uppercase
+                ">{name}</span>
               </div>
               <dl className="flex flex-col gap-0.5 pl-4.5">
                 <Row term="Captura" value={`${cam.fps} fps`} />

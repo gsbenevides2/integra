@@ -151,7 +151,10 @@ export function Drawer({
             border-gray-700 bg-gray-900 p-4
           "
         >
-          <h2 className="text-base font-semibold first-letter:uppercase">{title}</h2>
+          <h2 className="
+            text-base font-semibold
+            first-letter:uppercase
+          ">{title}</h2>
           <div className="flex items-center gap-1">
             {headerAction}
             <IconButton onClick={onClose} aria-label="Fechar">

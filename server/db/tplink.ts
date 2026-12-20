@@ -18,6 +18,8 @@ export const tplinkDevices = tplink.table("devices", {
   type: tplinkDeviceType().notNull().default("client"),
   isController: boolean().notNull().default(false),
   routerPassword: text(),
+  /** Key of the icon the user picked for the device ("" / null: guessed from its name). */
+  icon: text(),
 });
 
 export const tplinkInterfaces = tplink.table(
@@ -76,6 +78,10 @@ export const tplinkOnlineDeviceChecks = tplink.table(
     name: text().notNull(),
     checkId: text().notNull(),
     routerInterface: text().default("Unknown"),
+    /** MAC of the mesh node (controller or agent) this device hangs from; empty when unknown. */
+    parentMac: text().default(""),
+    /** Link quality shown in the topology, e.g. "Sinal 4/5" or "1000 Mbps". */
+    link: text().default(""),
   },
   (table) => [index("tplink_online_device_checks_check_idx").on(table.checkId)],
 );

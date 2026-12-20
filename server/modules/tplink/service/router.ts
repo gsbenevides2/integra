@@ -58,6 +58,7 @@ async function getConnectedEasyMeshDevices(client: TpLinkClient): Promise<Connec
   function processBackLinkType(type: string) {
     if (type === "Ethernet") return "Cabeada";
     if (type === "") return "Roteador";
+    if (type === "Wi-Fi") return "Wi-Fi";
     return "Unknown";
   }
 
@@ -69,6 +70,9 @@ async function getConnectedEasyMeshDevices(client: TpLinkClient): Promise<Connec
       name: item.X_TP_HostName || "Unknown",
       routerInterface: processBackLinkType(item.backhaulLinkType),
       vendor: getVendorCached(item.MACAddress),
+      // an agent hangs from the node its backhaul points at; the controller has none
+      parentMac: item.backhaulMACAddress ?? "",
+      link: item.backhaulLinkType === "Wi-Fi" ? `Sinal ${item.backhaulSignalStrength}%` : "",
     }));
 }
 
@@ -85,7 +89,8 @@ async function getConnectedWifiDevices(client: TpLinkClient): Promise<ConnectedD
   function getRouterInterface(radioMac: string) {
     const data = radios.data.find((item) => item.MACAddress === radioMac);
     if (!data) return "Unknown";
-    return `Wifi ${data.operatingFrequencyBand} GHz no Canal ${data.channel}`;
+    // the router already reports the band as "5GHz"
+    return `Wifi ${data.operatingFrequencyBand.replace(/\s*GHz$/i, "")} GHz no Canal ${data.channel}`;
   }
 
   return assocDev.data
@@ -96,6 +101,8 @@ async function getConnectedWifiDevices(client: TpLinkClient): Promise<ConnectedD
       name: item.X_TP_HostName || "Unknown",
       vendor: getVendorCached(item.MACAddress),
       routerInterface: getRouterInterface(item.X_TP_RadioMac),
+      parentMac: item.X_TP_ApDeviceMac ?? "",
+      link: item.X_TP_SignalStrengthLevel ? `Sinal ${item.X_TP_SignalStrengthLevel}/5` : "",
     }));
 }
 
@@ -113,13 +120,20 @@ async function getConnectedWiredDevices(client: TpLinkClient): Promise<Connected
       name: i.X_TP_HostName || "Unknown",
       routerInterface: "Cabeada",
       vendor: getVendorCached(i.MACAddress),
+      parentMac: i.APDeviceMACAddress ?? "",
+      link: i.linkSpeed ? `${i.linkSpeed} Mbps` : "",
     }));
 }
 
 interface KnownHost {
+  mac: string;
   ip: string;
   hostName: string;
+  active: boolean;
+  routerInterface: string;
 }
+
+const HOST_CONNECTION: Record<string, string> = { "0": "Cabeada", "1": "Wifi 2.4 GHz", "3": "Wifi 5 GHz" };
 
 /**
  * The router's own host table, which is the only place an IP can be found for a device that
@@ -141,7 +155,13 @@ async function listKnownHosts(client: TpLinkClient): Promise<Map<string, KnownHo
   const byMac = new Map<string, KnownHost>();
   for (const host of result.data ?? []) {
     if (!host.IPAddress) continue;
-    byMac.set(normalizeMac(host.physAddress), { ip: host.IPAddress, hostName: host.hostName });
+    byMac.set(normalizeMac(host.physAddress), {
+      mac: host.physAddress,
+      ip: host.IPAddress,
+      hostName: host.hostName,
+      active: host.active === "1",
+      routerInterface: HOST_CONNECTION[host.X_TP_LanConnType ?? ""] ?? "Unknown",
+    });
   }
   return byMac;
 }
@@ -173,6 +193,8 @@ function mergeConnectedDevices(devices: ConnectedDevices, hosts: Map<string, Kno
       name: preferKnown(current?.name ?? "", preferKnown(device.name, host?.hostName || "Unknown")),
       vendor: preferKnown(current?.vendor ?? "", device.vendor),
       routerInterface: preferKnown(current?.routerInterface ?? "", device.routerInterface),
+      parentMac: current?.parentMac || device.parentMac,
+      link: current?.link || device.link,
     });
   }
 
@@ -184,7 +206,21 @@ async function getConnectedDevices(client: TpLinkClient): Promise<ConnectedDevic
     Promise.all([getConnectedEasyMeshDevices(client), getConnectedWifiDevices(client), getConnectedWiredDevices(client)]),
     listKnownHosts(client),
   ]);
-  const merged = mergeConnectedDevices(result.flat(), hosts);
+  // The association tables drop idle wired clients and some Wi-Fi ones for minutes at a time
+  // (a server answering ping stayed out of them), while the host table keeps them active.
+  // Hosts only it reports are added without a parent node; the others merge by MAC.
+  const hostOnly = [...hosts.values()]
+    .filter((h) => h.active)
+    .map((h) => ({
+      mac: h.mac,
+      ip: h.ip,
+      name: h.hostName || "Unknown",
+      vendor: getVendorCached(h.mac),
+      routerInterface: h.routerInterface,
+      parentMac: "",
+      link: "",
+    }));
+  const merged = mergeConnectedDevices([...result.flat(), ...hostOnly], hosts);
   const names = await TpLinkDeviceService.getDeviceNamesByMacs(merged.map((d) => d.mac));
   return merged.map((d) => ({ ...d, name: names.get(d.mac) || d.name }));
 }
@@ -494,6 +530,8 @@ async function syncConnectedDevices(client: TpLinkClient): Promise<ConnectedDevi
         name: d.name,
         vendor: d.vendor,
         routerInterface: d.routerInterface,
+        parentMac: d.parentMac,
+        link: d.link,
       })),
     );
   }

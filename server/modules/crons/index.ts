@@ -1,8 +1,10 @@
 import { authz, currentUser, readableResourceIds } from "@server/shared/authz";
 
 import Elysia from "elysia";
+import { z } from "zod";
 
 import { jobRegistry } from "../../cron";
+import { CronSettingsService } from "./service";
 
 const SCHEDULE_LABELS: Record<string, string> = {
   "* * * * *": "A cada minuto",
@@ -31,6 +33,7 @@ export const cronsRoutes = new Elysia({
     async (ctx) => {
       const user = currentUser(ctx);
       const readable = await readableResourceIds(user.id, "cron_job");
+      const disabled = await CronSettingsService.disabledNames();
       const jobs = Array.from(jobRegistry.entries())
         .filter(([name]) => readable.has(name))
         .map(([name, info]) => ({
@@ -38,6 +41,7 @@ export const cronsRoutes = new Elysia({
           label: info.label,
           schedule: info.schedule,
           scheduleLabel: SCHEDULE_LABELS[info.schedule] ?? info.schedule,
+          enabled: !disabled.has(name),
         }));
       return { ok: true, jobs };
     },
@@ -47,6 +51,27 @@ export const cronsRoutes = new Elysia({
         description:
           "Lists the registered cron jobs the user can read (execute " +
           "implies read), with their schedules.",
+      },
+    },
+  )
+  .put(
+    "/:jobName/enabled",
+    async ({ params, body }) => {
+      if (!jobRegistry.has(params.jobName)) {
+        return new Response(
+          JSON.stringify({ ok: false, error: `Job '${params.jobName}' not found` }),
+          { status: 404, headers: { "content-type": "application/json" } },
+        );
+      }
+      await CronSettingsService.setEnabled(params.jobName, body.enabled);
+      return { ok: true, job: params.jobName, enabled: body.enabled };
+    },
+    {
+      body: z.object({ enabled: z.boolean().meta({ title: "Enabled" }) }),
+      detail: {
+        summary: "Enable or disable cron",
+        description:
+          "Switches a job on or off. A disabled job is skipped at its scheduled time; running it manually still works.",
       },
     },
   )

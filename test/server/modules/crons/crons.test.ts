@@ -2,6 +2,14 @@ import { afterAll, describe, expect, mock, test } from "bun:test";
 
 import { installTestAuthz } from "../../../helpers/auth";
 
+const realSettings = { ...(await import("@server/modules/crons/service")) };
+const settings = { disabled: new Set<string>(), set: [] as [string, boolean][] };
+mock.module("@server/modules/crons/service", () => ({
+  CronSettingsService: {
+    disabledNames: async () => settings.disabled,
+    setEnabled: async (name: string, enabled: boolean) => void settings.set.push([name, enabled]),
+  },
+}));
 mock.module("@server/db", () => ({ db: {} }));
 const restoreAuthz = await installTestAuthz();
 
@@ -10,6 +18,7 @@ const prev = envKeys.map((k) => process.env[k]);
 for (const k of envKeys) process.env[k] ??= "x";
 afterAll(() => {
   restoreAuthz();
+  mock.module("@server/modules/crons/service", () => realSettings);
   envKeys.forEach((k, i) => {
     if (prev[i] === undefined) delete process.env[k];
     else process.env[k] = prev[i];
@@ -48,5 +57,31 @@ describe("crons routes", () => {
     const res = await call("/api/crons/run/nope", { method: "POST" });
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ ok: false, error: "Job 'nope' not found" });
+  });
+
+  test("list reports whether each job is enabled; the switch route stores it", async () => {
+    settings.disabled = new Set(["trainStatus.check"]);
+    const body = (await (await call("/api/crons/list")).json()) as { jobs: { name: string; enabled: boolean }[] };
+    expect(body.jobs.find((j) => j.name === "trainStatus.check")!.enabled).toBe(false);
+    expect(body.jobs.find((j) => j.name === "tplink.sync")!.enabled).toBe(true);
+    settings.disabled = new Set();
+
+    const res = await call("/api/crons/tplink.sync/enabled", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    });
+    expect(await res.json()).toEqual({ ok: true, job: "tplink.sync", enabled: false });
+    expect(settings.set).toEqual([["tplink.sync", false]]);
+  });
+
+  test("switching an unknown job is a 404 and stores nothing", async () => {
+    const res = await call("/api/crons/nope/enabled", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ enabled: true }),
+    });
+    expect(res.status).toBe(404);
+    expect(settings.set.length).toBe(1); // only the previous test's write
   });
 });

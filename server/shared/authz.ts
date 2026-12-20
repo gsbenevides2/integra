@@ -467,9 +467,14 @@ const RESOURCE_RULES: Record<string, (ctx: GuardContext) => Requirement[]> = {
       ],
     ]),
   ),
-  "POST /api/crons/run/:jobName": (ctx) => [
-    { type: "cron_job", id: param(ctx, "jobName"), action: "execute" },
-  ],
+  ...Object.fromEntries(
+    ["POST /api/crons/run/:jobName", "PUT /api/crons/:jobName/enabled"].map((key) => [
+      key,
+      (ctx: GuardContext): Requirement[] => [
+        { type: "cron_job", id: param(ctx, "jobName"), action: "execute" },
+      ],
+    ]),
+  ),
 };
 
 function forbidden() {

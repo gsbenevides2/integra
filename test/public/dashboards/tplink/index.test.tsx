@@ -43,7 +43,7 @@ const snaps = {
 
 let R: Record<string, unknown>;
 const reset = () => {
-  R = { devices: devices(), status, online, snaps, sync: {}, restart: {}, del: {}, create: { id: "new" }, history: [] };
+  R = { tuyaMacs: [{ name: "Lâmpada Tuya", mac: "1122.3344.5566" }], devices: devices(), status, online, snaps, sync: {}, restart: {}, del: {}, create: { id: "new" }, history: [] };
 };
 reset();
 const calls = useApi({
@@ -51,6 +51,9 @@ const calls = useApi({
   "GET /api/tplink/settings/latest-router-status": () => R.status,
   "GET /api/tplink/checks/latest": () => R.online,
   "GET /api/tplink/settings/router-status-history": () => R.snaps,
+  "GET /api/tuya/devices/macs": () => R.tuyaMacs,
+  "GET /api/tuya/devices": () => [{ id: "t1", name: "Lâmpada", tuyaDeviceId: "x", kind: "lamp", channelCount: null, enabled: true, hidden: false, lastSeenAt: null, createdAt: "2024-01-01T00:00:00Z", state: { online: true, power: true, brightness: 40, colorTemp: 50, colorHex: null, workMode: "white", channels: null } }],
+  "GET /api/tuya/devices/:id/history": () => ({ snapshots: [] }),
   "POST /api/tplink/router/sync": () => R.sync,
   "POST /api/tplink/router/restart-network": () => R.restart,
   "DELETE /api/tplink/devices/:id": () => R.del,
@@ -75,7 +78,8 @@ const cancelConfirm = async (message: RegExp) => {
   fireEvent.click(within(dialog).getByText("Cancelar"));
 };
 const loaded = () => screen.findByText("Dispositivos registrados (4)");
-const rowBtn = (name: string) => screen.getByText(name).closest("tr")!.querySelector("button")!;
+const rowBtn = (name: string) => screen.getByLabelText(`Remover ${name}`);
+const openCard = (name: string) => fireEvent.click(screen.getAllByLabelText(`Abrir ${name}`).at(-1)!); // the topology has one too, earlier in the page
 
 describe("TplinkDashboard", () => {
   test("renders table sorted with online status, panel and chart", async () => {
@@ -83,15 +87,35 @@ describe("TplinkDashboard", () => {
     expect(screen.getByText("Carregando...")).toBeTruthy();
     await loaded();
     fireEvent.click(screen.getByLabelText("Abrir menu"));
-    const names = Array.from(document.querySelectorAll("tbody tr td:first-child")).map((t) => t.textContent);
-    expect(names.slice(0, 4)).toEqual(["RouterCtl", "RouterAgent", "Client1", "Client2"]);
-    expect(screen.getByText("Roteador (controlador)")).toBeTruthy();
-    expect(screen.getByText("Roteador (Agente)")).toBeTruthy();
+    const names = screen.getAllByRole("button", { name: /^Abrir (Router|Client)/ }).map((b) => b.getAttribute("aria-label"));
+    // cards: controller, agent, then clients; the topology's own blocks come first
+    expect(names.filter((n) => !!n).slice(-4)).toEqual(["Abrir RouterCtl", "Abrir RouterAgent", "Abrir Client1", "Abrir Client2"]);
+    expect(screen.getByText("1 conectado")).toBeTruthy();
+    expect(screen.getByText("3 desconectados")).toBeTruthy();
+    expect(screen.getByText("Roteador (controlador) ·", { exact: false })).toBeTruthy();
+    expect(screen.getByText("Roteador (agente) ·", { exact: false })).toBeTruthy();
     expect(screen.getAllByText("Conectado").length).toBe(2);
-    expect(screen.getAllByText("Desconectado").length).toBe(3);
-    expect(screen.getByText("1.1.1.1")).toBeTruthy();
+    expect(screen.getAllByText("Desconectado", { selector: "span" }).length).toBe(3);
+    // the WAN IP is in the router panel and on the topology's Internet block
+    expect(screen.getAllByText("1.1.1.1").length).toBe(2);
     expect(screen.getByText("CPU, memória e conexão do roteador")).toBeTruthy();
     expect(screen.getByText("Dispositivos não registrados (1)")).toBeTruthy();
+  });
+
+  test("a device known only by hostname takes its Tuya name on the topology", async () => {
+    renderWithProviders(<Dashboard />);
+    await loaded();
+    const svg = screen.getByRole("img", { name: "Topologia da rede" });
+    expect(within(svg).getByText("Lâmpada Tuya")).toBeTruthy();
+    expect(within(svg).queryByText("Phone")).toBeNull();
+  });
+
+  test("keeps the hostname when the Tuya MACs are not available to the user", async () => {
+    R.tuyaMacs = fail();
+    renderWithProviders(<Dashboard />);
+    await loaded();
+    const svg = screen.getByRole("img", { name: "Topologia da rede" });
+    expect(within(svg).getByText("Phone")).toBeTruthy();
   });
 
   test("handles missing data and empty devices", async () => {
@@ -159,13 +183,47 @@ describe("TplinkDashboard", () => {
   test("opens and closes the device drawer", async () => {
     renderWithProviders(<Dashboard />);
     await loaded();
-    fireEvent.click(screen.getByText("Client1").closest("tr")!);
+    openCard("Client1");
     const title = await screen.findByRole("heading", { name: "Client1", level: 2 });
     const drawer = title.closest("[data-drawer-open]") as HTMLElement;
     expect(drawer).toBeTruthy();
     await within(drawer).findByText("Sem histórico de conexão no período.");
     fireEvent.click(within(drawer).getByLabelText("Fechar"));
     await waitFor(() => expect(document.querySelector("[data-drawer-open]")).toBeNull());
+  });
+
+  test("a device whose MAC belongs to a Tuya device gets the Tuya shortcut in its drawer", async () => {
+    R.tuyaMacs = [{ id: "t1", name: "Lâmpada", mac: "aabb.cc00.0001" }];
+    renderWithProviders(<Dashboard />);
+    await loaded();
+    openCard("Client1");
+    fireEvent.click(await screen.findByText("Abrir na Tuya"));
+    // the Tuya device opens in place, on this same page
+    await screen.findByRole("heading", { name: "Lâmpada", level: 2 });
+    expect(screen.getByText("Dispositivos registrados (4)", { exact: false })).toBeTruthy();
+    // Client2 has no MAC at all: no shortcut
+    openCard("Client2");
+    await screen.findByRole("heading", { name: "Client2", level: 2 });
+    expect(screen.queryByText("Abrir na Tuya")).toBeNull();
+  });
+
+  test("removing from the drawer closes it on success, keeps it when cancelled", async () => {
+    renderWithProviders(<Dashboard />);
+    await loaded();
+    openCard("Client2");
+    await screen.findByRole("heading", { name: "Client2", level: 2 });
+    fireEvent.click(screen.getByText("Remover dispositivo"));
+    await cancelConfirm(/Remover o dispositivo/);
+    await act(async () => {});
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+    expect(screen.getByText("Remover dispositivo")).toBeTruthy();
+    fireEvent.click(screen.getByText("Remover dispositivo"));
+    fireEvent.click(await screen.findByText("Confirmar"));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    expect(document.querySelector("[data-drawer-open]")).toBeNull();
+    expect(calls.filter((c) => c.method === "DELETE").length).toBe(1);
   });
 
   test("new device form: validation, client, router and failure", async () => {
@@ -215,7 +273,7 @@ describe("TplinkDashboard", () => {
     await loaded();
     const count = () => calls.filter((c) => c.path === "/api/tplink/devices" && c.method === "GET").length;
     // drawer: toggle an interface flag
-    fireEvent.click(screen.getByText("Client1").closest("tr")!);
+    openCard("Client1");
     const drawer = (await screen.findByRole("heading", { name: "Client1", level: 2 })).closest("[data-drawer-open]") as HTMLElement;
     const before = count();
     fireEvent.click(within(drawer).getByRole("switch", { name: "IP fixo" }));

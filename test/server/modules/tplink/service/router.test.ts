@@ -46,21 +46,28 @@ function baseHandlers(): Record<string, (n: number) => any> {
         { X_TP_Active: "1", X_TP_IPAddress: "1.1.1.1", MACAddress: MAC("01"), X_TP_HostName: "mesh", backhaulLinkType: "Ethernet" },
         { X_TP_Active: "1", X_TP_IPAddress: "", MACAddress: MAC("0A"), X_TP_HostName: "", backhaulLinkType: "" },
         { X_TP_Active: "1", X_TP_IPAddress: "1.1.1.3", MACAddress: MAC("0B"), X_TP_HostName: "x", backhaulLinkType: "Wifi" },
+        { X_TP_Active: "1", X_TP_IPAddress: "1.1.1.4", MACAddress: MAC("0G"), X_TP_HostName: "wifi-agent", backhaulLinkType: "Wi-Fi", backhaulMACAddress: MAC("0A"), backhaulSignalStrength: "86" },
         { X_TP_Active: "0", X_TP_IPAddress: "9", MACAddress: MAC("0C"), X_TP_HostName: "off", backhaulLinkType: "" },
       ],
     }),
     DEV2_WIFI_APDEV_ASSOCDEV: () => ({
       data: [
-        { active: "1", X_TP_IPAddress: "", MACAddress: MAC("0D"), X_TP_HostName: "iot", X_TP_RadioMac: "R1" },
+        { active: "1", X_TP_IPAddress: "", MACAddress: MAC("0D"), X_TP_HostName: "iot", X_TP_RadioMac: "R1", X_TP_ApDeviceMac: MAC("0A"), X_TP_SignalStrengthLevel: "4" },
         { active: "1", X_TP_IPAddress: "1.1.1.9", MACAddress: MAC("0E"), X_TP_HostName: "", X_TP_RadioMac: "RX" },
+        { active: "1", X_TP_IPAddress: "1.1.1.7", MACAddress: MAC("15"), X_TP_HostName: "five", X_TP_RadioMac: "R2" },
         { active: "0", X_TP_IPAddress: "", MACAddress: MAC("0F"), X_TP_HostName: "", X_TP_RadioMac: "R1" },
       ],
     }),
-    DEV2_WIFI_APDEV_RADIO: () => ({ data: [{ MACAddress: "R1", operatingFrequencyBand: "5", channel: "36" }] }),
+    DEV2_WIFI_APDEV_RADIO: () => ({
+      data: [
+        { MACAddress: "R1", operatingFrequencyBand: "5", channel: "36" },
+        { MACAddress: "R2", operatingFrequencyBand: "5GHz", channel: "44" }, // as the router really reports it
+      ],
+    }),
     DEV2_WIFI_APDEV_ETHASSOCDEV: () => ({
       data: [
         // same MAC as the mesh agent (different formatting) -> merged
-        { active: "1", IPAddress: "1.1.1.1", MACAddress: "aa:bb:cc:dd:ee:01", X_TP_HostName: "wired" },
+        { active: "1", IPAddress: "1.1.1.1", MACAddress: "aa:bb:cc:dd:ee:01", X_TP_HostName: "wired", APDeviceMACAddress: MAC("0A"), linkSpeed: "1000" },
         { active: "0", IPAddress: "", MACAddress: MAC("10"), X_TP_HostName: "" },
       ],
     }),
@@ -68,6 +75,11 @@ function baseHandlers(): Record<string, (n: number) => any> {
       data: [
         { IPAddress: "7.7.7.7", physAddress: MAC("0D"), hostName: "iot-host" },
         { IPAddress: "", physAddress: MAC("0E"), hostName: "skipped" },
+        // only the host table sees these: idle wired, unnamed 5 GHz, unknown link type, and one gone
+        { IPAddress: "7.7.7.8", physAddress: MAC("11"), hostName: "idle-wired", active: "1", X_TP_LanConnType: "0" },
+        { IPAddress: "7.7.7.6", physAddress: MAC("12"), hostName: "", active: "1", X_TP_LanConnType: "3" },
+        { IPAddress: "7.7.7.5", physAddress: MAC("13"), hostName: "odd", active: "1" },
+        { IPAddress: "7.7.7.9", physAddress: MAC("14"), hostName: "gone", active: "0", X_TP_LanConnType: "1" },
       ],
     }),
     DEV2_DHCPV4_POOL_STATICADDR: () => ({
@@ -202,6 +214,29 @@ test("syncSettings full run: dhcp, firewall, devices, status", async () => {
   expect(byMac.get("aabbccddee0a").name).toBe("Unknown");
   expect(byMac.get("aabbccddee0c")).toBeUndefined();
 
+  // presence: hosts the association tables miss come from the host table, without a parent
+  expect(byMac.get("aabbccddee11").routerInterface).toBe("Cabeada");
+  expect(byMac.get("aabbccddee11").name).toBe("idle-wired");
+  expect(byMac.get("aabbccddee11").parentMac).toBe("");
+  expect(byMac.get("aabbccddee12").name).toBe("Unknown");
+  expect(byMac.get("aabbccddee12").routerInterface).toBe("Wifi 5 GHz");
+  expect(byMac.get("aabbccddee13").routerInterface).toBe("Unknown");
+  expect(byMac.get("aabbccddee14")).toBeUndefined(); // inactive in the host table
+  // the band is not repeated when the router already says "5GHz"
+  expect(byMac.get("aabbccddee15").routerInterface).toBe("Wifi 5 GHz no Canal 44");
+
+  // who hangs from whom: wifi agent -> controller, wifi client -> its AP, wired kept from the eth table
+  const agent = byMac.get("aabbccddee0g");
+  expect(agent.routerInterface).toBe("Wi-Fi");
+  expect(agent.parentMac).toBe(MAC("0A"));
+  expect(agent.link).toBe("Sinal 86%");
+  expect(byMac.get("aabbccddee0a").parentMac).toBe("");
+  expect(byMac.get("aabbccddee0d").parentMac).toBe(MAC("0A"));
+  expect(byMac.get("aabbccddee0d").link).toBe("Sinal 4/5");
+  expect(merged.parentMac).toBe(MAC("0A"));
+  expect(merged.link).toBe("1000 Mbps");
+  expect(byMac.get("aabbccddee0e").link).toBe("");
+
   // status
   expect(saved[0]).toEqual({
     wanIp: "5.5.5.5",
@@ -226,6 +261,7 @@ test("status formatting edge cases", async () => {
   handlers.DEV2_WIFI_APDEV = () => ({ data: [] });
   handlers.DEV2_WIFI_APDEV_ASSOCDEV = () => ({ data: [] });
   handlers.DEV2_WIFI_APDEV_ETHASSOCDEV = () => ({ data: [] });
+  handlers.DEV2_HOST_ENTRY = () => ({ data: [] });
   await R.syncSettings();
   expect(saved[0].connectionStatus).toBe("Unknown");
   expect(saved[0].connectionUptime).toBe("N/A");

@@ -8,6 +8,10 @@ export const deviceBody = z.object({
     title: "Is controller",
     description: "Only one router may be the controller at a time.",
   }),
+  icon: z.string().nullable().optional().meta({
+    title: "Icon",
+    description: "Key of the icon shown for the device; empty picks one from its name.",
+  }),
   routerPassword: z.string().nullable().optional().meta({
     title: "Router admin password",
     description: "Router devices only. Stored encrypted at rest.",
