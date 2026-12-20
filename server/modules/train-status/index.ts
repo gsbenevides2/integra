@@ -28,6 +28,24 @@ export const trainStatusRoutes = new Elysia({
     },
   })
   .get(
+    "/history/summary",
+    ({ query }) => TrainStatusService.failureSummary(query.days),
+    {
+      query: z.object({
+        days: z.coerce.number().pipe(z.union([z.literal(7), z.literal(30)])).default(7).meta({
+          title: "Days",
+          description: "Period, in days: 7 or 30.",
+          example: 7,
+        }),
+      }),
+      detail: {
+        summary: "Failure Summary",
+        description:
+          "Share of status checks with an incident per line, per day and per hour of day, over the last 7 or 30 days.",
+      },
+    },
+  )
+  .get(
     "/:code/history",
     ({ params, query }) => {
       const before = query.before ? new Date(query.before) : new Date();

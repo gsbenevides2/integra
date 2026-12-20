@@ -12,7 +12,7 @@ const realRecharts = { ...(await import("recharts")) };
 mock.module("recharts", () => fakeRecharts(React));
 afterAll(() => mock.module("recharts", () => realRecharts));
 
-const { TrainStatusDashboard, trainStatusDashboard } = await import("@public/dashboards/train-status/index");
+const { TrainStatusDashboard } = await import("@public/dashboards/train-status/index");
 const { Card } = await import("@public/dashboards/train-status/component/Card");
 
 const now = Date.now();
@@ -58,9 +58,7 @@ afterEach(() => {
 describe("TrainStatusDashboard", () => {
   test("lists lines, opens/closes history and paginates", async () => {
     renderWithProviders(<TrainStatusDashboard />);
-    expect(trainStatusDashboard.id).toBe("train-status");
     await screen.findByText("slow trains");
-    fireEvent.click(screen.getByLabelText("Abrir menu"));
     expect(screen.getByText("stopped")).toBeTruthy();
     expect(screen.getByText("Status: Ainda não verificado")).toBeTruthy();
 

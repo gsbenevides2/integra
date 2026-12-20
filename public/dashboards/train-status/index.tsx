@@ -1,14 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@public/components/Button";
-import {
-  DashboardData,
-  useGlobalDrawer,
-} from "@public/components/GlobalDrawerContext";
-import { IconButton } from "@public/components/IconButton";
 import { useToast } from "@public/components/Toast";
 
-import { ArrowPathIcon, Bars3Icon, TruckIcon } from "@heroicons/react/24/outline";
+import { ArrowPathIcon, TruckIcon } from "@heroicons/react/24/outline";
 
 import { getTrainStatusEdenClient } from "./client";
 import { Card } from "./component/Card";
@@ -18,7 +13,7 @@ import type { TrainLineStatus } from "./types";
 
 const POLL_INTERVAL_MS = 4000;
 
-interface TrainLineRow {
+export interface TrainLineRow {
   lineCode: number;
   lineColor: string;
   situation: string;
@@ -33,7 +28,6 @@ export function TrainStatusDashboard() {
   const [isLoading, setIsLoading] = useState(true);
   const { showToast } = useToast();
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const globalDrawer = useGlobalDrawer();
 
   const fetchLines = useCallback(
     async (useLoading: boolean) => {
@@ -69,23 +63,14 @@ export function TrainStatusDashboard() {
   }, [fetchLines]);
 
   return (
-    <div className="flex flex-col gap-4 p-3">
+    <div className="flex flex-col gap-4">
       <HistoryModal
         isOpen={historyLineCode !== undefined}
         onClose={() => setHistoryLineCode(undefined)}
         lineCode={historyLineCode}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-       <div className="flex items-center gap-2">
-        <IconButton
-          onClick={() => globalDrawer.setIsOpen(true)}
-          aria-label="Abrir menu"
-        >
-          <Bars3Icon className="size-5" />
-        </IconButton>
-        <h1 className="text-xl">Status dos trens</h1>
-       </div>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex items-center gap-2">
           {lastChecked > 0 && (
             <span className="text-xs text-mist-400">
@@ -145,10 +130,3 @@ export function TrainStatusDashboard() {
     </div>
   );
 }
-
-export const trainStatusDashboard: DashboardData = {
-  id: "train-status",
-  content: TrainStatusDashboard,
-  icon: TruckIcon,
-  name: "Status dos trens",
-};

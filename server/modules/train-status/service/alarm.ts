@@ -8,13 +8,10 @@ import { sendGotifyMessage } from "@server/shared/gotify";
 
 import { trace } from "@opentelemetry/api";
 
-import { TRAIN_LINES, type TrainLineStatus } from "../model";
+import { MONITORED_LINE_CODES, TRAIN_LINES, type TrainLineStatus } from "../model";
 import { TrainStatusService } from "./checks";
 
 const log = getLogger("train-status.alarm");
-
-/** Lines the alarm watches, by numeric code: 2 (Verde), 4 (Amarela), 9 (Esmeralda), 10 (Turquesa). */
-export const MONITORED_LINE_CODES = [2, 4, 9, 10];
 
 /** Single Redis key holding the last notified state, scoped by window. */
 export const ALARM_STATE_KEY = "trainStatus:alarm:state";

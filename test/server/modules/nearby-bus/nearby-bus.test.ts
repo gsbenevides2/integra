@@ -82,3 +82,67 @@ describe("GET /api/nearby-bus", () => {
     expect((await call("?lat=-23.6")).status).toBe(422);
   });
 });
+
+describe("GET /api/nearby-bus/lines", () => {
+  test("returns timetable and fleet per line", async () => {
+    // The route reads `new Date()`; another file may leave `Date.now` patched.
+    respond((url) => Response.json({ linhas: url.endsWith("215") ? [] : [makeLine(new Date().getTime())] }));
+    const res = await nearbyBusRoutes.handle(new Request("http://localhost/api/nearby-bus/lines"));
+    const body = (await res.json()) as { lines: { line: string; fleet: object }[] };
+    expect(body.lines.map((l) => l.line)).toEqual(["381"]);
+    expect(body.lines[0]!.fleet).toEqual({ active: 4, offRoute: 1, stale: 1 });
+  });
+
+  test("looks up any line by code, leaving out unknown ones, with fare and operator", async () => {
+    const asked: string[] = [];
+    respond((url) => {
+      const code = new URL(url).searchParams.get("linha")!;
+      asked.push(code);
+      return Response.json({ linhas: code === "999" ? [] : [makeLine(new Date().getTime(), { codigo: code, tarifa: 6.35, consorcio: "NEXT" })] });
+    });
+    const res = await nearbyBusRoutes.handle(new Request("http://localhost/api/nearby-bus/lines?codes=287&codes=999"));
+    const body = (await res.json()) as { lines: { line: string; fare: number; operator: string }[] };
+    expect(asked).toEqual(["287", "999"]);
+    expect(body.lines).toMatchObject([{ line: "287", fare: 6.35, operator: "NEXT" }]);
+  });
+
+  test("validates the codes", async () => {
+    const call = (q: string) => nearbyBusRoutes.handle(new Request(`http://localhost/api/nearby-bus/lines?codes=${q}`));
+    expect((await call("a%20b")).status).toBe(422);
+    expect((await call("1,2,3,4,5,6,7,8,9,10,11")).status).toBe(422);
+    expect((await call("ok,a%20b")).status).toBe(422);
+  });
+});
+
+describe("line catalog", () => {
+  test("maps the EMTU list, caches it for a day and serves it on /catalog", async () => {
+    let url = "";
+    respond((u) => {
+      url = u;
+      return Response.json({ linhas: [{ codigo: "287", origem: "SANTO ANDRE (OESTE)", destino: "DIADEMA", sentido: "IDA" }] });
+    });
+    const res = await nearbyBusRoutes.handle(new Request("http://localhost/api/nearby-bus/catalog"));
+    expect(await res.json()).toEqual({ lines: [{ code: "287", origin: "SANTO ANDRE (OESTE)", destination: "DIADEMA" }] });
+    expect(url).toBe("https://www.emtu.sp.gov.br/servicos/webser2.asp?serv=linhas");
+    await emtu.fetchLineCatalog();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    const realNow = Date.now;
+    Date.now = () => realNow() + 25 * 3_600_000;
+    try {
+      await emtu.fetchLineCatalog();
+    } finally {
+      Date.now = realNow;
+    }
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  test("an empty body is an empty list; HTTP errors throw", async () => {
+    respond(() => Response.json({}));
+    expect(await emtu.fetchLineCatalog()).toEqual([]);
+    emtu.clearPortalCache();
+    fetchSpy.mockRestore();
+    respond(() => new Response("no", { status: 502 }));
+    await expect(emtu.fetchLineCatalog()).rejects.toThrow("502");
+  });
+});

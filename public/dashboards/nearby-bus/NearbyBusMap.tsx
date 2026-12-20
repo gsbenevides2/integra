@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Google Maps is loaded at runtime, without typings */
 import React, { useEffect, useRef, useState } from "react";
 
-import type { NearbyStop } from "@server/modules/nearby-bus/model";
+import type { LineOverview, NearbyStop } from "@server/modules/nearby-bus/model";
 
 import { etaLabel, lineColor } from "./format";
 
@@ -91,6 +91,9 @@ const MAP_STYLES = [
 ];
 
 const RING = "#030712";
+/** Lines added by hand share one color (violet, dataviz dark slot 7): past three hues a map
+ * cannot keep lines apart by color, so each carries its code as a label instead. */
+export const EXTRA_LINE_COLOR = "#9887ef";
 
 /** A round dot of a fixed pixel size, centred on its position. */
 function dot(
@@ -235,6 +238,7 @@ function shareAlong(path: any[], p: { lat: number; lng: number }) {
  * Draws `path` onto `poly` at an even pace (by distance, not by vertex), as if the route were being traced.
  */
 function traceRoute(poly: any, path: any[], delay: number, frames: number[]) {
+  if (path.length === 0) return; // a route without geometry: nothing to trace
   const pts = path.map((p) => [p.lat(), p.lng()] as const);
   const cos = Math.cos((pts[0]![0] * Math.PI) / 180);
   const cum = [0];
@@ -281,9 +285,13 @@ interface Props {
   stops: NearbyStop[];
   /** The live bus closest to arriving, highlighted and framed on the map. */
   nearest?: { line: string; vehicle: string; etaMin: number };
+  /** Lines added by hand: whole route and buses in service, wherever they are. */
+  lines?: LineOverview[];
 }
 
-export function NearbyBusMap({ apiKey, position, stops, nearest }: Props) {
+const NO_LINES: LineOverview[] = []; // a stable default: a fresh [] would redraw the map every render
+
+export function NearbyBusMap({ apiKey, position, stops, nearest, lines = NO_LINES }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<any>(undefined);
   const overlays = useRef<any[]>([]);
@@ -293,6 +301,17 @@ export function NearbyBusMap({ apiKey, position, stops, nearest }: Props) {
   const intro = useRef(true);
   const idle = useRef(false); // the base map has finished drawing for the first time
   const pending = useRef<(() => void)[]>([]);
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  // Leaving the page mid-intro: nothing may fire on a map that is gone.
+  useEffect(
+    () => () => {
+      clearTimeout(settle.current);
+      frames.current.forEach(cancelAnimationFrame);
+      pending.current = [];
+    },
+    [],
+  );
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -320,10 +339,10 @@ export function NearbyBusMap({ apiKey, position, stops, nearest }: Props) {
     if (created) {
       // The intro waits for the first `idle` (tiles drawn), otherwise it plays on a blank map.
       const go = () =>
-        setTimeout(() => {
+        (settle.current = setTimeout(() => {
           idle.current = true;
           pending.current.splice(0).forEach((fn) => fn());
-        }, SETTLE_MS);
+        }, SETTLE_MS));
       if (maps.event?.addListenerOnce)
         maps.event.addListenerOnce(map.current, "idle", go);
       else go();
@@ -411,19 +430,49 @@ export function NearbyBusMap({ apiKey, position, stops, nearest }: Props) {
         }
       }
     }
+    for (const line of lines) {
+      let labeled = false; // one code label per line: both directions mostly share the road
+      for (const r of line.routes) {
+        const path = maps.geometry.encoding.decodePath(r.path);
+        add(
+          new maps.Polyline({
+            map: map.current,
+            path,
+            strokeColor: EXTRA_LINE_COLOR,
+            strokeOpacity: 0.7,
+            strokeWeight: 3,
+          }),
+        );
+        path.forEach((p: any) => bounds.extend(p));
+        const middle = path[Math.floor(path.length / 2)];
+        if (middle && !labeled) {
+          labeled = true;
+          marker(
+            { lat: middle.lat(), lng: middle.lng() },
+            pill(line.line, EXTRA_LINE_COLOR),
+            5,
+            `Linha ${line.line}`,
+          );
+        }
+      }
+      for (const v of line.vehicles) {
+        marker(v, dot(14, EXTRA_LINE_COLOR, RING, 2), 6, `${line.line} · ônibus ${v.id}`);
+      }
+    }
+
     marker(position, dot(14, "#2b7fff", "#ffffff", 2), 20, "Você");
     const halo = dot(36, "#2b7fff", "#2b7fff", 0, 0.25);
     marker(position, halo, 19);
 
-    // Frame user + stop + nearest bus once, and again only when the nearest bus changes,
-    // so the 15 s polling never undoes the user's panning.
-    const key = nearest ? `${nearest.line}/${nearest.vehicle}` : "";
+    // Frame user + stop + nearest bus (+ added lines) once, and again only when the nearest bus
+    // or the added lines change, so the 15 s polling never undoes the user's panning.
+    const key = `${nearest ? `${nearest.line}/${nearest.vehicle}` : ""}|${lines.map((l) => l.line).join(",")}`;
     if (framedOn.current !== key) {
       framedOn.current = key;
       map.current.fitBounds(bounds, 64);
     }
     intro.current = false;
-  }, [ready, position, stops, nearest]);
+  }, [ready, position, stops, nearest, lines]);
 
   if (failed)
     return (

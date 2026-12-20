@@ -219,4 +219,50 @@ describe("NearbyBusMap", () => {
     render(<NearbyBusMap apiKey="k" position={position} stops={[stop()]} />);
     await waitFor(() => expect(paths.length).toBeGreaterThan(0), { timeout: 2500 });
   });
+
+  test("leaving before the intro starts cancels it", async () => {
+    (globalThis as any).google = fakeGoogle();
+    const { unmount } = render(<NearbyBusMap apiKey="k" position={position} stops={[stop()]} />);
+    await waitFor(() => expect(routes()).toHaveLength(1));
+    idleCallbacks.forEach((cb) => cb()); // settle pause starts...
+    unmount(); // ...and the page is gone before it ends
+    await new Promise((r) => setTimeout(r, 700));
+    expect(paths).toHaveLength(0);
+  });
+
+  test("a route without geometry is skipped, not traced", async () => {
+    const g = fakeGoogle();
+    const importLibrary = g.maps.importLibrary;
+    g.maps.importLibrary = async (name: string) => {
+      const lib: any = await importLibrary(name);
+      return name === "geometry" ? { ...lib, encoding: { decodePath: () => [] } } : lib;
+    };
+    (globalThis as any).google = g;
+    render(<NearbyBusMap apiKey="k" position={position} stops={[stop({ path: "" })]} />);
+    await waitFor(() => expect(routes()).toHaveLength(1));
+    idleCallbacks.forEach((cb) => cb());
+    await new Promise((r) => setTimeout(r, 700));
+    expect(paths).toHaveLength(0);
+  });
+
+  test("lines added by hand: whole route, one code label and their buses, reframing when the set changes", async () => {
+    (globalThis as any).google = fakeGoogle();
+    const added = (code: string) => ({
+      line: code, fare: null, operator: null, avgSpeedKmh: 0,
+      fleet: { active: 1, offRoute: 0, stale: 0 }, today: "weekday" as const,
+      vehicles: [{ id: "B7", direction: "ida" as const, lat: -23.7, lng: -46.5 }],
+      routes: (["ida", "volta"] as const).map((direction) => ({
+        direction, destination: "X", path: "p", next: null, schedule: { weekday: [], saturday: [], sunday: [] },
+      })),
+    });
+    const { rerender } = render(<NearbyBusMap apiKey="k" position={position} stops={[]} lines={[added("287")]} />);
+    await waitFor(() => expect(routes()).toHaveLength(2)); // both directions
+    expect(routes()[0]!.opts).toMatchObject({ strokeColor: "#9887ef" });
+    expect(markers.filter((m) => m.el.title === "Linha 287")).toHaveLength(1);
+    expect(markers.find((m) => m.el.title === "287 · ônibus B7")).toBeDefined();
+    expect(fitCalls).toBe(1);
+
+    rerender(<NearbyBusMap apiKey="k" position={position} stops={[]} lines={[added("287"), added("030")]} />);
+    await waitFor(() => expect(fitCalls).toBe(2));
+  });
 });

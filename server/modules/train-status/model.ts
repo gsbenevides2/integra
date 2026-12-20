@@ -1,5 +1,9 @@
 export type TrainLineStatus = "OK" | "WARNING" | "CRITICAL" | "UNKNOWN";
 
+/** Lines of the daily commute, by numeric code: 2 (Verde), 4 (Amarela), 9 (Esmeralda), 10 (Turquesa).
+ * The alarm watches them and the transport dashboard flags them. */
+export const MONITORED_LINE_CODES = [2, 4, 9, 10];
+
 export type TrainCompany = "metro" | "cptm" | "ccr" | "tic" | "liauni" | "trivia";
 
 export const COMPANY_NAMES: Record<TrainCompany, string> = {
@@ -45,3 +49,15 @@ export const TRAIN_LINES: TrainLineData[] = [
   { code: 15, color: "Prata", cssColor: "#C0C0C0", company: "metro" },
   { code: 17, color: "Ouro", cssColor: "#FFD700", company: "metro", normalSituations: ["diferenciada"] },
 ];
+
+export interface FailureSummary {
+  /** São Paulo dates (YYYY-MM-DD), oldest first. */
+  days: string[];
+  lines: {
+    lineCode: number;
+    /** Share (0–1) of checks with an incident per day, aligned with `days`; null when unchecked. */
+    byDay: (number | null)[];
+    /** Same share per hour of the day (0–23), over the whole period. */
+    byHour: (number | null)[];
+  }[];
+}

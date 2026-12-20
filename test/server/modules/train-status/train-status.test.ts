@@ -203,6 +203,24 @@ describe("TrainStatusService", () => {
     });
   });
 
+  test("failureSummary: per-day and per-hour incident share, null when unchecked", async () => {
+    const now = new Date("2026-12-20T15:00:00Z"); // 12:00 in São Paulo
+    fake.push([
+      { lineCode: 4, day: "2026-12-20", hour: 8, total: 4, incidents: 1 },
+      { lineCode: 4, day: "2026-12-20", hour: 9, total: 4, incidents: 3 },
+      { lineCode: 4, day: "2026-12-19", hour: 8, total: 2, incidents: 0 },
+    ]);
+    const summary = await TrainStatusService.failureSummary(7, now);
+    expect(summary.days).toEqual(["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"]);
+    const l4 = summary.lines.find((l) => l.lineCode === 4)!;
+    expect(l4.byDay).toEqual([null, null, null, null, null, 0, 0.5]);
+    expect(l4.byHour[8]).toBe(1 / 6);
+    expect(l4.byHour[9]).toBe(0.75);
+    expect(l4.byHour[0]).toBeNull();
+    expect(summary.lines.find((l) => l.lineCode === 1)!.byDay.every((v) => v === null)).toBe(true);
+    expect(fake.calls).toContain("groupBy");
+  });
+
   test("constructor", () => {
     expect(new (TrainStatusService as never as new () => object)()).toBeObject();
   });
@@ -222,6 +240,12 @@ describe("routes", () => {
     const res = await trainStatusRoutes.handle(new Request("http://localhost/api/train-status/refresh", { method: "POST" }));
     expect(await res.json()).toEqual({ ok: true });
     expect(fake.calls).toContain("values");
+  });
+  test("history summary: 7 days by default, 30 allowed, anything else rejected", async () => {
+    fake.push([], []);
+    expect((await (await call("/api/train-status/history/summary")).json()).days).toHaveLength(7);
+    expect((await (await call("/api/train-status/history/summary?days=30")).json()).days).toHaveLength(30);
+    expect((await call("/api/train-status/history/summary?days=12")).status).toBe(422);
   });
   test("history with and without before", async () => {
     fake.push([], []);

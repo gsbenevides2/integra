@@ -3,7 +3,9 @@ import { afterEach, beforeEach } from "bun:test";
 export interface ApiCall {
   method: string;
   path: string;
+  /** Last value of each parameter; `search` keeps repeated ones (`?a=1&a=2`). */
   query: Record<string, string>;
+  search: URLSearchParams;
   body: any;
 }
 
@@ -48,6 +50,7 @@ export function useApi(routes: Record<string, Handler>) {
       method: req.method,
       path: url.pathname,
       query: Object.fromEntries(url.searchParams),
+      search: url.searchParams,
       body: typeof body === "string" ? (body ? JSON.parse(body) : undefined) : body,
     };
     calls.push(call);

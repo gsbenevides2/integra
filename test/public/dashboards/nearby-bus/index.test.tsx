@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { fail, useApi } from "../../../helpers/dash-api";
 import { renderWithProviders } from "../../../helpers/public-render";
 
-const { NearbyBusDashboard, nearbyBusDashboard } = await import("@public/dashboards/nearby-bus/index");
+const { NearbyBusDashboard } = await import("@public/dashboards/nearby-bus/index");
 
 const stop = (over: object) => ({
   line: "381", direction: "volta", destination: "RIBEIRAO PIRES (TERMINAL RODOVIARIO)", otherEnd: "SUZANO (BARUEL)",
@@ -63,9 +63,7 @@ describe("NearbyBusDashboard", () => {
       ],
     };
     renderWithProviders(<NearbyBusDashboard />);
-    expect(nearbyBusDashboard.id).toBe("nearby-bus");
     screen.getByText("Buscando sua localização…");
-    fireEvent.click(screen.getByLabelText("Abrir menu"));
     await fix();
     await screen.findByText("Chegando");
     screen.getByText("4 min");

@@ -3,8 +3,10 @@
 Reverse-engineered routes from the **Motiva Trilhos** Android app (`br.com.grupoccr.viamobilidade`,
 v2.13.6), mapped by TLS interception on 2026-10-31 and re-verified standalone with `curl`. The
 next-train route is used by [`server/modules/motiva-trilhos`](../server/modules/motiva-trilhos) for a
-fixed personal commute (Luz↔Pinheiros on line 4-Amarela, Pinheiros↔Morumbi on line 9-Esmeralda); the
-rest are kept here for reference only.
+fixed personal commute (Luz↔Pinheiros on line 4-Amarela, Pinheiros↔Morumbi on line 9-Esmeralda) and,
+for every station of a line (line 5 has no `nextTrainCode`, so no forecast), by the "Transporte"
+dashboard, which also uses `home/alert` (general notice) and
+`lines/ccr-line/{lineId}` (stations, connections, size, fare). The rest are kept here for reference only.
 
 ## Host and authentication
 

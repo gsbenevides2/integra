@@ -1,14 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 
-import type { NearbyStop } from "@server/modules/nearby-bus/model";
-import {
-  DashboardData,
-  useGlobalDrawer,
-} from "@public/components/GlobalDrawerContext";
-import { IconButton } from "@public/components/IconButton";
+import type { LineOverview, NearbyStop } from "@server/modules/nearby-bus/model";
 import { useToast } from "@public/components/Toast";
 
-import { Bars3Icon, MapPinIcon } from "@heroicons/react/24/outline";
+import { MapPinIcon } from "@heroicons/react/24/outline";
 
 import { getNearbyBusEdenClient } from "./client";
 import { etaLabel, lineBranch, lineColor, placeName, streetName } from "./format";
@@ -98,20 +93,22 @@ function StopCard({ stop, isNearest }: { stop: NearbyStop; isNearest: boolean })
   );
 }
 
-const PLACES = {
+export const PLACES = {
   pena: { label: "Ponto da Pena", lat: -23.639141, lng: -46.322004 },
   terminal: { label: "Terminal Ribeirão Pires", lat: -23.712173, lng: -46.415905 },
 } as const;
 type Place = "auto" | keyof typeof PLACES;
 
-export function NearbyBusDashboard() {
+const NO_LINES: LineOverview[] = [];
+
+/** `extraLines`: lines added by hand in the timetable list, drawn whole on the map. */
+export function NearbyBusDashboard({ extraLines = NO_LINES }: { extraLines?: LineOverview[] }) {
   const [place, setPlace] = useState<Place>("auto");
   const [gps, setGps] = useState<Position>();
   const [geoError, setGeoError] = useState<string>();
   const [stops, setStops] = useState<NearbyStop[]>();
   const [mapKey, setMapKey] = useState<string>();
   const { showToast } = useToast();
-  const globalDrawer = useGlobalDrawer();
 
   useEffect(() => {
     getNearbyBusEdenClient()
@@ -162,17 +159,10 @@ export function NearbyBusDashboard() {
   }, [lat, lng, fetchStops]);
 
   const nearest = stops && nearestBus(stops);
-  const showMap = Boolean(mapKey && position && stops && stops.length > 0);
+  const showMap = Boolean(mapKey && position && stops && (stops.length > 0 || extraLines.length > 0));
 
   return (
-    <div className="flex flex-col gap-3 p-3">
-      <div className="flex items-center gap-2">
-        <IconButton onClick={() => globalDrawer.setIsOpen(true)} aria-label="Abrir menu">
-          <Bars3Icon className="size-5" />
-        </IconButton>
-        <h1 className="text-xl">Ônibus perto de mim</h1>
-      </div>
-
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
         {(["auto", "pena", "terminal"] as const).map((id) => (
           <button
@@ -201,7 +191,7 @@ export function NearbyBusDashboard() {
         <p className="text-mist-200">{geoError}</p>
       ) : !stops ? (
         <p className="text-mist-400">Buscando sua localização…</p>
-      ) : stops.length === 0 ? (
+      ) : stops.length === 0 && !showMap ? (
         <div className="flex flex-col items-center gap-2 py-16 text-center">
           <MapPinIcon className="size-10 text-mist-500" />
           <p className="text-mist-200">Nenhum ponto das linhas 381 e 215 por perto</p>
@@ -218,10 +208,18 @@ export function NearbyBusDashboard() {
               h-80
               lg:sticky lg:top-3 lg:h-[calc(100dvh-6rem)]
             ">
-              <NearbyBusMap key={place} apiKey={mapKey!} position={position!} stops={stops} nearest={nearest} />
+              <NearbyBusMap
+                key={place}
+                apiKey={mapKey!}
+                position={position!}
+                stops={stops}
+                nearest={nearest}
+                lines={extraLines}
+              />
             </div>
           )}
           <div className="flex stagger-in flex-col gap-2">
+            {stops.length === 0 && <p className="text-mist-300">Nenhum ponto das linhas 381 e 215 por perto</p>}
             {stops.map((s) => (
               <StopCard
                 key={`${s.line}-${s.direction}`}
@@ -235,10 +233,3 @@ export function NearbyBusDashboard() {
     </div>
   );
 }
-
-export const nearbyBusDashboard: DashboardData = {
-  id: "nearby-bus",
-  content: NearbyBusDashboard,
-  icon: MapPinIcon,
-  name: "Ônibus perto",
-};
