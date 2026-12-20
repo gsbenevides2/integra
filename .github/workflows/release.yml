@@ -11,6 +11,12 @@ permissions:
   contents: write
   packages: write
 
+# Duas releases seguidas não rodam juntas: a segunda espera (sem cancelar a primeira, que
+# publica imagem e tag) e já encontra o cache de camadas que a primeira gravou.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   prepare-release:
     runs-on: ubuntu-latest
@@ -98,5 +104,12 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=integra
-          cache-to: type=gha,scope=integra,mode=max
+          # O cache do GHA é o que os PRs leem, mas expira após 7 dias sem uso e pode ser
+          # expulso pelo limite de 10 GB. O do registry (tag buildcache no ghcr) não expira,
+          # então uma release depois de semanas sem build ainda reaproveita as camadas.
+          cache-from: |
+            type=gha,scope=integra
+            type=registry,ref=ghcr.io/${{ steps.meta.outputs.image }}:buildcache
+          cache-to: |
+            type=gha,scope=integra,mode=max
+            type=registry,ref=ghcr.io/${{ steps.meta.outputs.image }}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true

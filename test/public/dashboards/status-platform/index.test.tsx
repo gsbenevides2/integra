@@ -7,6 +7,7 @@ import { afterAll, afterEach, describe, expect, mock, spyOn, test } from "bun:te
 
 import { fail, fakeRecharts, malformed, useApi } from "../../../helpers/dash-api";
 import { renderWithProviders } from "../../../helpers/public-render";
+import { pick } from "../../../helpers/select";
 
 const realRecharts = { ...(await import("recharts")) };
 mock.module("recharts", () => fakeRecharts(React));
@@ -71,9 +72,7 @@ afterEach(() => {
 });
 
 const field = (label: string) =>
-  screen.getByText(label).parentElement!.querySelector("input,select") as
-    | HTMLInputElement
-    | HTMLSelectElement;
+  screen.getByText(label).parentElement!.querySelector("input") as HTMLInputElement;
 const submit = () => fireEvent.submit(screen.getByText("Salvar").closest("form")!);
 const ctrlBtns = (card: string) =>
   Array.from(screen.getByText(card).closest(".cursor-pointer")!.querySelectorAll("button"));
@@ -127,12 +126,11 @@ describe("StatusPlatformDashboard", () => {
     field("Nome").value = "N";
     submit();
     await screen.findByText("Informe o tipo");
-    field("Tipo").value = PLATFORMS[0];
+    pick(screen.getByLabelText("Tipo"), PLATFORMS[0]);
     submit();
     await screen.findByText("Informe a URL");
-    // inject an option the app does not know about
-    const select = field("Tipo") as HTMLSelectElement;
-    select.add(Object.assign(document.createElement("option"), { value: "bogus", text: "bogus" }));
+    // the form posts a type the app does not know about
+    const select = document.querySelector<HTMLInputElement>("input[name=type]")!;
     select.value = "bogus";
     field("URL").value = "https://n.test";
     submit();
@@ -145,7 +143,7 @@ describe("StatusPlatformDashboard", () => {
     writeFail = true;
     fireEvent.click(screen.getAllByText("Adicionar plataforma")[0]!.closest("button")!);
     field("Nome").value = "N";
-    field("Tipo").value = PLATFORMS[0];
+    pick(screen.getByLabelText("Tipo"), PLATFORMS[0]);
     field("URL").value = "u";
     submit();
     await screen.findByText("Falha ao salvar");
@@ -171,9 +169,9 @@ describe("StatusPlatformDashboard", () => {
     fireEvent.click(screen.getAllByText("Adicionar plataforma")[0]!.closest("button")!);
     field("Nome").value = "N";
     field("URL").value = "https://n.test";
-    fireEvent.change(field("Tipo"), { target: { value: "wake" } });
+    pick(screen.getByLabelText("Tipo"), "wake");
     fireEvent.click(screen.getByLabelText(/Ignorar erros/));
-    fireEvent.change(field("Tipo"), { target: { value: "shopify" } });
+    pick(screen.getByLabelText("Tipo"), "shopify");
     expect(screen.queryByLabelText(/Ignorar erros/)).toBeNull();
     submit();
     await screen.findByText("Plataforma salva");

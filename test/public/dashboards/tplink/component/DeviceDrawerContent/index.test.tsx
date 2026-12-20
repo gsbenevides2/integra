@@ -7,6 +7,7 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import { fail, useApi } from "../../../../../helpers/dash-api";
 import { renderWithProviders } from "../../../../../helpers/public-render";
+import { pick } from "../../../../../helpers/select";
 
 const iface = (id: string) => ({
   id, name: `if-${id}`, mac: "aa:bb", ip: "1.2.3.4", deviceId: "d", reservedIp: false, allowList: true,
@@ -46,7 +47,7 @@ describe("DeviceDrawerContent", () => {
     renderWithProviders(<DeviceDrawerContent device={dev()} onChanged={onChanged} />);
     expect(screen.getByText("Carregando histórico...")).toBeTruthy();
     await screen.findByText("50% conectado no período");
-    expect(screen.getByText("Cliente", { selector: "span" })).toBeTruthy();
+    expect(screen.getByText("Cliente", { selector: "span:not([data-select-value])" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("switch", { name: "IP fixo" }));
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
@@ -94,9 +95,10 @@ describe("DeviceDrawerContent", () => {
     );
     await screen.findByText("Sem histórico de conexão no período.");
     expect(screen.getByText("Controlador")).toBeTruthy();
-    expect(screen.getByText("Roteador", { selector: "span" })).toBeTruthy();
+    expect(screen.getByText("Roteador", { selector: "span:not([data-select-value])" })).toBeTruthy();
     expect(screen.getByText("Interface do controlador não pode ser editada.")).toBeTruthy();
-    expect(screen.queryByRole("switch")).toBeNull();
+    // the only switch is the controller flag in the edit form: no interface can be toggled
+    expect(screen.getAllByRole("switch")).toHaveLength(1);
     expect(screen.queryByText("Adicionar interface")).toBeNull();
   });
 
@@ -128,7 +130,7 @@ describe("DeviceDrawerContent", () => {
     await screen.findByText("Preencha nome e marca");
 
     fireEvent.change(nameField, { target: { value: "Novo nome" } });
-    fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "router" } });
+    pick(screen.getByLabelText("Tipo"), "router");
     fireEvent.click(screen.getByLabelText("Este roteador é o controlador"));
     putDeviceFail = true;
     fireEvent.click(screen.getByText("Salvar dispositivo"));
@@ -143,7 +145,7 @@ describe("DeviceDrawerContent", () => {
     });
     expect(onChanged).toHaveBeenCalled();
     // a client never carries the controller flag
-    fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "client" } });
+    pick(screen.getByLabelText("Tipo"), "client");
     fireEvent.click(screen.getByText("Salvar dispositivo"));
     await waitFor(() =>
       expect(calls.filter((c) => c.method === "PUT" && c.path.endsWith("/devices/d")).at(-1)!.body).toMatchObject({

@@ -76,9 +76,9 @@ export function GoogleAccountsDashboard() {
         <a
           href="/api/google/oauth/start"
           className="
-            flex cursor-pointer items-center gap-1 rounded-md bg-mist-900 px-3
-            py-1.5 text-sm transition-colors
-            hover:bg-mist-600
+            flex cursor-pointer items-center gap-1 rounded-md bg-mist-600 px-3
+            py-1.5 text-sm font-medium text-white transition-colors
+            hover:bg-mist-500
           "
         >
           <PlusIcon className="size-4" /> Adicionar conta

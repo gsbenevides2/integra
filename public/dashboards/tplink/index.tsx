@@ -11,6 +11,7 @@ import { IconButton } from "@public/components/IconButton";
 import { Input } from "@public/components/Input";
 import { Modal } from "@public/components/Modal";
 import { Select } from "@public/components/Select";
+import { Switch } from "@public/components/Switch";
 import { useToast } from "@public/components/Toast";
 
 import {
@@ -154,7 +155,7 @@ function NewDeviceForm({
         <Select
           label="Tipo"
           value={type}
-          onChange={(e) => setType(e.target.value as "router" | "client")}
+          onChange={(value) => setType(value as "router" | "client")}
           options={[
             { label: "Cliente", value: "client" },
             { label: "Roteador", value: "router" },
@@ -169,14 +170,7 @@ function NewDeviceForm({
           />
         )}
         {type === "router" && (
-          <label className="flex items-center gap-2 text-xs text-mist-300">
-            <input
-              type="checkbox"
-              checked={isController}
-              onChange={(e) => setIsController(e.target.checked)}
-            />
-            Este roteador é o controlador
-          </label>
+          <Switch label="Este roteador é o controlador" checked={isController} onChange={setIsController} />
         )}
       </div>
       <div className="flex justify-end gap-2">

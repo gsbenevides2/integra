@@ -5,6 +5,7 @@ import { ApplyPresetModal } from "@public/dashboards/tuya/component/ApplyPresetM
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 
+import { pick } from "../../../../../helpers/select";
 import { fail, mockTuyaFetch } from "../../../../../helpers/tuya-fetch";
 import { btn, device, preset } from "../../../../../helpers/tuya-fixtures";
 import { renderTuya } from "../../../../../helpers/tuya-render";
@@ -21,7 +22,7 @@ test("applies to the chosen lamp", async () => {
   m = mockTuyaFetch({ "POST /api/tuya/presets/p1/apply": () => ({ ok: true }) });
   const onClose = mock(() => {});
   renderTuya(<ApplyPresetModal preset={preset()} devices={devices} onClose={onClose} />);
-  fireEvent.change(screen.getByRole("combobox"), { target: { value: "b" } });
+  pick(screen.getByRole("combobox"), "b");
   fireEvent.click(screen.getByText("Aplicar"));
   await screen.findByText('"Leitura" aplicado');
   expect(m.calls[0]!.body).toEqual({ deviceId: "b" });

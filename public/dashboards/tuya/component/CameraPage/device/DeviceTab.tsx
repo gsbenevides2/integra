@@ -268,7 +268,7 @@ export function DeviceTab({ name }: { name: string }) {
 
       <Modal isOpen={!!dialog} onClose={() => setDialog(undefined)} title={dialog ? `${DIALOG_TITLES[dialog]}: ${camera.name}` : ""}>
         {dialog === "credentials" && <CredentialsForm camera={camera} onClose={closeDialog} />}
-        {dialog === "network" && <NetworkSettingsForm camera={camera} onClose={closeDialog} />}
+        {dialog === "network" && d && <NetworkSettingsForm camera={camera} d={d} onClose={closeDialog} />}
         {dialog === "recordings" && <RecordingsList camera={camera} />}
         {dialog === "raw" && <pre className="
           max-h-[70vh] overflow-auto text-xs whitespace-pre-wrap

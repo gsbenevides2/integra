@@ -6,9 +6,9 @@
     "semantic_hash": ""
   },
   ".github/workflows/release/docker-meta.sh": {
-    "mtime": 1796350737.594621,
-    "seen": 1797180566.305867,
-    "ast_hash": "90e29af6739181034db2a8415d1a9a28",
+    "mtime": 1797784802.7060926,
+    "seen": 1797789774.511018,
+    "ast_hash": "f707984e2092225928b991ffd14853c7",
     "semantic_hash": ""
   },
   ".github/workflows/release/prepare-release.sh": {
@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "package.json": {
-    "mtime": 1797777578.0185845,
-    "seen": 1797779519.966984,
-    "ast_hash": "b619f7a732ff42fb6c091ef5c8521511",
+    "mtime": 1797784504.7219756,
+    "seen": 1797789774.5110989,
+    "ast_hash": "d35b78854ea3681ba7d22381512cc637",
     "semantic_hash": ""
   },
   "public/cloudflareBypass.ts": {
@@ -60,15 +60,15 @@
     "semantic_hash": ""
   },
   "public/components/Button.tsx": {
-    "mtime": 1792294031.8843508,
-    "seen": 1797180566.305872,
-    "ast_hash": "fc0cae58642a1e817a2e223cc28f58a9",
+    "mtime": 1797790644.5371945,
+    "seen": 1797791046.719883,
+    "ast_hash": "37b360df693fce4ccf62e317eef6ed96",
     "semantic_hash": ""
   },
   "public/components/Confirm.tsx": {
-    "mtime": 1794161210.5169878,
-    "seen": 1797180566.305873,
-    "ast_hash": "b2ac7ce288ac79cec07780ed8ec9e1cc",
+    "mtime": 1797789438.9505007,
+    "seen": 1797789774.511124,
+    "ast_hash": "1ff41baf7848012da4dd2ea1793363fd",
     "semantic_hash": ""
   },
   "public/components/ConfirmContext.tsx": {
@@ -144,9 +144,9 @@
     "semantic_hash": ""
   },
   "public/components/Select.tsx": {
-    "mtime": 1792285961.7701063,
-    "seen": 1797180566.30588,
-    "ast_hash": "b2b141a236ee65fd945a3a71065fd9ce",
+    "mtime": 1797790525.0639307,
+    "seen": 1797791046.720106,
+    "ast_hash": "f8fa9f47ffde1321864c6f197ba41043",
     "semantic_hash": ""
   },
   "public/components/Slider.tsx": {
@@ -330,9 +330,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/google-accounts/index.tsx": {
-    "mtime": 1796350737.5977252,
-    "seen": 1797180566.305894,
-    "ast_hash": "2007c005c4090edcd929f0d5c9b7bbff",
+    "mtime": 1797790026.2524664,
+    "seen": 1797791046.7206552,
+    "ast_hash": "e7afaebbc5b602ee1e722079c1ff8968",
     "semantic_hash": ""
   },
   "public/dashboards/motiva-trilhos/client.ts": {
@@ -348,9 +348,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/nearby-bus/NearbyBusMap.tsx": {
-    "mtime": 1793411864.823182,
-    "seen": 1797180566.3058949,
-    "ast_hash": "0c1d6ed10d9cd6afdf286e36617a2de1",
+    "mtime": 1797790987.0361354,
+    "seen": 1797791046.720692,
+    "ast_hash": "fa57363505da7901ab6feec894c053d9",
     "semantic_hash": ""
   },
   "public/dashboards/nearby-bus/client.ts": {
@@ -450,9 +450,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/status-platform/component/PlatformFormModal/index.tsx": {
-    "mtime": 1797175312.2596838,
-    "seen": 1797180566.305902,
-    "ast_hash": "38c65ad27b450d5fe45362e737b16b76",
+    "mtime": 1797790164.3786852,
+    "seen": 1797791046.721036,
+    "ast_hash": "c8a15377991461eb091181a983260b5e",
     "semantic_hash": ""
   },
   "public/dashboards/status-platform/index.tsx": {
@@ -474,9 +474,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/tplink/component/DeviceDrawerContent/index.tsx": {
-    "mtime": 1797782833.8116238,
-    "seen": 1797782909.6513321,
-    "ast_hash": "2412c4c76ff36d7fb1867b45e21c31bf",
+    "mtime": 1797790260.7081008,
+    "seen": 1797791046.721091,
+    "ast_hash": "0627553c6643754fe7af494ff46ae4ae",
     "semantic_hash": ""
   },
   "public/dashboards/tplink/component/DeviceHistoryChart/index.tsx": {
@@ -498,15 +498,15 @@
     "semantic_hash": ""
   },
   "public/dashboards/tplink/component/UnregisteredDevices/index.tsx": {
-    "mtime": 1794161210.5231237,
-    "seen": 1797180566.3059049,
-    "ast_hash": "c26bc43161765c7b0ae6cafd7ba064ed",
+    "mtime": 1797790164.378585,
+    "seen": 1797791046.721246,
+    "ast_hash": "c5751af04c7d80aff9355a4dd6c31447",
     "semantic_hash": ""
   },
   "public/dashboards/tplink/index.tsx": {
-    "mtime": 1797783176.3751113,
-    "seen": 1797783229.56957,
-    "ast_hash": "ff6c0600a071486af1a63182a47895a6",
+    "mtime": 1797790164.3775487,
+    "seen": 1797791046.721247,
+    "ast_hash": "0fceb96212e540440e2c8033a9edb7a9",
     "semantic_hash": ""
   },
   "public/dashboards/train-status/client.ts": {
@@ -552,9 +552,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/tuya/component/ApplyPresetModal/index.tsx": {
-    "mtime": 1792285961.7754035,
-    "seen": 1797180566.30591,
-    "ast_hash": "adc27a55bc19deecba0e9ea08e9809d5",
+    "mtime": 1797790164.3770955,
+    "seen": 1797791046.721386,
+    "ast_hash": "11f1b91bb91fa2c75ef302d85f6d8c1e",
     "semantic_hash": ""
   },
   "public/dashboards/tuya/component/CameraCard/index.tsx": {
@@ -570,9 +570,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/tuya/component/CameraPage/EventsTab.tsx": {
-    "mtime": 1797780809.200078,
-    "seen": 1797781116.902257,
-    "ast_hash": "c59d02fcfc138b346c54a701d0754dfd",
+    "mtime": 1797790201.1348298,
+    "seen": 1797791046.721431,
+    "ast_hash": "1e440a474705e255b4ec311a78d81cea",
     "semantic_hash": ""
   },
   "public/dashboards/tuya/component/CameraPage/HistoryTab.tsx": {
@@ -606,9 +606,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/tuya/component/CameraPage/device/DeviceTab.tsx": {
-    "mtime": 1797776802.370105,
-    "seen": 1797779519.9697878,
-    "ast_hash": "da22aa8af1ed0c8875dfb5afbd4845e2",
+    "mtime": 1797789690.8358717,
+    "seen": 1797789774.512488,
+    "ast_hash": "06df1771b7ec4c25ddb03db7938c803a",
     "semantic_hash": ""
   },
   "public/dashboards/tuya/component/CameraPage/device/client.ts": {
@@ -618,15 +618,15 @@
     "semantic_hash": ""
   },
   "public/dashboards/tuya/component/CameraPage/device/describe.ts": {
-    "mtime": 1797187158.9901278,
-    "seen": 1797187746.5553331,
-    "ast_hash": "80abaa4eda4e25ae3593ed16f3937e4b",
+    "mtime": 1797789685.8276477,
+    "seen": 1797789774.512523,
+    "ast_hash": "cfa7140e1afe884b655741115023730c",
     "semantic_hash": ""
   },
   "public/dashboards/tuya/component/CameraPage/device/forms.tsx": {
-    "mtime": 1797776802.3708885,
-    "seen": 1797779519.96986,
-    "ast_hash": "bcd469a364048b33e04864db3ecae8ea",
+    "mtime": 1797790164.3774023,
+    "seen": 1797791046.721645,
+    "ast_hash": "923a7407b389345f2dc1241e348155ac",
     "semantic_hash": ""
   },
   "public/dashboards/tuya/component/CameraPage/index.tsx": {
@@ -666,9 +666,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/tuya/component/NewDeviceForm/index.tsx": {
-    "mtime": 1794161210.5286336,
-    "seen": 1797180566.305918,
-    "ast_hash": "cea552061578c0c733fc435e1e9566b3",
+    "mtime": 1797790164.3767905,
+    "seen": 1797791046.7217898,
+    "ast_hash": "26e8f72405d2080a6c24f38ea08d364c",
     "semantic_hash": ""
   },
   "public/dashboards/tuya/component/NewPresetForm/index.tsx": {
@@ -684,9 +684,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/tuya/component/PresetCard/index.tsx": {
-    "mtime": 1797780809.1999161,
-    "seen": 1797781116.902844,
-    "ast_hash": "7dad49420774832d7ca7fb41d8715c63",
+    "mtime": 1797790644.537278,
+    "seen": 1797791046.721833,
+    "ast_hash": "b847bca4ee765521d73cdf8a4689d249",
     "semantic_hash": ""
   },
   "public/dashboards/tuya/component/PresetDrawerContent/index.tsx": {
@@ -936,9 +936,9 @@
     "semantic_hash": ""
   },
   "server/index.ts": {
-    "mtime": 1797776890.9810019,
-    "seen": 1797779519.97129,
-    "ast_hash": "7c5da5e76ece3e15770be07d00c0b077",
+    "mtime": 1797784292.4118125,
+    "seen": 1797784411.133062,
+    "ast_hash": "2a4c240e82d6087ea3992eb74f9a97ec",
     "semantic_hash": ""
   },
   "server/instrumentation/instrumentDb.ts": {
@@ -1200,15 +1200,15 @@
     "semantic_hash": ""
   },
   "server/modules/cameras/index.ts": {
-    "mtime": 1797776802.3713064,
-    "seen": 1797779519.972545,
-    "ast_hash": "f2f0e00e3afc7a4043da0f535857de33",
+    "mtime": 1797789685.8271601,
+    "seen": 1797789774.5138612,
+    "ast_hash": "8e0e8e0677fa6bc7756a584ecfe30b4e",
     "semantic_hash": ""
   },
   "server/modules/cameras/model.ts": {
-    "mtime": 1797776802.3716378,
-    "seen": 1797779519.972547,
-    "ast_hash": "4951b5cd103565ae5e1f55b829f87661",
+    "mtime": 1797789685.8265295,
+    "seen": 1797789774.513862,
+    "ast_hash": "aa1b10b79e89651fa03d230d0a591c95",
     "semantic_hash": ""
   },
   "server/modules/cameras/service/alarms.ts": {
@@ -1218,9 +1218,9 @@
     "semantic_hash": ""
   },
   "server/modules/cameras/service/devices.ts": {
-    "mtime": 1797183248.6845348,
-    "seen": 1797184552.8300369,
-    "ast_hash": "11b31b12c2063cae78cba38944514041",
+    "mtime": 1797789685.8268886,
+    "seen": 1797789774.513878,
+    "ast_hash": "cbcd43f546681dc174c76b67a8574234",
     "semantic_hash": ""
   },
   "server/modules/cameras/service/discovery.ts": {
@@ -1926,9 +1926,9 @@
     "semantic_hash": ""
   },
   "test/helpers/tuya-fixtures.ts": {
-    "mtime": 1792285961.7931733,
-    "seen": 1797180566.3060071,
-    "ast_hash": "50585118845dae0c1a5ac6a1a0601379",
+    "mtime": 1797790788.703788,
+    "seen": 1797791046.725625,
+    "ast_hash": "1f879c6ae96f40f9a8eddaaebebeb19d",
     "semantic_hash": ""
   },
   "test/helpers/tuya-recharts.tsx": {
@@ -2040,9 +2040,9 @@
     "semantic_hash": ""
   },
   "test/public/components/simple.test.tsx": {
-    "mtime": 1794161210.5357137,
-    "seen": 1797180566.306016,
-    "ast_hash": "981fc20effee62950f9b2133c573a8eb",
+    "mtime": 1797790468.0147347,
+    "seen": 1797791046.725945,
+    "ast_hash": "7b29df08202696f83489a60ef50356be",
     "semantic_hash": ""
   },
   "test/public/components/sliders.test.tsx": {
@@ -2082,15 +2082,15 @@
     "semantic_hash": ""
   },
   "test/public/dashboards/nearby-bus/NearbyBusMap.test.tsx": {
-    "mtime": 1793412028.5783715,
-    "seen": 1797180566.306019,
-    "ast_hash": "ad64e948550a6e8c4b7ac1a1f7970874",
+    "mtime": 1797790874.5221286,
+    "seen": 1797791046.726078,
+    "ast_hash": "95c6bec0364c61bd8602ea08ac9323a7",
     "semantic_hash": ""
   },
   "test/public/dashboards/nearby-bus/index.test.tsx": {
-    "mtime": 1793414117.239957,
-    "seen": 1797180566.30602,
-    "ast_hash": "9928169ccf0941b6a3e53ec191c4be84",
+    "mtime": 1797790913.96214,
+    "seen": 1797791046.726079,
+    "ast_hash": "ad8f55998de244e7e5a76a225477e3cd",
     "semantic_hash": ""
   },
   "test/public/dashboards/permissions/index.test.tsx": {
@@ -2106,27 +2106,27 @@
     "semantic_hash": ""
   },
   "test/public/dashboards/status-platform/index.test.tsx": {
-    "mtime": 1797175312.2622566,
-    "seen": 1797180566.3060212,
-    "ast_hash": "c3b9cfe52b0338faeb8f68dea1d33825",
+    "mtime": 1797790501.1092165,
+    "seen": 1797791046.7261188,
+    "ast_hash": "0c5865c6f0638837a06cb923f6bfd23f",
     "semantic_hash": ""
   },
   "test/public/dashboards/tplink/component/DeviceDrawerContent/index.test.tsx": {
-    "mtime": 1797782833.8736894,
-    "seen": 1797782909.659372,
-    "ast_hash": "37f44aa7a7d68af101c1e5996a19f65b",
+    "mtime": 1797790585.1472256,
+    "seen": 1797791046.72612,
+    "ast_hash": "6ae34be01a275a886b7a0d2589736942",
     "semantic_hash": ""
   },
   "test/public/dashboards/tplink/component/UnregisteredDevices/index.test.tsx": {
-    "mtime": 1792285961.7953775,
-    "seen": 1797180566.306022,
-    "ast_hash": "e53af850e94dd7b972c52349af424346",
+    "mtime": 1797790490.2916842,
+    "seen": 1797791046.7261708,
+    "ast_hash": "d4a9fe184afb7be038eb05750a332d5f",
     "semantic_hash": ""
   },
   "test/public/dashboards/tplink/index.test.tsx": {
-    "mtime": 1797782267.0059586,
-    "seen": 1797782333.435553,
-    "ast_hash": "9769838b88be521713963885a79dfe31",
+    "mtime": 1797790600.6554565,
+    "seen": 1797791046.726172,
+    "ast_hash": "257d365e865c9f0a9f09a852c34826f6",
     "semantic_hash": ""
   },
   "test/public/dashboards/train-status/index.test.tsx": {
@@ -2142,9 +2142,9 @@
     "semantic_hash": ""
   },
   "test/public/dashboards/tuya/component/ApplyPresetModal/index.test.tsx": {
-    "mtime": 1792285961.7958665,
-    "seen": 1797180566.3060238,
-    "ast_hash": "1754b449f80e7aab5978bb67d8e6293c",
+    "mtime": 1797790354.9387002,
+    "seen": 1797791046.726212,
+    "ast_hash": "a7c9d5a6ac33495e6a2b5ad5289e1564",
     "semantic_hash": ""
   },
   "test/public/dashboards/tuya/component/CameraCard/index.test.tsx": {
@@ -2172,21 +2172,21 @@
     "semantic_hash": ""
   },
   "test/public/dashboards/tuya/component/CameraPage/device/DeviceTab.test.tsx": {
-    "mtime": 1797776802.3734643,
-    "seen": 1797779519.976971,
-    "ast_hash": "e2aca39aa20ce61a2d1c3d8fda87e6d2",
+    "mtime": 1797790962.2990968,
+    "seen": 1797791046.726327,
+    "ast_hash": "1bbc6407607902088a23acbae70881ff",
     "semantic_hash": ""
   },
   "test/public/dashboards/tuya/component/CameraPage/device/describe.test.ts": {
-    "mtime": 1797187158.99457,
-    "seen": 1797187746.558992,
-    "ast_hash": "8285c82dd8b2b6acb06b493f628d11de",
+    "mtime": 1797789712.8461647,
+    "seen": 1797789774.516546,
+    "ast_hash": "7393d61c8bf3701b1b92769520861e2b",
     "semantic_hash": ""
   },
   "test/public/dashboards/tuya/component/CameraPage/index.test.tsx": {
-    "mtime": 1797187158.9950132,
-    "seen": 1797187746.558992,
-    "ast_hash": "305f95baf918c8855216b055d498c072",
+    "mtime": 1797790354.9387,
+    "seen": 1797791046.726378,
+    "ast_hash": "ce5c5aa78d212e921fc312785c283768",
     "semantic_hash": ""
   },
   "test/public/dashboards/tuya/component/DeviceCard/index.test.tsx": {
@@ -2220,9 +2220,9 @@
     "semantic_hash": ""
   },
   "test/public/dashboards/tuya/component/NewDeviceForm/index.test.tsx": {
-    "mtime": 1794161210.539156,
-    "seen": 1797180566.306029,
-    "ast_hash": "ab5654ee015ab6a06e8ff4751c1481c5",
+    "mtime": 1797790354.9386997,
+    "seen": 1797791046.726511,
+    "ast_hash": "0380982577c38be77f079618cce45a17",
     "semantic_hash": ""
   },
   "test/public/dashboards/tuya/component/NewPresetForm/index.test.tsx": {
@@ -2280,9 +2280,9 @@
     "semantic_hash": ""
   },
   "test/public/dashboards/tuya/index.test.tsx": {
-    "mtime": 1797781761.3214376,
-    "seen": 1797782333.436404,
-    "ast_hash": "6b2e036cba6dc218ba56c0eb6a92e401",
+    "mtime": 1797790763.225432,
+    "seen": 1797791046.726711,
+    "ast_hash": "fa506ac3fab44e52c7afdb6ce7820571",
     "semantic_hash": ""
   },
   "test/public/dashboards/tuya/lampColor.test.ts": {
@@ -2339,12 +2339,6 @@
     "ast_hash": "5efe9acbd2566ce14c60540e4615f760",
     "semantic_hash": ""
   },
-  "test/scripts/devLocal.test.ts": {
-    "mtime": 1794161210.5407903,
-    "seen": 1797180566.306038,
-    "ast_hash": "e91c092cff745068eec25e948ba116e4",
-    "semantic_hash": ""
-  },
   "test/server/cron.test.ts": {
     "mtime": 1797783424.0359516,
     "seen": 1797783546.924756,
@@ -2370,9 +2364,9 @@
     "semantic_hash": ""
   },
   "test/server/index.test.ts": {
-    "mtime": 1797179659.0376155,
-    "seen": 1797180566.30604,
-    "ast_hash": "edddb6260f3e3cc791209c62b9d7952b",
+    "mtime": 1797784285.9146285,
+    "seen": 1797784411.140078,
+    "ast_hash": "19df71bfd90fa1cd0d5557bd89dc41a5",
     "semantic_hash": ""
   },
   "test/server/instrumentation/instrumentDb.test.ts": {
@@ -2562,9 +2556,9 @@
     "semantic_hash": ""
   },
   "test/server/modules/cameras/index.test.ts": {
-    "mtime": 1797776802.3740737,
-    "seen": 1797779519.9788291,
-    "ast_hash": "f3659e1b1d21f5c4e19e5437d2d623e2",
+    "mtime": 1797789695.0856726,
+    "seen": 1797789774.517458,
+    "ast_hash": "3fbb16d1a975169646c2eac383d1f3fc",
     "semantic_hash": ""
   },
   "test/server/modules/cameras/service/alarms.test.ts": {
@@ -2574,9 +2568,9 @@
     "semantic_hash": ""
   },
   "test/server/modules/cameras/service/devices.test.ts": {
-    "mtime": 1797183248.686453,
-    "seen": 1797184552.832939,
-    "ast_hash": "bf1d0ed55832c4b2cdc56bb2df409b1b",
+    "mtime": 1797789699.7116327,
+    "seen": 1797789774.5174751,
+    "ast_hash": "9383e95d4fc5b79d9f101384b8b23fb2",
     "semantic_hash": ""
   },
   "test/server/modules/cameras/service/discovery.test.ts": {
@@ -2622,9 +2616,9 @@
     "semantic_hash": ""
   },
   "test/server/modules/crons/crons.test.ts": {
-    "mtime": 1797783413.102539,
-    "seen": 1797783546.926186,
-    "ast_hash": "bdf55b56410dc699acecc13064de331e",
+    "mtime": 1797783552.3419151,
+    "seen": 1797784411.141212,
+    "ast_hash": "d706afb2a99e6d08d8f2ac6649e34138",
     "semantic_hash": ""
   },
   "test/server/modules/frigate/index.test.ts": {
@@ -2964,15 +2958,15 @@
     "semantic_hash": ""
   },
   ".github/workflows/pr.yml": {
-    "mtime": 1796350737.5944767,
-    "seen": 1797180566.306082,
-    "ast_hash": "1545635b06b1d4e66c9ecb0730457b45",
+    "mtime": 1797784724.546088,
+    "seen": 1797789774.518603,
+    "ast_hash": "05666388de25a5475b3cb0ee0c50a594",
     "semantic_hash": ""
   },
   ".github/workflows/release.yml": {
-    "mtime": 1796350737.5945694,
-    "seen": 1797180566.306082,
-    "ast_hash": "ee98b543e57f992f7b158b08f1df8945",
+    "mtime": 1797784802.7060032,
+    "seen": 1797789774.518603,
+    "ast_hash": "82cdb8bc0763614ad25ae0902f44b023",
     "semantic_hash": ""
   },
   ".opencode/skills/graphify/SKILL.md": {
@@ -3060,9 +3054,9 @@
     "semantic_hash": ""
   },
   "docs/cameras.md": {
-    "mtime": 1797776802.369339,
-    "seen": 1797779519.981076,
-    "ast_hash": "bb72a3f6f6355a018736dbab73f4edb1",
+    "mtime": 1797789690.836603,
+    "seen": 1797789774.518794,
+    "ast_hash": "e5d7da6ec6b7ff4286cced74c147f268",
     "semantic_hash": ""
   },
   "docs/configuration.md": {
@@ -3246,9 +3240,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/tplink/component/DeviceGrid/index.tsx": {
-    "mtime": 1797782957.552311,
-    "seen": 1797783048.139393,
-    "ast_hash": "cb55df7eb4ecc6e4839ee951bc189863",
+    "mtime": 1797790164.3778315,
+    "seen": 1797791046.721092,
+    "ast_hash": "4c2d68b6942694132b9837806644d341",
     "semantic_hash": ""
   },
   "public/dashboards/tuya/component/DeviceDrawer.tsx": {
@@ -3258,9 +3252,9 @@
     "semantic_hash": ""
   },
   "test/public/dashboards/tplink/component/DeviceGrid/DeviceGrid.test.tsx": {
-    "mtime": 1797782164.1355855,
-    "seen": 1797782333.435454,
-    "ast_hash": "3e985b1cc183c82c4bfc38209ddf740e",
+    "mtime": 1797790449.3970366,
+    "seen": 1797791046.726121,
+    "ast_hash": "600cc2ca252d592990434847f11fe7a5",
     "semantic_hash": ""
   },
   "test/public/dashboards/tuya/component/DeviceDrawer.test.tsx": {
@@ -3285,6 +3279,30 @@
     "mtime": 1797783423.9777346,
     "seen": 1797783546.926189,
     "ast_hash": "5de9358176a16bce7b43aec8a803914b",
+    "semantic_hash": ""
+  },
+  "server/builtAssets.ts": {
+    "mtime": 1797784292.4086337,
+    "seen": 1797784411.1326568,
+    "ast_hash": "b5548d67c4e91f55939b6dad197b53ea",
+    "semantic_hash": ""
+  },
+  "test/server/builtAssets.test.ts": {
+    "mtime": 1797784417.9377766,
+    "seen": 1797789774.516963,
+    "ast_hash": "af143f7a3ffc66301741e4c8fa152be7",
+    "semantic_hash": ""
+  },
+  "test/public/components/stacking.test.ts": {
+    "mtime": 1797789438.7901325,
+    "seen": 1797789774.515786,
+    "ast_hash": "75c0a36afba034bf168161434bac7f18",
+    "semantic_hash": ""
+  },
+  "test/helpers/select.ts": {
+    "mtime": 1797790340.072582,
+    "seen": 1797791046.72556,
+    "ast_hash": "df87e2489b84cb18ca4696cfe01ea7c3",
     "semantic_hash": ""
   }
 }

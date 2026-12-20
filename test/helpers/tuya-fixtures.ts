@@ -57,7 +57,8 @@ export const sensor = (over: Partial<Sensor> = {}): Sensor => ({
 /** The form control rendered right under a label (the ui Input has no id/for). */
 export function field(label: string): HTMLInputElement & HTMLSelectElement {
   const { screen } = require("@testing-library/react");
-  return screen.getByText(label).parentElement!.querySelector("input,select");
+  const row = screen.getByText(label).parentElement!;
+  return row.querySelector("[role=combobox]") ?? row.querySelector("input,select"); // a Select also holds a hidden input
 }
 
 /** A button by text, ignoring the ConfirmDialog's own Cancelar/Confirmar. */

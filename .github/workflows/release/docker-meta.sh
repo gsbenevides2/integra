@@ -13,6 +13,9 @@ MAJOR_VERSION=$(echo "$VERSION" | cut -d. -f1)
 DESCRIPTION=$(jq -r '.description' package.json)
 
 {
+    # Nome da imagem sem o host, em minúsculas, para o cache de camadas no registry.
+    echo "image=${FULL_REPO,,}"
+
     echo "tags<<EOF"
     echo "${IMAGE_URL}:${VERSION}"
     echo "${IMAGE_URL}:${MINOR_VERSION}"

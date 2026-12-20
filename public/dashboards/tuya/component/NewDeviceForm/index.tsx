@@ -62,8 +62,8 @@ export function NewDeviceForm({
         <Select
           label="Tipo"
           value={draft.kind}
-          onChange={(e) =>
-            setDraft({ ...draft, kind: e.target.value as DeviceKind })
+          onChange={(value) =>
+            setDraft({ ...draft, kind: value as DeviceKind })
           }
           options={[
             { label: "Lâmpada", value: "lamp" },

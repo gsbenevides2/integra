@@ -13,6 +13,7 @@ const { processCPTMLines } = await import("@server/modules/train-status/service/
 const { processLiaUniLines } = await import("@server/modules/train-status/service/fetchers/liauni");
 const { processMetroLines } = await import("@server/modules/train-status/service/fetchers/metro");
 const { processTICLines } = await import("@server/modules/train-status/service/fetchers/tic");
+const { processTriviaLines } = await import("@server/modules/train-status/service/fetchers/trivia");
 const { getTrainLinesStatus } = await import("@server/modules/train-status/service/fetchers");
 let override: (() => Promise<never[]>) | undefined;
 mock.module("@server/modules/train-status/service/fetchers", () => ({
@@ -50,6 +51,15 @@ const cptmBody = [
   { linhaId: 11, status: "Operação normal", descricao: "" },
 ];
 const liaBody = { data: { listItem: [{ status: "Operação normal", description: "d" }] } };
+const triviaBody = {
+  data: {
+    listItem: [
+      { code: "11", status: "Atividade Programada", description: "intervalos maiores" },
+      { code: "12", status: "Operação Normal", description: "" },
+      { code: "0", status: "Operação Normal", description: "" }, // Expresso Aeroporto: not a numbered line
+    ],
+  },
+};
 const ticBody = { data: [{ status: { name: "Paralisada" }, description: null }] };
 const metroHtml = `
 <div class="direto-metro">
@@ -66,6 +76,12 @@ const metroHtml = `
     <div class="linha-situacao">Paralisada</div>
     <div class="linha-situacao-icon"></div>
   </div>
+  <div class="linha">
+    <div class="linha-numero">17</div>
+    <div class="linha-nome">Ouro</div>
+    <div class="linha-situacao">Operação Diferenciada</div>
+    <div class="linha-situacao-icon"></div>
+  </div>
 </div>`;
 
 function routeAll(url: string): Response {
@@ -73,6 +89,7 @@ function routeAll(url: string): Response {
   if (url.includes("cptm")) return Response.json(cptmBody);
   if (url.includes("linhauni")) return Response.json(liaBody);
   if (url.includes("tictrens")) return Response.json(ticBody);
+  if (url.includes("triviatrens")) return Response.json(triviaBody);
   return new Response(metroHtml);
 }
 
@@ -88,7 +105,7 @@ describe("fetchers", () => {
     respond(() => Response.json(cptmBody));
     const r = await processCPTMLines();
     expect(r.find((l) => l.codigo === 10)?.status).toBe("WARNING");
-    expect(r.find((l) => l.codigo === 12)?.status).toBe("UNKNOWN");
+    expect(r.map((l) => l.codigo)).toEqual([10]); // 11, 12 and 13 moved to Trivia Trens
   });
   test("liauni with and without item", async () => {
     respond(() => Response.json(liaBody));
@@ -96,6 +113,14 @@ describe("fetchers", () => {
     fetchSpy.mockRestore();
     respond(() => Response.json({ data: { listItem: [] } }));
     expect((await processLiaUniLines())[0]).toMatchObject({ codigo: 6, status: "UNKNOWN", descricao: "" });
+  });
+  test("trivia matches by line code; a line it does not list is unknown", async () => {
+    respond(() => Response.json(triviaBody));
+    const r = await processTriviaLines();
+    expect(r.map((l) => l.codigo)).toEqual([11, 12, 13]);
+    expect(r[0]).toMatchObject({ status: "WARNING", situacao: "Atividade Programada", descricao: "intervalos maiores" });
+    expect(r[1]).toMatchObject({ status: "OK", descricao: "" });
+    expect(r[2]).toMatchObject({ status: "UNKNOWN", situacao: "" });
   });
   test("tic with and without item", async () => {
     respond(() => Response.json(ticBody));
@@ -110,6 +135,7 @@ describe("fetchers", () => {
     expect(r.find((l) => l.codigo === 1)).toMatchObject({ status: "OK", descricao: "desc" });
     expect(r.find((l) => l.codigo === 2)).toMatchObject({ status: "CRITICAL", descricao: "" });
     expect(r.find((l) => l.codigo === 3)).toMatchObject({ status: "UNKNOWN" });
+    expect(r.find((l) => l.codigo === 17)).toMatchObject({ status: "OK", situacao: "Operação Diferenciada" }); // its usual state
   });
   test("index merges all, sorted", async () => {
     respond(routeAll);

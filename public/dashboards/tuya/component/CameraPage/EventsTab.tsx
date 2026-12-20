@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { Button } from "@public/components/Button";
 import { Drawer } from "@public/components/Drawer";
 import { SegmentedControl } from "@public/components/SegmentedControl";
+import { Select } from "@public/components/Select";
 
 import {
   ArrowDownTrayIcon,
@@ -89,19 +90,14 @@ export function EventsTab({ name }: { name: string }) {
   return (
     <div className="flex flex-col gap-3">
       {labels.length > 0 && (
-        <select
-          aria-label="Filtrar por tipo"
-          value={label}
-          onChange={(event) => setLabel(event.target.value)}
-          className="w-fit rounded-md bg-gray-800 px-3 py-1.5 text-sm"
-        >
-          <option value="">Todos os tipos</option>
-          {labels.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-        </select>
+        <div className="w-56">
+          <Select
+            aria-label="Filtrar por tipo"
+            value={label}
+            onChange={setLabel}
+            options={[{ label: "Todos os tipos", value: "" }, ...labels.map((item) => ({ label: item, value: item }))]}
+          />
+        </div>
       )}
       {!isLoading && events.length === 0 && (
         <p className="text-sm text-mist-400">Nenhum evento.</p>

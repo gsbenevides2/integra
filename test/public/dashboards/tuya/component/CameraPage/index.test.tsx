@@ -8,6 +8,7 @@ import { HistoryTab } from "@public/dashboards/tuya/component/CameraPage/History
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 
+import { pick } from "../../../../../helpers/select";
 import { fail, mockTuyaFetch } from "../../../../../helpers/tuya-fetch";
 import { renderTuya } from "../../../../../helpers/tuya-render";
 
@@ -158,7 +159,7 @@ test("events tab lists, filters, paginates and shows an event in a drawer", asyn
   await screen.findByAltText("dog");
   expect(m.calls.at(-1)!.query.get("before")).toBe("1700000000");
 
-  fireEvent.change(screen.getByLabelText("Filtrar por tipo"), { target: { value: "car" } });
+  pick(screen.getByLabelText("Filtrar por tipo"), "car");
   await waitFor(() => expect(m.calls.at(-1)!.query.get("label")).toBe("car"));
   await waitFor(() => expect(screen.queryByAltText("dog")).toBeNull());
 });

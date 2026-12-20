@@ -1,12 +1,23 @@
 export type TrainLineStatus = "OK" | "WARNING" | "CRITICAL" | "UNKNOWN";
 
-export type TrainCompany = "metro" | "cptm" | "ccr" | "tic" | "liauni";
+export type TrainCompany = "metro" | "cptm" | "ccr" | "tic" | "liauni" | "trivia";
+
+export const COMPANY_NAMES: Record<TrainCompany, string> = {
+  metro: "Metrô",
+  cptm: "CPTM",
+  ccr: "Motiva",
+  tic: "TIC Trens",
+  liauni: "Linha Uni",
+  trivia: "Trivia Trens",
+};
 
 export interface TrainLineData {
   code: number;
   color: string;
   company: TrainCompany;
   cssColor: string;
+  /** Situations that are this line's usual state, not an incident (they count as OK). */
+  normalSituations?: string[];
 }
 
 export interface ProcessedTrainLine {
@@ -28,9 +39,9 @@ export const TRAIN_LINES: TrainLineData[] = [
   { code: 8, color: "Diamante", cssColor: "#E8E8E8", company: "ccr" },
   { code: 9, color: "Esmeralda", cssColor: "#00A86B", company: "ccr" },
   { code: 10, color: "Turquesa", cssColor: "#40E0D0", company: "cptm" },
-  { code: 11, color: "Coral", cssColor: "#FF7F50", company: "cptm" },
-  { code: 12, color: "Safira", cssColor: "#0F52BA", company: "cptm" },
-  { code: 13, color: "Jade", cssColor: "#00A36C", company: "cptm" },
+  { code: 11, color: "Coral", cssColor: "#FF7F50", company: "trivia" },
+  { code: 12, color: "Safira", cssColor: "#0F52BA", company: "trivia" },
+  { code: 13, color: "Jade", cssColor: "#00A36C", company: "trivia" },
   { code: 15, color: "Prata", cssColor: "#C0C0C0", company: "metro" },
-  { code: 17, color: "Ouro", cssColor: "#FFD700", company: "metro" },
+  { code: 17, color: "Ouro", cssColor: "#FFD700", company: "metro", normalSituations: ["diferenciada"] },
 ];

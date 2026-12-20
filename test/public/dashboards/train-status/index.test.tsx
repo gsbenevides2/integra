@@ -107,6 +107,16 @@ describe("TrainStatusDashboard", () => {
     expect(calls.length).toBe(before);
   });
 
+  test("each card names the company that runs the line", async () => {
+    linesReply = [
+      { lineCode: 1, lineColor: "x", situation: "a", status: "OK", description: null, checkedAt: null },
+      { lineCode: 11, lineColor: "x", situation: "b", status: "OK", description: null, checkedAt: null },
+    ];
+    renderWithProviders(<TrainStatusDashboard />);
+    await screen.findByText("Metrô");
+    expect(screen.getByText("Trivia Trens")).toBeTruthy();
+  });
+
   test("empty and failing lists", async () => {
     linesReply = [];
     const { unmount } = renderWithProviders(<TrainStatusDashboard />);

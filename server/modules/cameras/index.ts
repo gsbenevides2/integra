@@ -134,7 +134,7 @@ export const camerasRoutes = new Elysia({
       detail: {
         summary: "Apply camera network settings",
         description:
-          "WRITES to the camera, only the fields sent: UPnP off, cloud/P2P off (NetWork.Nat and, where supported, XMHeartBeat/TUTKIOTC/CloudStorage) and/or every NTP server replaced. No reboot, firmware or reset.",
+          "WRITES to the camera, only the fields sent: UPnP on/off, cloud/P2P on/off (NetWork.Nat and, where supported, XMHeartBeat/TUTKIOTC/CloudStorage) and/or every NTP server replaced. No reboot, firmware or reset.",
       },
     },
   )

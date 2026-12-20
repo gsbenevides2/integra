@@ -8,7 +8,7 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantClasses: Record<Variant, string> = {
-  primary: "bg-mist-900 hover:bg-mist-600",
+  primary: "bg-mist-600 font-medium text-white hover:bg-mist-500",
   secondary: "hover:bg-gray-700",
 };
 
@@ -23,8 +23,8 @@ export function Button({
   return (
     <button
       className={`
-        flex cursor-pointer items-center gap-1 rounded-md px-3 py-1.5 text-sm
-        transition-colors
+        flex cursor-pointer items-center justify-center gap-1 rounded-md px-3
+        py-1.5 text-sm transition-colors
         disabled:cursor-not-allowed disabled:opacity-60
         ${variantClasses[variant]}
         ${className}

@@ -3,16 +3,19 @@ import "@public/components/GlobalDrawerContext"; // load order: avoids dashboard
 import React from "react";
 
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 
 import { fail, useApi } from "../../../../../../helpers/dash-api";
 import { renderWithProviders } from "../../../../../../helpers/public-render";
+import { pick } from "../../../../../../helpers/select";
 
 const { DeviceTab } = await import("@public/dashboards/tuya/component/CameraPage/device/DeviceTab");
 
 const frente = { id: "c1", name: "Câmera Frente", username: "admin", passwordHashed: true };
 const ITEMS = {
   SystemInfo: { DeviceModel: "X2-WQ-BL" },
+  "NetWork.Upnp": { Enable: false },
+  "NetWork.Nat": { NatEnable: true, Addr: "secu100.net" },
   "NetWork.NetCommon": { HostIP: "0x0A00A8C0", GateWay: "0x0100A8C0", MAC: "00:12:43:a3:92:16" },
   "NetWork.AlarmServer": [{ Enable: false, Server: { Address: "0x00000000" } }],
   "Camera.Param": [{ DayNightColor: "0x00000003", PictureFlip: "0x00000001", PictureMirror: "0x00000000" }],
@@ -42,6 +45,7 @@ const calls = useApi({
 });
 
 afterEach(() => {
+  setSystemTime();
   cleanup();
   linked = frente;
   info = { name: "Câmera Frente", host: "192.168.0.10", items: ITEMS };
@@ -90,7 +94,7 @@ describe("DeviceTab", () => {
     expect(screen.getByText("Cabo (192.168.0.10)")).toBeDefined();
     expect(screen.getByText("Modo 3 (definido pelo app)")).toBeDefined(); // the select's placeholder
     expect(screen.getByText("Sensibilidade · 3 de 6")).toBeDefined();
-    expect((screen.getByLabelText("Gravação no cartão") as HTMLSelectElement).value).toBe("off");
+    expect(screen.getByLabelText("Gravação no cartão").textContent).toBe("Desligada");
     expect(screen.getByText("2026-12-13 10:00:00")).toBeDefined(); // log time kept as text
     fireEvent.click(screen.getByText("Dados brutos"));
     await screen.findByText(/"DeviceModel": "X2-WQ-BL"/);
@@ -139,18 +143,31 @@ describe("DeviceTab", () => {
     await render();
     fireEvent.click(screen.getByText("Ajustes de rede"));
     fireEvent.click(await screen.findByText("Aplicar"));
-    await screen.findByText(/desligar o UPnP; desligar a nuvem\/P2P .*; usar a\.st1\.ntp\.br como servidor NTP/);
+    // untouched switches write nothing: only the NTP server is in the confirmation
+    expect((await screen.findByText(/usar a\.st1\.ntp\.br como servidor NTP/)).textContent).not.toMatch(/UPnP|nuvem/);
     fireEvent.click(screen.getByText("Cancelar"));
     expect(paths("/network-settings")).toHaveLength(0);
     write = { applied: [], skipped: ["NetWork.TUTKIOTC"] };
     fireEvent.click(screen.getByText("Aplicar"));
     await confirmDialog();
     await screen.findByText("Ajustes gravados (sem suporte: NetWork.TUTKIOTC)");
-    expect(paths("/network-settings")[0]!.body).toEqual({ disableUpnp: true, disableCloud: true, ntpServer: "a.st1.ntp.br" });
+    expect(paths("/network-settings")[0]!.body).toEqual({ ntpServer: "a.st1.ntp.br" });
+
+    // the switches show the camera's state (UPnP off, cloud on); flipping them writes the opposite
+    fireEvent.click(screen.getByText("Ajustes de rede"));
+    const upnp = await screen.findByRole("switch", { name: "UPnP" });
+    const cloud = screen.getByRole("switch", { name: "Nuvem/P2P (app iCSee)" });
+    expect([upnp.getAttribute("aria-checked"), cloud.getAttribute("aria-checked")]).toEqual(["false", "true"]);
+    fireEvent.click(upnp);
+    fireEvent.click(cloud);
+    fireEvent.click(screen.getByText("Aplicar"));
+    await screen.findByText(/ligar o UPnP; desligar a nuvem\/P2P .*; usar a\.st1\.ntp\.br/);
+    await confirmDialog();
+    await waitFor(() => expect(paths("/network-settings")).toHaveLength(2));
+    expect(paths("/network-settings")[1]!.body).toEqual({ upnp: true, cloud: false, ntpServer: "a.st1.ntp.br" });
+    await waitFor(() => expect(screen.queryByText("Ajustes de rede: Câmera Frente")).toBeNull());
 
     fireEvent.click(screen.getByText("Ajustes de rede"));
-    fireEvent.click(await screen.findByText("Desligar UPnP"));
-    fireEvent.click(screen.getByText("Desligar nuvem/P2P"));
     type("Servidor NTP (vazio não altera)", " ");
     fireEvent.click(screen.getByText("Aplicar"));
     await waitFor(() => expect(screen.queryByText("Ajustes de rede: Câmera Frente")).toBeNull());
@@ -183,7 +200,7 @@ describe("DeviceTab", () => {
     const switchOf = (label: string) => screen.getByText(label).parentElement!.querySelector("button")!;
 
     // a mode the app set has no known value to go back to: no undo
-    type("Modo dia/noite", "bw");
+    pick(screen.getByLabelText("Modo dia/noite"), "bw");
     await screen.findByText("Modo dia/noite: Preto e branco");
     expect(screen.queryByText("Desfazer")).toBeNull();
     expect(paths("/settings")[0]!.body).toEqual({ dayNight: "bw" });
@@ -213,15 +230,17 @@ describe("DeviceTab", () => {
 
     // so does a setting the camera does not have
     write = { applied: [], skipped: ["Record"] };
-    type("Gravação no cartão", "motion");
+    pick(screen.getByLabelText("Gravação no cartão"), "motion");
     await screen.findByText("Gravação no cartão: sem suporte nesta câmera");
-    expect((screen.getByLabelText("Gravação no cartão") as HTMLSelectElement).value).toBe("off");
+    expect(screen.getByLabelText("Gravação no cartão").textContent).toBe("Desligada");
   });
 
   test("recordings list and SD card format", async () => {
+    setSystemTime(new Date("2026-12-20T12:00:00"));
     await render();
     fireEvent.click(screen.getByText("Ver gravações"));
-    type("Dia", "2026-12-12");
+    fireEvent.click(screen.getByLabelText("Dia")); // opens the calendar on the current month
+    fireEvent.click(screen.getByLabelText("12/12/2026"));
     fireEvent.click(screen.getByText("Listar"));
     await screen.findByText("Nenhuma gravação neste dia.");
     expect(calls.find((c) => c.path.endsWith("/recordings"))!.query).toEqual({ date: "2026-12-12" });

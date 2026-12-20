@@ -89,8 +89,7 @@ describe("NearbyBusDashboard", () => {
     (globalThis as any).google = {
       maps: {
         Map: class extends noop { constructor() { super(); maps++; } },
-        Marker: noop, Polyline: noop, LatLngBounds: noop, Size: noop, Point: noop,
-        SymbolPath: { CIRCLE: 0 },
+        OverlayView: noop, LatLng: noop, Polyline: noop, LatLngBounds: noop,
         geometry: { encoding: { decodePath: () => [] } },
       },
     };

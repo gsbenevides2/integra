@@ -234,7 +234,7 @@ export function UnregisteredDevices({ onlineDevices, devices, onChanged }: Props
           <Select
             label="Dispositivo"
             value={selectedDeviceId}
-            onChange={(e) => setSelectedDeviceId(e.target.value)}
+            onChange={(value) => setSelectedDeviceId(value)}
             placeholder="Selecione um dispositivo"
             options={devices.map((d) => ({ label: `${d.name} (${d.brand})`, value: d.id }))}
           />

@@ -9,6 +9,7 @@ import { Button } from "@public/components/Button";
 import { Input } from "@public/components/Input";
 import { Modal } from "@public/components/Modal";
 import { Select } from "@public/components/Select";
+import { Switch } from "@public/components/Switch";
 import { useToast } from "@public/components/Toast";
 
 import { getStatusPlatformEdenClient } from "../../client";
@@ -39,6 +40,7 @@ function isValidPlatform(value: string): value is Platform {
  */
 function PlatformFields({ platform }: { platform?: PlatformFormValues }) {
   const [selectedType, setSelectedType] = useState<string>(platform?.type ?? "");
+  const [ignoreSsl, setIgnoreSsl] = useState(platform?.ignoreSsl ?? false);
 
   return (
     <>
@@ -60,7 +62,7 @@ function PlatformFields({ platform }: { platform?: PlatformFormValues }) {
         label="Tipo"
         id="type"
         defaultValue={platform?.type ?? ""}
-        onChange={(event) => setSelectedType(event.target.value)}
+        onChange={(value) => setSelectedType(value)}
         placeholder="Selecione o tipo da plataforma"
         options={PLATFORMS.map((option) => ({
           label: PLATFORM_LABELS[option],
@@ -68,14 +70,15 @@ function PlatformFields({ platform }: { platform?: PlatformFormValues }) {
         }))}
       />
       {isValidPlatform(selectedType) && supportsIgnoreSsl(selectedType) && (
-        <label className="flex items-center gap-2 text-xs text-mist-300">
-          <input
-            type="checkbox"
-            name="ignoreSsl"
-            defaultChecked={platform?.ignoreSsl}
+        <>
+          {/* The form reads its values with FormData; the switch is not a form control. */}
+          <input type="hidden" name="ignoreSsl" value={ignoreSsl ? "on" : ""} />
+          <Switch
+            label="Ignorar erros de certificado SSL/TLS"
+            checked={ignoreSsl}
+            onChange={setIgnoreSsl}
           />
-          Ignorar erros de certificado SSL/TLS
-        </label>
+        </>
       )}
     </>
   );
@@ -102,7 +105,7 @@ export function PlatformFormModal({
       if (!type) return showToast("Informe o tipo", "error");
       if (!url) return showToast("Informe a URL", "error");
       if (!isValidPlatform(type)) return showToast("Tipo inválido", "error");
-      // Only types that honour the option may store it, whatever the checkbox holds.
+      // Only types that honour the option may store it, whatever the switch holds.
       const ignoreSsl =
         supportsIgnoreSsl(type) && formData.get("ignoreSsl") === "on";
 

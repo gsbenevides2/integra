@@ -5,6 +5,7 @@ import { NewDeviceForm } from "@public/dashboards/tuya/component/NewDeviceForm/i
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 
+import { pick } from "../../../../../helpers/select";
 import { fail, mockTuyaFetch } from "../../../../../helpers/tuya-fetch";
 import { btn, field } from "../../../../../helpers/tuya-fixtures";
 import { renderTuya } from "../../../../../helpers/tuya-render";
@@ -37,7 +38,7 @@ test("submits a switch with channel count", async () => {
   const { onCreated, onClose } = setup();
   type("Nome", "Quarto");
   type("ID do dispositivo (Tuya)", "abc");
-  fireEvent.change(field("Tipo"), { target: { value: "switch" } });
+  pick(field("Tipo"), "switch");
   type("Quantidade de canais", "3");
   fireEvent.click(screen.getByText("Cadastrar"));
   await screen.findByText("Dispositivo cadastrado");

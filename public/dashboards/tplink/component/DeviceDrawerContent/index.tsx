@@ -286,19 +286,16 @@ function EditDeviceForm({ device, onChanged }: { device: Device; onChanged: () =
           id={`device-type-${device.id}`}
           label="Tipo"
           value={type}
-          onChange={(e) => setType(e.target.value as "router" | "client")}
+          onChange={(value) => setType(value as "router" | "client")}
           options={[
             { label: "Cliente", value: "client" },
             { label: "Roteador", value: "router" },
           ]}
         />
         {type === "router" && (
-          <label className="
-            flex items-center gap-2 self-end pb-2 text-xs text-mist-300
-          ">
-            <input type="checkbox" checked={isController} onChange={(e) => setIsController(e.target.checked)} />
-            Este roteador é o controlador
-          </label>
+          <div className="self-end pb-2">
+            <Switch label="Este roteador é o controlador" checked={isController} onChange={setIsController} />
+          </div>
         )}
       </div>
       <div className="flex justify-end">
@@ -397,8 +394,15 @@ export function DeviceDrawerContent({
             flex items-center justify-between gap-3 rounded-md border
             border-red-900/60 p-3
           ">
-            <p className="text-xs text-mist-400">Remove o dispositivo e todas as interfaces dele.</p>
-            <Button variant="secondary" onClick={onRemove}>
+            <p className="min-w-0 text-xs text-mist-400">Remove o dispositivo e todas as interfaces dele.</p>
+            <Button
+              variant="secondary"
+              className="
+                shrink-0 border border-red-900/60 whitespace-nowrap text-red-300
+                hover:bg-red-950/60
+              "
+              onClick={onRemove}
+            >
               <TrashIcon className="size-4" /> Remover dispositivo
             </Button>
           </div>

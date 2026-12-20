@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@public/components/Button";
-import { Input } from "@public/components/Input";
+import { DatePicker } from "@public/components/DatePicker";
 import { useToast } from "@public/components/Toast";
 
 import { ArrowDownTrayIcon, CheckIcon, PlayIcon } from "@heroicons/react/24/outline";
@@ -165,7 +165,7 @@ export function RecordingsList({ camera }: { camera: Camera }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-end gap-2">
-        <Input id="camera-recordings-date" label="Dia" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <DatePicker id="camera-recordings-date" label="Dia" value={date} onChange={setDate} />
         <Button onClick={load} isLoading={loading}>
           Listar
         </Button>

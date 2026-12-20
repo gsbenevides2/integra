@@ -28,11 +28,14 @@ export function CredentialsForm({ camera, onClose }: { camera: Camera; onClose: 
   const [username, setUsername] = useState(camera.username);
   const [password, setPassword] = useState("");
   const [passwordHashed, setPasswordHashed] = useState(camera.passwordHashed);
+  const [busy, setBusy] = useState(false);
   const { showToast } = useToast();
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
+    setBusy(true);
     const { error } = await devices(camera.id).put({ username, passwordHashed, ...(password ? { password } : {}) });
+    setBusy(false);
     if (error) return showToast("Falha ao salvar as credenciais", "error");
     onClose(true);
   };
@@ -48,34 +51,42 @@ export function CredentialsForm({ camera, onClose }: { camera: Camera; onClose: 
         onChange={(e) => setPassword(e.target.value)}
       />
       <Switch label="Senha já está em hash (8 caracteres)" checked={passwordHashed} onChange={setPasswordHashed} />
-      <Button type="submit">Salvar</Button>
+      <Button type="submit" className="self-end px-5" isLoading={busy}>Salvar</Button>
     </form>
   );
 }
 
 const DEFAULT_NTP = "a.st1.ntp.br";
 
-export function NetworkSettingsForm({ camera, onClose }: { camera: Camera; onClose: (saved: boolean) => void }) {
-  const [disableUpnp, setDisableUpnp] = useState(true);
-  const [disableCloud, setDisableCloud] = useState(true);
+export function NetworkSettingsForm(
+  { camera, d, onClose }: { camera: Camera; d: CameraDescription; onClose: (saved: boolean) => void },
+) {
+  // The switches show the camera's current state; only what the user flips is written.
+  const [upnp, setUpnp] = useState(d.upnpEnabled);
+  const [cloud, setCloud] = useState(d.cloudEnabled);
   const [ntpServer, setNtpServer] = useState(DEFAULT_NTP);
+  const [busy, setBusy] = useState(false);
   const { showToast } = useToast();
   const confirm = useConfirm();
 
   const apply = async (event: React.FormEvent) => {
     event.preventDefault();
+    const upnpChanged = upnp !== null && upnp !== d.upnpEnabled;
+    const cloudChanged = cloud !== null && cloud !== d.cloudEnabled;
     const changes = [
-      disableUpnp && "desligar o UPnP",
-      disableCloud && "desligar a nuvem/P2P (o app iCSee perde o acesso remoto)",
+      upnpChanged && `${upnp ? "ligar" : "desligar"} o UPnP`,
+      cloudChanged && (cloud ? "ligar a nuvem/P2P" : "desligar a nuvem/P2P (o app iCSee perde o acesso remoto)"),
       ntpServer && `usar ${ntpServer} como servidor NTP`,
     ].filter(Boolean);
     if (changes.length === 0) return onClose(false);
     if (!(await confirm({ title: "Gravar na câmera", message: `Na câmera "${camera.name}": ${changes.join("; ")}. Continuar?` }))) return;
+    setBusy(true);
     const { data, error } = await devices(camera.id)["network-settings"].post({
-      disableUpnp,
-      disableCloud,
+      ...(upnpChanged ? { upnp } : {}),
+      ...(cloudChanged ? { cloud } : {}),
       ...(ntpServer ? { ntpServer } : {}),
     });
+    setBusy(false);
     if (error) return showToast(errorMessage(error, "Falha ao gravar na câmera"), "error");
     const skipped = data.skipped.length ? ` (sem suporte: ${data.skipped.join(", ")})` : "";
     showToast(`Ajustes gravados${skipped}`, "success");
@@ -84,10 +95,10 @@ export function NetworkSettingsForm({ camera, onClose }: { camera: Camera; onClo
 
   return (
     <form onSubmit={apply} className="flex flex-col gap-3">
-      <Switch label="Desligar UPnP" checked={disableUpnp} onChange={setDisableUpnp} />
-      <Switch label="Desligar nuvem/P2P" checked={disableCloud} onChange={setDisableCloud} />
+      {upnp !== null && <Switch label="UPnP" checked={upnp} onChange={setUpnp} />}
+      {cloud !== null && <Switch label="Nuvem/P2P (app iCSee)" checked={cloud} onChange={setCloud} />}
       <Input id="camera-ntp" label="Servidor NTP (vazio não altera)" value={ntpServer} onChange={(e) => setNtpServer(e.target.value.trim())} />
-      <Button type="submit">Aplicar</Button>
+      <Button type="submit" className="self-end px-5" isLoading={busy}>Aplicar</Button>
     </form>
   );
 }
@@ -189,7 +200,7 @@ export function ImageMotionControls({ description, settings }: { description: Ca
             placeholder={image.label}
             options={Object.entries(DAY_NIGHT_LABELS).map(([value, label]) => ({ value, label }))}
             value={values.dayNight ?? ""}
-            onChange={(e) => change("dayNight", e.target.value as DayNight)}
+            onChange={(value) => change("dayNight", value as DayNight)}
           />
           <div className="flex flex-wrap gap-x-4 gap-y-2">
             <Switch label="Invertida" checked={values.flip} onChange={(v) => change("flip", v)} />
@@ -227,7 +238,7 @@ export function RecordModeSelect({ description, settings }: { description: Camer
       placeholder={description.record.label}
       options={Object.entries(RECORD_LABELS).map(([value, label]) => ({ value, label }))}
       value={settings.values.recordMode ?? ""}
-      onChange={(e) => settings.change("recordMode", e.target.value as RecordMode)}
+      onChange={(value) => settings.change("recordMode", value as RecordMode)}
     />
   );
 }

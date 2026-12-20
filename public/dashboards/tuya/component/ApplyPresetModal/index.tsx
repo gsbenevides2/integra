@@ -45,7 +45,7 @@ export function ApplyPresetModal({ preset, devices, onClose }: Props) {
       <Select
         label="Lâmpada"
         value={deviceId}
-        onChange={(e) => setDeviceId(e.target.value)}
+        onChange={(value) => setDeviceId(value)}
         options={devices.map((device) => ({
           label: device.name,
           value: device.id,

@@ -7,6 +7,12 @@ on:
 permissions:
   contents: read
 
+# Um push novo cancela a execução anterior inteira (teste, build e review), que já estaria
+# desatualizada; sem isso, cada push deixava o teste e o build antigos gastando minutos.
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   review:
     runs-on: ubuntu-latest
@@ -73,11 +79,12 @@ jobs:
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v4
       # Só valida o build: sem push e sem exportar a imagem (exportar levava ~50s).
-      # As camadas vêm do cache do GHA (o da main serve de base para os PRs).
+      # As camadas vêm do cache do GHA, que a release na main escreve (um PR enxerga o da
+      # base). O PR só lê: gravar mode=max a cada push gastava minutos e, com o limite de
+      # 10 GB por repositório, expulsava o cache da main.
       - name: Build Docker Image
         uses: docker/build-push-action@v7
         with:
           context: .
           push: false
           cache-from: type=gha,scope=integra
-          cache-to: type=gha,scope=integra,mode=max

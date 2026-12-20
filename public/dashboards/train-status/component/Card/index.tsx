@@ -1,6 +1,6 @@
 import React from "react";
 
-import { TRAIN_LINES } from "@server/modules/train-status/model";
+import { COMPANY_NAMES, TRAIN_LINES } from "@server/modules/train-status/model";
 
 import type { TrainLineStatus } from "../../types";
 
@@ -51,6 +51,7 @@ export function Card({
         <p>
           Linha {lineCode} - {line?.color}
         </p>
+        {line && <span className="ml-auto text-xs text-mist-400">{COMPANY_NAMES[line.company]}</span>}
       </div>
       <p className="text-mist-300">{situation}</p>
       <div>

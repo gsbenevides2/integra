@@ -5,6 +5,8 @@ import { DeviceGrid } from "@public/dashboards/tplink/component/DeviceGrid";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 
+import { pick } from "../../../../../helpers/select";
+
 afterEach(cleanup);
 
 const d = (id: string, name: string, type: "router" | "client", isController = false, macs = 1) => ({
@@ -37,17 +39,17 @@ test("singular counts", () => {
 test("the filter narrows the list, and says so when nothing is left", () => {
   render(<DeviceGrid devices={devices} isOnline={isOnline} onOpen={() => {}} onRemove={() => {}} />);
   const filter = screen.getByLabelText("Filtrar dispositivos");
-  fireEvent.change(filter, { target: { value: "online" } });
+  pick(filter, "online");
   expect(order()).toEqual(["Abrir Controlador", "Abrir Zeta"]);
-  fireEvent.change(filter, { target: { value: "offline" } });
+  pick(filter, "offline");
   expect(order()).toEqual(["Abrir Agente", "Abrir Alfa"]);
-  fireEvent.change(filter, { target: { value: "router" } });
+  pick(filter, "router");
   expect(order()).toEqual(["Abrir Controlador", "Abrir Agente"]);
-  fireEvent.change(filter, { target: { value: "client" } });
+  pick(filter, "client");
   expect(order()).toEqual(["Abrir Alfa", "Abrir Zeta"]);
   cleanup();
   render(<DeviceGrid devices={[d("a", "Alfa", "client")]} isOnline={() => true} onOpen={() => {}} onRemove={() => {}} />);
-  fireEvent.change(screen.getByLabelText("Filtrar dispositivos"), { target: { value: "offline" } });
+  pick(screen.getByLabelText("Filtrar dispositivos"), "offline");
   expect(screen.getByText("Nenhum dispositivo neste filtro.")).toBeTruthy();
 });
 

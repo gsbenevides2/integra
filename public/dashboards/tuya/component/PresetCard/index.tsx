@@ -64,12 +64,12 @@ export function PresetCard({
 
       <div className="flex flex-col items-start gap-2">
         {onQuickApply && firstOnlineDeviceName && (
-          <Button variant="secondary" onClick={onQuickApply}>
+          <Button variant="secondary" className="-ml-2 justify-start px-2!" onClick={onQuickApply}>
             <PlayIcon className="size-4 shrink-0" /> Aplicar na{" "}
             {firstOnlineDeviceName}
           </Button>
         )}
-        <Button variant="secondary" onClick={onApply}>
+        <Button variant="secondary" className="-ml-2 justify-start px-2!" onClick={onApply}>
           <PlayIcon className="size-4" />{" "}
           {onQuickApply ? "Aplicar em outra" : "Aplicar"}
         </Button>

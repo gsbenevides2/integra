@@ -82,8 +82,8 @@ test("alarms route: result, 404 and 503", async () => {
 test("network-settings route: validates, 404 and 503", async () => {
   const apply = spyOn(S.CameraDeviceService, "applyNetworkSettings");
   apply.mockResolvedValueOnce({ applied: ["NetWork.Upnp"], skipped: [] });
-  expect((await (await call("POST", "/api/cameras/devices/c1/network-settings", { disableUpnp: true })).json()).applied).toEqual(["NetWork.Upnp"]);
-  expect(apply.mock.calls[0]).toEqual(["c1", { disableUpnp: true }]);
+  expect((await (await call("POST", "/api/cameras/devices/c1/network-settings", { upnp: false })).json()).applied).toEqual(["NetWork.Upnp"]);
+  expect(apply.mock.calls[0]).toEqual(["c1", { upnp: false }]);
   expect((await call("POST", "/api/cameras/devices/c1/network-settings", { ntpServer: "evil; rm" })).status).toBe(422);
   apply.mockResolvedValueOnce(null);
   expect((await call("POST", "/api/cameras/devices/x/network-settings", {})).status).toBe(404);

@@ -35,6 +35,9 @@ export interface CameraDescription {
   record: { mode: RecordMode | null; label: string } | null;
   storage: Row[] | null;
   alarmsToIntegra: boolean;
+  /** Current UPnP / cloud state; null when the firmware does not report it. */
+  upnpEnabled: boolean | null;
+  cloudEnabled: boolean | null;
   log: { time: string; type: string; user: string; data: string }[];
 }
 
@@ -158,5 +161,17 @@ export function describeCamera(items: Items, host: string): CameraDescription {
     .reverse()
     .map((e) => ({ time: String(e.Time), type: LOG_TYPES[String(e.Type)] ?? String(e.Type), user: String(e.User ?? ""), data: String(e.Data ?? "") }));
 
-  return { device, network, remote, video, image, motion, record, storage, alarmsToIntegra, log };
+  return {
+    device,
+    network,
+    remote,
+    video,
+    image,
+    motion,
+    record, storage,
+    alarmsToIntegra,
+    upnpEnabled: upnp ? !!upnp.Enable : null,
+    cloudEnabled: nat ? !!nat.NatEnable : null,
+    log,
+  };
 }

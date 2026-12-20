@@ -76,7 +76,7 @@ export async function processMetroLines(): Promise<ProcessedTrainLine[]> {
       codigo: line.code,
       cor: line.color,
       situacao: match?.status ?? "",
-      status: getTrainLineStatus(match?.status ?? ""),
+      status: getTrainLineStatus(match?.status ?? "", line.normalSituations),
       descricao: match?.description ?? "",
     };
   });

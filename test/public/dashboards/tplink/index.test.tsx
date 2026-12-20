@@ -7,6 +7,7 @@ import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 
 import { fail, fakeRecharts, useApi } from "../../../helpers/dash-api";
 import { renderWithProviders } from "../../../helpers/public-render";
+import { pick } from "../../../helpers/select";
 
 const realRecharts = { ...(await import("recharts")) };
 mock.module("recharts", () => fakeRecharts(React));
@@ -247,9 +248,9 @@ describe("TplinkDashboard", () => {
     // router with controller flag + password
     type(input(m, "Nome"), "R");
     type(input(m, "Marca"), "B");
-    type(input(m, "Tipo"), "router");
+    pick(within(m).getByLabelText("Tipo"), "router");
     type(input(m, "Senha de admin do roteador"), "pw");
-    fireEvent.click(m.querySelector("input[type=checkbox]")!);
+    fireEvent.click(within(m).getByRole("switch"));
     fireEvent.click(btn(within(m) as any, "Criar"));
     await waitFor(() =>
       expect(calls.filter((c) => c.method === "POST" && c.path === "/api/tplink/devices").at(-1)!.body).toEqual({
@@ -260,7 +261,7 @@ describe("TplinkDashboard", () => {
     // router without password; cancel closes
     type(input(m, "Nome"), "R2");
     type(input(m, "Marca"), "B2");
-    type(input(m, "Tipo"), "router");
+    pick(within(m).getByLabelText("Tipo"), "router");
     fireEvent.click(btn(within(m) as any, "Criar"));
     await waitFor(() =>
       expect(calls.filter((c) => c.method === "POST" && c.path === "/api/tplink/devices").at(-1)!.body.routerPassword).toBeUndefined(),
@@ -282,7 +283,7 @@ describe("TplinkDashboard", () => {
     // unregistered devices: link an interface
     fireEvent.click(screen.getAllByRole("button", { name: /Vincular/ })[0]!);
     const m = modal("Vincular a dispositivo existente");
-    type(input(m, "Dispositivo"), "c2");
+    pick(within(m).getByLabelText("Dispositivo"), "c2");
     type(input(m, "Nome da interface"), "eth");
     const again = count();
     fireEvent.click(within(m).getByRole("button", { name: "Vincular" }));

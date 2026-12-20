@@ -73,6 +73,8 @@ test("describes a full read in pt-BR", () => {
     ["Gravações de", "2026-12-10 20:17:20 até 2026-12-13 13:36:30"],
   ]);
   expect(d.alarmsToIntegra).toBe(false);
+  expect(d.upnpEnabled).toBe(false);
+  expect(d.cloudEnabled).toBe(true);
   expect(d.log).toEqual([
     { time: "2026-12-13 10:05:00", type: "Mystery", user: "", data: "b" },
     { time: "2026-12-13 10:00:00", type: "Entrou", user: "admin", data: "a" },
@@ -107,6 +109,8 @@ test("variants: Wi-Fi link, things switched off, other modes", () => {
   expect(d.record!.mode).toBe("motion");
   expect(d.storage![0]).toEqual(["Cartão", "1.0 GB · com problema (2)"]);
   expect(d.alarmsToIntegra).toBe(true);
+  expect(d.cloudEnabled).toBe(false);
+  expect(describeCamera({}, "h").upnpEnabled).toBeNull(); // firmware does not report it
   expect(d.log).toEqual([]);
 
   const off = (record: object) => describeCamera({ ...ITEMS, Record: [record] }, "x").record;

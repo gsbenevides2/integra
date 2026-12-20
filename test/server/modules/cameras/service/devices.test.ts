@@ -248,7 +248,7 @@ test("applyNetworkSettings writes only what was asked and skips unsupported item
     });
 
   queueCamera();
-  expect(await S.CameraDeviceService.applyNetworkSettings("c1", { disableUpnp: true, disableCloud: true, ntpServer: "a.st1.ntp.br" })).toEqual({
+  expect(await S.CameraDeviceService.applyNetworkSettings("c1", { upnp: false, cloud: false, ntpServer: "a.st1.ntp.br" })).toEqual({
     applied: ["NetWork.Upnp", "NetWork.Nat", "NetWork.CloudStorage", "NetWork.NetNTP"],
     skipped: ["NetWork.XMHeartBeat", "NetWork.TUTKIOTC"],
   });
@@ -267,6 +267,16 @@ test("applyNetworkSettings writes only what was asked and skips unsupported item
     ],
   ]);
 
+  // turning them back on writes true, to the same items
+  writes.length = 0;
+  queueCamera();
+  await S.CameraDeviceService.applyNetworkSettings("c1", { upnp: true, cloud: true });
+  expect(writes).toEqual([
+    ["NetWork.Upnp", { Enable: true, HTTPPort: 80 }],
+    ["NetWork.Nat", { NatEnable: true, Addr: "secu100.net" }],
+    ["NetWork.CloudStorage", { Enable: true }],
+  ]);
+
   writes.length = 0;
   configs["NetWork.NetNTP"] = { Server: {} };
   queueCamera();
@@ -276,7 +286,7 @@ test("applyNetworkSettings writes only what was asked and skips unsupported item
   queueCamera();
   expect(await S.CameraDeviceService.applyNetworkSettings("c1", {})).toEqual({ applied: [], skipped: [] });
   fake.queue([]);
-  expect(await S.CameraDeviceService.applyNetworkSettings("x", { disableUpnp: true })).toBeNull();
+  expect(await S.CameraDeviceService.applyNetworkSettings("x", { upnp: false })).toBeNull();
 });
 
 test("enableAlarms: an unexpected AlarmServer reply or a connection failure is an error, not a skip", async () => {
@@ -311,7 +321,7 @@ test("applyNetworkSettings: a failure says what was already written", async () =
       },
     });
   queueCamera();
-  await expect(S.CameraDeviceService.applyNetworkSettings("c1", { disableUpnp: true, disableCloud: true })).rejects.toThrow(
+  await expect(S.CameraDeviceService.applyNetworkSettings("c1", { upnp: false, cloud: false })).rejects.toThrow(
     "NetWork.Nat: Ret 607 (já gravado: NetWork.Upnp)",
   );
   queueCamera();

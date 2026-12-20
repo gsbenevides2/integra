@@ -46,8 +46,8 @@ Not verified end to end yet: the message format comes from the protocol's DVRIP 
 
 **Ajustes de rede** (`POST /api/cameras/devices/:id/network-settings`, behind a confirmation that lists exactly what will be written) applies only the fields sent:
 
-- `disableUpnp`: `NetWork.Upnp.Enable = false` (already off on both cameras on 2026-12-13).
-- `disableCloud`: `NetWork.Nat.NatEnable = false`. On these firmwares that is the XMeye/iCSee cloud (`secu100.net`), so **the iCSee/XMEye app loses remote access**; LAN access (Frigate, Integra) is unaffected. `NetWork.XMHeartBeat`, `NetWork.TUTKIOTC` and `NetWork.CloudStorage` are switched off too where supported (Ret 607 on both current cameras, so skipped).
+- `upnp`: `NetWork.Upnp.Enable` set to the value sent (off on both cameras on 2026-12-13).
+- `cloud`: `NetWork.Nat.NatEnable` set to the value sent (`false` turns it off). On these firmwares that is the XMeye/iCSee cloud (`secu100.net`), so **the iCSee/XMEye app loses remote access**; LAN access (Frigate, Integra) is unaffected. `NetWork.XMHeartBeat`, `NetWork.TUTKIOTC` and `NetWork.CloudStorage` follow the same value where supported (Ret 607 on both current cameras, so skipped).
 - `ntpServer` (default `a.st1.ntp.br` in the form): `NetWork.NetNTP.Enable = true`, `Server.Name` and every entry of `NtpServerList` replaced (the list keeps its length). Time zone and update period are left alone.
 
 Only a camera reply (Ret 607 and the like) counts as "not supported"; a connection failure is an error, and its message lists what had already been written. Nothing reboots, updates firmware or resets the camera. Not exercised against a real camera yet (it writes); "Ler configuração" shows the result.

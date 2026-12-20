@@ -67,7 +67,7 @@ export function DeviceGrid<D extends GridDevice>({
           <Select
             aria-label="Filtrar dispositivos"
             value={filter}
-            onChange={(e) => setFilter(e.target.value as Filter)}
+            onChange={(value) => setFilter(value as Filter)}
             options={FILTERS}
           />
         </div>

@@ -303,9 +303,9 @@ export abstract class CameraDeviceService {
   }
 
   /**
-   * WRITES to the camera, only what was asked: UPnP off, cloud/P2P off
+   * WRITES to the camera, only what was asked: UPnP on/off, cloud/P2P on/off
    * (NetWork.Nat is the XMeye cloud on these firmwares; the other cloud items
-   * are switched off where supported) and/or every NTP server replaced by
+   * follow where supported) and/or every NTP server replaced by
    * `ntpServer` (list length kept). Unsupported items are skipped and reported.
    * Only called from an explicit user action. Never reboots or resets.
    */
@@ -313,11 +313,15 @@ export abstract class CameraDeviceService {
     return CameraDeviceService.session(id, "cameras.applyNetworkSettings", now, async (client) => {
       const { patch, applied, skipped } = configPatcher(client);
       type Config = Record<string, unknown>;
-      if (input.disableUpnp) await patch<Config>("NetWork.Upnp", (c) => ({ ...c, Enable: false }));
-      if (input.disableCloud) {
-        await patch<Config>("NetWork.Nat", (c) => ({ ...c, NatEnable: false }));
+      if (input.upnp !== undefined) {
+        const on = input.upnp;
+        await patch<Config>("NetWork.Upnp", (c) => ({ ...c, Enable: on }));
+      }
+      if (input.cloud !== undefined) {
+        const on = input.cloud;
+        await patch<Config>("NetWork.Nat", (c) => ({ ...c, NatEnable: on }));
         for (const name of ["NetWork.XMHeartBeat", "NetWork.TUTKIOTC", "NetWork.CloudStorage"]) {
-          await patch<Config>(name, (c) => ({ ...c, Enable: false }));
+          await patch<Config>(name, (c) => ({ ...c, Enable: on }));
         }
       }
       if (input.ntpServer) {

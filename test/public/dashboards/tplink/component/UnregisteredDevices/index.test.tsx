@@ -7,6 +7,7 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 
 import { fail, useApi } from "../../../../../helpers/dash-api";
 import { renderWithProviders } from "../../../../../helpers/public-render";
+import { pick } from "../../../../../helpers/select";
 
 const online = [
   { mac: "AA:AA", ip: "1.1.1.1", vendor: "Unknown", name: "Unknown", routerInterface: "" },
@@ -54,7 +55,7 @@ describe("UnregisteredDevices", () => {
     const m = modal("Vincular a dispositivo existente");
     fireEvent.click(within(m).getByRole("button", { name: "Vincular" }));
     await screen.findByText("Selecione o dispositivo e informe nome da interface e IP");
-    set(input(m, "Dispositivo"), "d1");
+    pick(within(m).getByLabelText("Dispositivo"), "d1");
     set(input(m, "Nome da interface"), "eth0");
     set(input(m, "IP"), "9.9.9.9");
     ifaceFail = true;

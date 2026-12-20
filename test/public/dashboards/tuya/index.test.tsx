@@ -63,7 +63,7 @@ function boot(data: Data = full, extra: Record<string, any> = {}) {
   return renderTuya(<TuyaDashboard />);
 }
 const confirmBtn = (t: string) => screen.getAllByText(t).find((e) => e.closest(".max-w-sm"))!;
-const nm = (t: string) => screen.getByText(t, { selector: "span.truncate" });
+const nm = (t: string) => screen.getByText(t, { selector: "span.truncate:not([data-select-value])" });
 const closeDrawer = (i: number) => fireEvent.click(screen.getAllByLabelText("Fechar")[i]!);
 
 test("exports the dashboard descriptor", () => {
