@@ -2,7 +2,10 @@ import safeEnvGet from "@server/safeEnvGet";
 
 import { type Span, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 
-import { getLogger, logError } from "../../../../instrumentation/instrumentLogger";
+import {
+  getLogger,
+  logError,
+} from "../../../../instrumentation/instrumentLogger";
 import { pulsarEvents } from "../../../../instrumentation/metrics";
 import TuyaMessageSubscribeWebsocket from "./client";
 import { TUYA_PASULAR_ENV, TuyaRegionConfigEnum } from "./config";
@@ -40,11 +43,15 @@ function recordEvent(name: string, attributes?: Record<string, string>): void {
 }
 
 function recordError(name: string, error: unknown): void {
+  console.log(error);
   const err = error instanceof Error ? error : new Error(String(error));
   pulsarEvents.add(1, { event: name });
   logError(log, name, err);
   connectionSpan?.recordException(err);
-  connectionSpan?.setStatus({ code: SpanStatusCode.ERROR, message: err.message });
+  connectionSpan?.setStatus({
+    code: SpanStatusCode.ERROR,
+    message: err.message,
+  });
 }
 
 /** Starts the Tuya Pulsar (real-time push) connection once for the whole app lifetime. */
@@ -64,7 +71,10 @@ export function startTuyaPulsar(): void {
     logger: (level, ...args) => {
       const [, ...info] = args;
       if (level === "ERROR") recordError("pulsar.log", info[0]);
-      else recordEvent("pulsar.log", { "log.message": info.map(String).join(" ") });
+      else
+        recordEvent("pulsar.log", {
+          "log.message": info.map(String).join(" "),
+        });
     },
   });
 
@@ -88,7 +98,6 @@ export function startTuyaPulsar(): void {
     pulsarEvents.add(1, { event: "pulsar.message" });
     void handlePulsarMessage(message);
   });
-
   client.error((_ws, error) => recordError("pulsar.error", error));
 
   client.start();

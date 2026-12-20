@@ -19,7 +19,6 @@
     "build:web": "bun scripts/build-web.ts",
     "sourcemaps:upload": "bun scripts/upload-sourcemaps.ts",
     "dev": "bun run --watch server/index.ts",
-    "dev:local": "bun run --watch --preload ./scripts/dev-local.ts server/index.ts",
     "test": "bun --no-env-file test && bun test/check-coverage.ts",
     "lint": "bun --bun eslint .",
     "lint:fix": "bun --bun eslint . --fix",

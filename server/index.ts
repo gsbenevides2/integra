@@ -82,7 +82,15 @@ export const app = new Elysia()
       },
     }),
   )
-  .use(prebuilt ? await staticPlugin({ assets: WEB_DIST, prefix: "/", detail: { hide: true } }) : new Elysia())
+  .use(
+    prebuilt
+      ? await staticPlugin({
+          assets: WEB_DIST,
+          prefix: "/",
+          detail: { hide: true },
+        })
+      : new Elysia(),
+  )
   .use(voskAssetRoutes)
   .use(clientConfigRoutes)
   .use(tuyaRoutes)
@@ -121,7 +129,7 @@ const serverDevelopmentMode = process.env.USE_DEV_HTTP_SERVER === "true";
 
 // The OTEL Plugin overrides native home response.
 export const server = Bun.serve({
-  port: 3000,
+  port: process.env.PORT ? parseInt(process.env.PORT) : 3000,
   // with host networking, bind to the Docker bridge gateway so only Traefik reaches it
   hostname: process.env.HOST,
   routes: {
