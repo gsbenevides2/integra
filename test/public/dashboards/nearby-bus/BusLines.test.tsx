@@ -95,7 +95,7 @@ describe("BusLines", () => {
     renderWithProviders(<BusLines />);
     await screen.findByText("287");
     fireEvent.click(screen.getByLabelText("Remover linha 287"));
-    await waitFor(() => expect(screen.queryByText("287")).toBeNull());
+    expect(screen.queryByText("287")).toBeNull(); // at once, without waiting for the next reply
     expect(localStorage.getItem(EXTRA_LINES_KEY)).toBe("[]");
   });
 

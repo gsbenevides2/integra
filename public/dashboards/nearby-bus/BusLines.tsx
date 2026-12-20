@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   type CatalogLine,
@@ -151,9 +151,13 @@ export function BusLines({ onExtraLinesChange }: { onExtraLinesChange?: (lines: 
     return () => clearInterval(interval);
   }, [fetchLines]);
 
+  // Only the lines on the list now: a removed line leaves at once, and a reply still in flight
+  // from before the change cannot bring it back.
+  const shown = useMemo(() => lines?.filter((l) => codes.split(",").includes(l.line)), [lines, codes]);
+
   useEffect(() => {
-    onExtraLinesChange?.((lines ?? []).filter((l) => extra.includes(l.line)));
-  }, [lines, extra, onExtraLinesChange]);
+    onExtraLinesChange?.((shown ?? []).filter((l) => extra.includes(l.line)));
+  }, [shown, extra, onExtraLinesChange]);
 
   const search = async (typed: string) => {
     const wanted = typed.trim().toUpperCase();
@@ -202,10 +206,10 @@ export function BusLines({ onExtraLinesChange }: { onExtraLinesChange?: (lines: 
           <span>Consultar</span>
         </Button>
       </form>
-      {!lines ? (
+      {!shown ? (
         <p className="text-mist-400">Buscando horários…</p>
       ) : (
-        lines.map((l) => (
+        shown.map((l) => (
           <LineCard
             key={l.line}
             line={l}
