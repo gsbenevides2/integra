@@ -936,9 +936,9 @@
     "semantic_hash": ""
   },
   "server/index.ts": {
-    "mtime": 1797776890.9810019,
-    "seen": 1797779519.97129,
-    "ast_hash": "7c5da5e76ece3e15770be07d00c0b077",
+    "mtime": 1797784292.4118125,
+    "seen": 1797784411.133062,
+    "ast_hash": "2a4c240e82d6087ea3992eb74f9a97ec",
     "semantic_hash": ""
   },
   "server/instrumentation/instrumentDb.ts": {
@@ -2339,12 +2339,6 @@
     "ast_hash": "5efe9acbd2566ce14c60540e4615f760",
     "semantic_hash": ""
   },
-  "test/scripts/devLocal.test.ts": {
-    "mtime": 1794161210.5407903,
-    "seen": 1797180566.306038,
-    "ast_hash": "e91c092cff745068eec25e948ba116e4",
-    "semantic_hash": ""
-  },
   "test/server/cron.test.ts": {
     "mtime": 1797783424.0359516,
     "seen": 1797783546.924756,
@@ -2370,9 +2364,9 @@
     "semantic_hash": ""
   },
   "test/server/index.test.ts": {
-    "mtime": 1797179659.0376155,
-    "seen": 1797180566.30604,
-    "ast_hash": "edddb6260f3e3cc791209c62b9d7952b",
+    "mtime": 1797784285.9146285,
+    "seen": 1797784411.140078,
+    "ast_hash": "19df71bfd90fa1cd0d5557bd89dc41a5",
     "semantic_hash": ""
   },
   "test/server/instrumentation/instrumentDb.test.ts": {
@@ -2622,9 +2616,9 @@
     "semantic_hash": ""
   },
   "test/server/modules/crons/crons.test.ts": {
-    "mtime": 1797783413.102539,
-    "seen": 1797783546.926186,
-    "ast_hash": "bdf55b56410dc699acecc13064de331e",
+    "mtime": 1797783552.3419151,
+    "seen": 1797784411.141212,
+    "ast_hash": "d706afb2a99e6d08d8f2ac6649e34138",
     "semantic_hash": ""
   },
   "test/server/modules/frigate/index.test.ts": {
@@ -3285,6 +3279,18 @@
     "mtime": 1797783423.9777346,
     "seen": 1797783546.926189,
     "ast_hash": "5de9358176a16bce7b43aec8a803914b",
+    "semantic_hash": ""
+  },
+  "server/builtAssets.ts": {
+    "mtime": 1797784292.4086337,
+    "seen": 1797784411.1326568,
+    "ast_hash": "b5548d67c4e91f55939b6dad197b53ea",
+    "semantic_hash": ""
+  },
+  "test/server/builtAssets.test.ts": {
+    "mtime": 1797784342.9744372,
+    "seen": 1797784411.139978,
+    "ast_hash": "94f20caef63acfb63f56f487dd6b3816",
     "semantic_hash": ""
   }
 }

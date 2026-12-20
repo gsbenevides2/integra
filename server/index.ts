@@ -1,6 +1,7 @@
 import staticPlugin from "@elysia/static";
 import { Elysia, redirect } from "elysia";
 
+import { builtAssets } from "./builtAssets";
 import { registerCrons } from "./cron";
 import { syncSchemaOnStartup } from "./db/sync";
 import { instrumentFetch } from "./instrumentation/instrumentFetch";
@@ -82,15 +83,7 @@ export const app = new Elysia()
       },
     }),
   )
-  .use(
-    prebuilt
-      ? await staticPlugin({
-          assets: WEB_DIST,
-          prefix: "/",
-          detail: { hide: true },
-        })
-      : new Elysia(),
-  )
+  .use(await builtAssets(prebuilt, WEB_DIST))
   .use(voskAssetRoutes)
   .use(clientConfigRoutes)
   .use(tuyaRoutes)

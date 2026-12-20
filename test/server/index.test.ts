@@ -149,4 +149,3 @@ test("bootstrap SQL contains the manager route key", async () => {
   const sql = await Bun.file("server/db/sql/auth-bootstrap.sql").text();
   expect(sql).toContain(MANAGER_ROUTE_KEY);
 });
-

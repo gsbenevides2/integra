@@ -300,9 +300,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/crons/index.tsx": {
-    "mtime": 1794161210.5185797,
-    "seen": 1797180566.305891,
-    "ast_hash": "0aa38fa3e0780734356ee13eb9c083b0",
+    "mtime": 1797783437.9578254,
+    "seen": 1797783546.914346,
+    "ast_hash": "af1ab919bd65be7d0663ca285ebdf4d7",
     "semantic_hash": ""
   },
   "public/dashboards/frigate/index.tsx": {
@@ -840,9 +840,9 @@
     "semantic_hash": ""
   },
   "server/cron.ts": {
-    "mtime": 1797179659.0328028,
-    "seen": 1797180566.305931,
-    "ast_hash": "b1fd4de1e88c3fb48a93897341c38555",
+    "mtime": 1797783375.0205429,
+    "seen": 1797783546.9171112,
+    "ast_hash": "a3bb74b88e8bc874d2f9405a4af92391",
     "semantic_hash": ""
   },
   "server/db/assistant.ts": {
@@ -894,9 +894,9 @@
     "semantic_hash": ""
   },
   "server/db/schema.ts": {
-    "mtime": 1797179659.0332487,
-    "seen": 1797180566.3059342,
-    "ast_hash": "47ccee0b3ddbe04e56d55a913c4abb54",
+    "mtime": 1797783371.0009654,
+    "seen": 1797783546.917304,
+    "ast_hash": "835ac93c91bb087f84c3487a4cfb1fdc",
     "semantic_hash": ""
   },
   "server/db/serverMetrics.ts": {
@@ -1266,9 +1266,9 @@
     "semantic_hash": ""
   },
   "server/modules/crons/index.ts": {
-    "mtime": 1792285961.7863188,
-    "seen": 1797180566.305962,
-    "ast_hash": "90853e7d8a62a78b73f15f994adc7a0e",
+    "mtime": 1797783375.0205433,
+    "seen": 1797783546.919184,
+    "ast_hash": "1ec99decabd815c0a871f995b9db2274",
     "semantic_hash": ""
   },
   "server/modules/frigate/index.ts": {
@@ -1824,9 +1824,9 @@
     "semantic_hash": ""
   },
   "server/shared/authz.ts": {
-    "mtime": 1796350737.6031835,
-    "seen": 1797180566.3059998,
-    "ast_hash": "cfd3e6300276db27d31b0281f3d8d4eb",
+    "mtime": 1797783371.0695434,
+    "seen": 1797783546.921956,
+    "ast_hash": "c3abe85b0c6ef8ed29ed768e209e71ec",
     "semantic_hash": ""
   },
   "server/shared/cache.ts": {
@@ -2058,9 +2058,9 @@
     "semantic_hash": ""
   },
   "test/public/dashboards/crons/index.test.tsx": {
-    "mtime": 1794161210.5359118,
-    "seen": 1797180566.306018,
-    "ast_hash": "93c9148f8d5c2f2b7563bd656e911c5f",
+    "mtime": 1797783478.7829242,
+    "seen": 1797783546.922985,
+    "ast_hash": "7ea1f15fa56c8d70c7def7a1ad5f624f",
     "semantic_hash": ""
   },
   "test/public/dashboards/frigate/index.test.tsx": {
@@ -2346,9 +2346,9 @@
     "semantic_hash": ""
   },
   "test/server/cron.test.ts": {
-    "mtime": 1797179659.0373287,
-    "seen": 1797180566.306038,
-    "ast_hash": "c10d391b0fdcc96a69671fc595672beb",
+    "mtime": 1797783424.0359516,
+    "seen": 1797783546.924756,
+    "ast_hash": "01150ba7585c7ad271ccce5ca708e8a0",
     "semantic_hash": ""
   },
   "test/server/db/db.test.ts": {
@@ -2622,9 +2622,9 @@
     "semantic_hash": ""
   },
   "test/server/modules/crons/crons.test.ts": {
-    "mtime": 1792285961.8000145,
-    "seen": 1797180566.306057,
-    "ast_hash": "9dbad11410908301ee3b3ae20fa6e78a",
+    "mtime": 1797783413.102539,
+    "seen": 1797783546.926186,
+    "ast_hash": "bdf55b56410dc699acecc13064de331e",
     "semantic_hash": ""
   },
   "test/server/modules/frigate/index.test.ts": {
@@ -2910,9 +2910,9 @@
     "semantic_hash": ""
   },
   "test/server/shared/authz.test.ts": {
-    "mtime": 1796350737.6064248,
-    "seen": 1797180566.306078,
-    "ast_hash": "df40f0e7afab63950e68cea9869bee6e",
+    "mtime": 1797783402.9147952,
+    "seen": 1797783546.928134,
+    "ast_hash": "e9bfda0b28688714841733415b75f70c",
     "semantic_hash": ""
   },
   "test/server/shared/cache.test.ts": {
@@ -3267,6 +3267,24 @@
     "mtime": 1797781850.520036,
     "seen": 1797782333.435963,
     "ast_hash": "931e80b9c4d2c2ea5261d20e240e920c",
+    "semantic_hash": ""
+  },
+  "server/db/crons.ts": {
+    "mtime": 1797783370.9971302,
+    "seen": 1797783546.917233,
+    "ast_hash": "b5ff407c55379e59e550952b194f42ef",
+    "semantic_hash": ""
+  },
+  "server/modules/crons/service.ts": {
+    "mtime": 1797783371.0043766,
+    "seen": 1797783546.9191868,
+    "ast_hash": "f3cf86766062dbddd776089e7220738b",
+    "semantic_hash": ""
+  },
+  "test/server/modules/crons/service.test.ts": {
+    "mtime": 1797783423.9777346,
+    "seen": 1797783546.926189,
+    "ast_hash": "5de9358176a16bce7b43aec8a803914b",
     "semantic_hash": ""
   }
 }
