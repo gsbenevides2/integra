@@ -1,0 +1,626 @@
+openapi: 3.0.3
+info:
+  title: CittaMobi API (inferida por engenharia reversa)
+  version: 0.1.0
+  description: >-
+    Mapa da API do app CittaMobi (br.com.cittabus, v7.2.166, Flutter/Dart 3.11.5),
+    reconstruído por análise estática do `libapp.so` (strings AOT) e dos interceptors Dio.
+
+    AVISO: métodos HTTP, caminhos e parâmetros são INFERIDOS a partir do binário e do
+    nome das rotas — NÃO foram todos validados contra o servidor. A base das rotas de
+    transporte é resolvida dinamicamente por agência (getEndpointsForSelection), ou seja,
+    o host/prefixo reais podem diferir por cidade. Rotas autenticadas exigem login anterior.
+
+    Fonte: docs/cittamobi-api.md (mesmo repositório).
+
+servers:
+  - url: https://api.cittamobi.com.br
+    description: API principal (transporte, clube, loja) — base dinâmica por agência.
+  - url: https://core.cittamobi.com.br
+    description: Core Wallet / auth (login, carteira, pagamentos).
+  - url: https://recarga.cittamobi.com.br
+    description: Bilhetagem / recarga de cartão.
+  - url: https://campanha.cittamobi.com.br
+    description: Campanhas, caixa de entrada de anúncios e push.
+
+tags:
+  - name: auth
+    description: Autenticação e sessão
+  - name: transit
+    description: Transporte (rotas, paradas, previsões, busca, alertas, favoritos)
+  - name: wallet
+    description: Carteira e operações de pagamento (Core Wallet)
+  - name: recharge
+    description: Recarga e bilhetagem de cartão
+  - name: ads
+    description: Campanhas, caixa de entrada e push
+  - name: club
+    description: Clube, gamificação e loja
+  - name: support
+    description: Chat de suporte, FAQ e IA
+
+security: [] # público por padrão; endpoints autenticados usam bearerAuth
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: accessToken
+      description: Obtido em POST /v6/login. O app renova via refresh_token_interceptor.
+
+  parameters:
+    channelApiKey:
+      name: channelApiKey
+      in: header
+      required: false
+      description: Chave do canal de distribuição (header fixo do app; valor default `cittamobi_default_channel`).
+      schema:
+        type: string
+        example: cittamobi
+    agencyId:
+      name: agencyId
+      in: header
+      required: false
+      description: ID da agência/operadora selecionada (agency_id_interceptor).
+      schema:
+        type: string
+        example: "1"
+    deviceId:
+      name: deviceId
+      in: header
+      required: false
+      description: Identificador do dispositivo (ctm_device_id / resettable_device_id).
+      schema:
+        type: string
+        format: uuid
+    deviceModel:
+      name: deviceModel
+      in: header
+      required: false
+      description: Modelo do aparelho (device_model_interceptor).
+      schema:
+        type: string
+    query:
+      name: query
+      in: query
+      schema:
+        type: string
+      description: Termo de busca textual.
+    stopId:
+      name: stopId
+      in: query
+      schema:
+        type: string
+      description: Identificador do ponto de parada.
+    serviceId:
+      name: serviceId
+      in: query
+      schema:
+        type: string
+      description: Identificador do serviço/linha.
+    latitude:
+      name: latitude
+      in: query
+      schema:
+        type: number
+        format: double
+      description: Latitude (WGS84), ex. -23.55.
+    longitude:
+      name: longitude
+      in: query
+      schema:
+        type: number
+        format: double
+      description: Longitude (WGS84), ex. -46.63.
+    itemId:
+      name: itemId
+      in: query
+      schema:
+        type: string
+    date:
+      name: date
+      in: query
+      schema:
+        type: string
+        format: date
+
+paths:
+  # ---------- Auth ----------
+  /v6/login:
+    post:
+      tags: [auth]
+      summary: Autentica usuário (username/senha) e devolve access/refresh token.
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        "200":
+          description: Token emitido.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken: { type: string }
+                  refreshToken: { type: string }
+
+  # ---------- Transporte ----------
+  /agency/region/list:
+    get:
+      tags: [transit]
+      summary: Lista agências/regiões disponíveis.
+      parameters: [{$ref: "#/components/parameters/channelApiKey"}, {$ref: "#/components/parameters/agencyId"}]
+      responses: {"200": {description: Lista de agências.}}
+
+  /search/q:
+    get:
+      tags: [transit]
+      summary: Busca rápida (autocomplete).
+      parameters: [{$ref: "#/components/parameters/query"}]
+      responses: {"200": {description: Resultados.}}
+
+  /search/unified:
+    get:
+      tags: [transit]
+      summary: Busca unificada (linhas, paradas, endereços).
+      parameters: [{$ref: "#/components/parameters/query"}]
+      responses: {"200": {description: Resultados.}}
+
+  /stops/viewport:
+    get:
+      tags: [transit]
+      summary: Paradas dentro de uma janela geográfica.
+      parameters:
+        - {$ref: "#/components/parameters/latitude"}
+        - {$ref: "#/components/parameters/longitude"}
+      responses: {"200": {description: Paradas no viewport.}}
+
+  /stops/service/v2/:
+    get:
+      tags: [transit]
+      summary: Paradas de um serviço/linha.
+      parameters: [{$ref: "#/components/parameters/serviceId"}]
+      responses: {"200": {description: Paradas do serviço.}}
+
+  /stop/{stopId}:
+    get:
+      tags: [transit]
+      summary: Detalhes de uma parada.
+      parameters:
+        - in: path
+          name: stopId
+          required: true
+          schema: { type: string }
+      responses: {"200": {description: Detalhes da parada.}}
+
+  /stop/viewport/recommendation:
+    get:
+      tags: [transit]
+      summary: Paradas recomendadas no viewport atual.
+      parameters:
+        - {$ref: "#/components/parameters/latitude"}
+        - {$ref: "#/components/parameters/longitude"}
+      responses: {"200": {description: Recomendações.}}
+
+  /prediction/stop/:
+    get:
+      tags: [transit]
+      summary: Previsão de chegada em uma parada.
+      parameters:
+        - {$ref: "#/components/parameters/stopId"}
+        - {$ref: "#/components/parameters/serviceId"}
+      responses: {"200": {description: Previsões.}}
+
+  /route/:
+    get:
+      tags: [transit]
+      summary: Trajeto de uma rota/linha.
+      responses: {"200": {description: Itinerário.}}
+
+  /route/search/abt-aproximacao:
+    get:
+      tags: [transit]
+      summary: Linhas ABT por proximidade (pagamento por aproximação).
+      parameters:
+        - {$ref: "#/components/parameters/latitude"}
+        - {$ref: "#/components/parameters/longitude"}
+      responses: {"200": {description: Linhas próximas.}}
+
+  /alert/region/fetch/:
+    get:
+      tags: [transit]
+      summary: Alertas de operação na região.
+      parameters:
+        - {$ref: "#/components/parameters/latitude"}
+        - {$ref: "#/components/parameters/longitude"}
+      responses: {"200": {description: Alertas.}}
+
+  /alert/tracker/save:
+    post:
+      tags: [transit]
+      summary: Registra um alerta/tracker.
+      responses: {"200": {description: Salvo.}}
+
+  /favorite/cards:
+    get:
+      tags: [transit]
+      security: [bearerAuth: []]
+      summary: Cartões favoritos.
+      responses: {"200": {description: Favoritos.}}
+
+  /favorite/service/:
+    get:
+      tags: [transit]
+      security: [bearerAuth: []]
+      summary: Favoritos de serviço/linha.
+      parameters: [{$ref: "#/components/parameters/serviceId"}]
+      responses: {"200": {description: Favoritos.}}
+
+  /favorite/stop/:
+    get:
+      tags: [transit]
+      security: [bearerAuth: []]
+      summary: Favoritos de parada.
+      parameters: [{$ref: "#/components/parameters/stopId"}]
+      responses: {"200": {description: Favoritos.}}
+
+  /faq/search/:
+    get:
+      tags: [support]
+      summary: Busca em FAQ.
+      parameters: [{$ref: "#/components/parameters/query"}]
+      responses: {"200": {description: Perguntas.}}
+
+  /travelmode/restart:
+    post:
+      tags: [transit]
+      summary: Reinicia o modo viagem.
+      responses: {"200": {description: OK.}}
+
+  # ---------- Core Wallet ----------
+  /corewallet/globalPublicKey:
+    get:
+      tags: [wallet]
+      summary: Chave pública RSA da carteira (criptografia PIX/recarga).
+      responses: {"200": {description: Chave pública.}}
+
+  /corewallet/product:
+    get:
+      tags: [wallet]
+      security: [bearerAuth: []]
+      summary: Produtos/catálogo da carteira.
+      responses: {"200": {description: Produtos.}}
+
+  /corewallet/clientPocket:
+    get:
+      tags: [wallet]
+      security: [bearerAuth: []]
+      summary: Saldo/pocket do cliente.
+      responses: {"200": {description: Pocket.}}
+
+  /corewallet/authorization:
+    post:
+      tags: [wallet]
+      security: [bearerAuth: []]
+      summary: Autorização de débito (Zoop/BACEN).
+      responses: {"200": {description: Autorização.}}
+
+  /corewallet/transaction:
+    get:
+      tags: [wallet]
+      security: [bearerAuth: []]
+      summary: Transação da carteira.
+      responses: {"200": {description: Transação.}}
+
+  /corewallet/transaction/list:
+    get:
+      tags: [wallet]
+      security: [bearerAuth: []]
+      summary: Extrato de transações.
+      responses: {"200": {description: Extrato.}}
+
+  /corewallet/transaction/type:
+    get:
+      tags: [wallet]
+      security: [bearerAuth: []]
+      summary: Tipos de transação.
+      responses: {"200": {description: Tipos.}}
+
+  /corewallet/transaction/confirm:
+    post:
+      tags: [wallet]
+      security: [bearerAuth: []]
+      summary: Confirma transação.
+      responses: {"200": {description: Confirmada.}}
+
+  /corewallet/mobile-recharge/session:
+    post:
+      tags: [wallet]
+      security: [bearerAuth: []]
+      summary: Sessão de recarga de celular.
+      responses: {"200": {description: Sessão.}}
+
+  /corewallet/device/denied:
+    post:
+      tags: [wallet]
+      security: [bearerAuth: []]
+      summary: Registra dispositivo negado.
+      responses: {"200": {description: OK.}}
+
+  /corewallet/transfer/activation:
+    post:
+      tags: [wallet]
+      security: [bearerAuth: []]
+      summary: Ativação de transferência.
+      responses: {"200": {description: OK.}}
+
+  /corewallet/transfer/checkclient:
+    post:
+      tags: [wallet]
+      security: [bearerAuth: []]
+      summary: Verifica cliente para transferência.
+      responses: {"200": {description: Cliente.}}
+
+  /corewallet/transfer/generate:
+    post:
+      tags: [wallet]
+      security: [bearerAuth: []]
+      summary: Gera transferência.
+      responses: {"200": {description: Transferência.}}
+
+  /api/user-subscription/create:
+    post:
+      tags: [wallet]
+      security: [bearerAuth: []]
+      summary: Cria assinatura do usuário.
+      responses: {"200": {description: OK.}}
+
+  /api/user-subscription/check:
+    get:
+      tags: [wallet]
+      security: [bearerAuth: []]
+      summary: Verifica assinatura do usuário.
+      responses: {"200": {description: Status.}}
+
+  # ---------- Recarga / bilhetagem ----------
+  /v0/comprarecarga:
+    post:
+      tags: [recharge]
+      summary: Compra de recarga de cartão.
+      responses: {"200": {description: OK.}}
+
+  /v0/comprarticket:
+    post:
+      tags: [recharge]
+      summary: Compra de bilhete.
+      responses: {"200": {description: OK.}}
+
+  /v0/consultasaldo:
+    get:
+      tags: [recharge]
+      summary: Consulta saldo do cartão.
+      responses: {"200": {description: Saldo.}}
+
+  /v0/consultatarifas:
+    get:
+      tags: [recharge]
+      summary: Consulta tarifas.
+      responses: {"200": {description: Tarifas.}}
+
+  /v0/validarcartao:
+    post:
+      tags: [recharge]
+      summary: Valida cartão.
+      responses: {"200": {description: OK.}}
+
+  /v0/gateway:
+    post:
+      tags: [recharge]
+      summary: Gateway de pagamento.
+      responses: {"200": {description: OK.}}
+
+  /v0/list/:
+    get:
+      tags: [recharge]
+      summary: Lista (bilhetes/cartões).
+      responses: {"200": {description: Lista.}}
+
+  /v0/data/:
+    get:
+      tags: [recharge]
+      summary: Dados de bilhetagem.
+      responses: {"200": {description: Dados.}}
+
+  /v0/transaction/list/:
+    get:
+      tags: [recharge]
+      summary: Extrato de recarga.
+      responses: {"200": {description: Extrato.}}
+
+  /v1/disponivel:
+    get:
+      tags: [recharge]
+      summary: Disponibilidade (linhas/serviços habilitados).
+      responses: {"200": {description: Disponibilidade.}}
+
+  /v1/availableAgencies:
+    get:
+      tags: [recharge]
+      summary: Agências disponíveis para recarga.
+      responses: {"200": {description: Agências.}}
+
+  # ---------- Campanha / ads ----------
+  /ads/campaign/list/v3:
+    get:
+      tags: [ads]
+      summary: Lista de campanhas.
+      responses: {"200": {description: Campanhas.}}
+
+  /ads/campaign/inbox/list/v2:
+    get:
+      tags: [ads]
+      summary: Caixa de entrada de mensagens/campanhas.
+      responses: {"200": {description: Mensagens.}}
+
+  /ads/campaign/inbox/read/v2:
+    post:
+      tags: [ads]
+      summary: Marca mensagem como lida.
+      responses: {"200": {description: OK.}}
+
+  /ads/campaign/inbox/sync/v2:
+    post:
+      tags: [ads]
+      summary: Sincroniza caixa de entrada.
+      responses: {"200": {description: OK.}}
+
+  /ads/campaign/inbox/delete/v2:
+    post:
+      tags: [ads]
+      summary: Remove mensagem.
+      responses: {"200": {description: OK.}}
+
+  /ads/campaign/inbox/favorite/v2:
+    post:
+      tags: [ads]
+      summary: Marca mensagem como favorita.
+      responses: {"200": {description: OK.}}
+
+  /ads/campaign/inbox/first-message/v2:
+    get:
+      tags: [ads]
+      summary: Primeira mensagem da caixa.
+      responses: {"200": {description: Mensagem.}}
+
+  /ads/campaign/banner/clicked/v0:
+    post:
+      tags: [ads]
+      summary: Evento de clique em banner.
+      responses: {"200": {description: OK.}}
+
+  /ads/campaign/banner/viewed/v0:
+    post:
+      tags: [ads]
+      summary: Evento de visualização de banner.
+      responses: {"200": {description: OK.}}
+
+  /ads/campaign/region-config/v0:
+    get:
+      tags: [ads]
+      summary: Configuração de campanha por região.
+      responses: {"200": {description: Config.}}
+
+  /push/firebase/register:
+    post:
+      tags: [ads]
+      summary: Registra token FCM no servidor.
+      responses: {"200": {description: OK.}}
+
+  # ---------- Clube / loja ----------
+  /api/club-banners/by-location:
+    get:
+      tags: [club]
+      summary: Banners do clube por localização.
+      parameters:
+        - {$ref: "#/components/parameters/latitude"}
+        - {$ref: "#/components/parameters/longitude"}
+      responses: {"200": {description: Banners.}}
+
+  /api/club-shortcuts/by-location:
+    get:
+      tags: [club]
+      summary: Atalhos do clube por localização.
+      parameters:
+        - {$ref: "#/components/parameters/latitude"}
+        - {$ref: "#/components/parameters/longitude"}
+      responses: {"200": {description: Atalhos.}}
+
+  /api/club-buttons/:
+    get:
+      tags: [club]
+      summary: Botões do clube.
+      responses: {"200": {description: Botões.}}
+
+  /api/bonus/config:
+    get:
+      tags: [club]
+      summary: Configuração de bônus.
+      responses: {"200": {description: Config.}}
+
+  /bonus/checkin/:
+    post:
+      tags: [club]
+      security: [bearerAuth: []]
+      summary: Check-in de bônus.
+      responses: {"200": {description: OK.}}
+
+  /game/store/categories:
+    get:
+      tags: [club]
+      summary: Categorias da loja.
+      responses: {"200": {description: Categorias.}}
+
+  /game/store/products/category/:
+    get:
+      tags: [club]
+      summary: Produtos por categoria.
+      responses: {"200": {description: Produtos.}}
+
+  /game/store/products/item/:
+    get:
+      tags: [club]
+      summary: Detalhe de um produto.
+      parameters: [{$ref: "#/components/parameters/itemId"}]
+      responses: {"200": {description: Produto.}}
+
+  /purchase/store/item:
+    post:
+      tags: [club]
+      security: [bearerAuth: []]
+      summary: Compra de item da loja.
+      responses: {"200": {description: OK.}}
+
+  /giftcard/transaction/addcard:
+    post:
+      tags: [club]
+      security: [bearerAuth: []]
+      summary: Adiciona giftcard.
+      responses: {"200": {description: OK.}}
+
+  # ---------- Suporte ----------
+  /support/chat/fetch/history/:
+    get:
+      tags: [support]
+      security: [bearerAuth: []]
+      summary: Histórico de chat.
+      responses: {"200": {description: Histórico.}}
+
+  /support/chat/save/:
+    post:
+      tags: [support]
+      security: [bearerAuth: []]
+      summary: Salva mensagem de chat.
+      responses: {"200": {description: OK.}}
+
+  /support/chat/upload/file/:
+    post:
+      tags: [support]
+      security: [bearerAuth: []]
+      summary: Upload de arquivo no chat.
+      responses: {"200": {description: OK.}}
+
+x-notes:
+  - "Métodos HTTP inferidos (GET para leitura, POST para mutação/eventos). Verificar por request real."
+  - "Base de transporte é dinâmica por agência (getEndpointsForSelection). Este spec usa api.cittamobi.com.br como placeholder."
+  - "Rotas autenticadas exigem header Authorization: Bearer <accessToken> obtido em POST /v6/login."
+  - "Headers comuns (adicionados por interceptors): channelApiKey, agencyId, deviceId, deviceModel."
+  - "Alguns endpoints usam assinatura HMAC (hmacauth + timestamp + nonce/signature)."
