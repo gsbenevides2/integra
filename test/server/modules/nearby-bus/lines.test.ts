@@ -29,6 +29,11 @@ describe("schedule helpers", () => {
   });
 });
 
+test("scheduleOf fills only today's blank table from horarios", () => {
+  const route = { ...makeLine(0).rotas[1]!, horariosdiasuteis: "", horariossabados: "", horarios: "7:05" };
+  expect(scheduleOf(route, WED)).toEqual({ weekday: ["07:05"], saturday: [], sunday: ["10:20"] });
+});
+
 describe("lineOverview", () => {
   test("counts active, off-route and silent buses, and finds today's next departure", () => {
     const line = lineOverview(makeLine(WED.getTime()), WED);

@@ -1374,21 +1374,21 @@
     "semantic_hash": ""
   },
   "server/modules/nearby-bus/model.ts": {
-    "mtime": 1797805948.4168463,
-    "seen": 1797806948.419082,
-    "ast_hash": "da28cda7818015488ca581d511c210e4",
+    "mtime": 1797875501.163898,
+    "seen": 1797875556.1795552,
+    "ast_hash": "3e1695e258dffa54e52a42ed706bb297",
     "semantic_hash": ""
   },
   "server/modules/nearby-bus/service/emtu.ts": {
-    "mtime": 1797805948.417245,
-    "seen": 1797806948.419083,
-    "ast_hash": "33fcb7e277dac2dbd887d07741a96015",
+    "mtime": 1797875757.6965773,
+    "seen": 1797875825.0689762,
+    "ast_hash": "8d48623c280c5dea11420df39edf696e",
     "semantic_hash": ""
   },
   "server/modules/nearby-bus/service/eta.ts": {
-    "mtime": 1797805948.4178112,
-    "seen": 1797806948.419084,
-    "ast_hash": "79c437209b9503164b0ae76b9a35a845",
+    "mtime": 1797875501.1641674,
+    "seen": 1797875556.17957,
+    "ast_hash": "d5d9c6055243b1a1080c7385980da9ef",
     "semantic_hash": ""
   },
   "server/modules/permissions/constants.ts": {
@@ -2658,9 +2658,9 @@
     "semantic_hash": ""
   },
   "test/server/modules/nearby-bus/eta.test.ts": {
-    "mtime": 1793414117.239354,
-    "seen": 1797180566.306061,
-    "ast_hash": "d79ab734dc16e47895245d4c62090e1e",
+    "mtime": 1797875508.4657326,
+    "seen": 1797875556.1828532,
+    "ast_hash": "fe59df2e3acd0b9a9d2cf23ad259251e",
     "semantic_hash": ""
   },
   "test/server/modules/nearby-bus/fixtures.ts": {
@@ -2670,9 +2670,9 @@
     "semantic_hash": ""
   },
   "test/server/modules/nearby-bus/nearby-bus.test.ts": {
-    "mtime": 1797805948.4268854,
-    "seen": 1797806948.425057,
-    "ast_hash": "f75bac1e501ce6c91b7557444d54db78",
+    "mtime": 1797875786.7104342,
+    "seen": 1797875825.0722618,
+    "ast_hash": "119b6c81956c84b01575f3ed58e887aa",
     "semantic_hash": ""
   },
   "test/server/modules/permissions/index.test.ts": {
@@ -3336,9 +3336,9 @@
     "semantic_hash": ""
   },
   "server/modules/nearby-bus/service/lines.ts": {
-    "mtime": 1797805948.418036,
-    "seen": 1797806948.419085,
-    "ast_hash": "474bd83ea51308bb56dcf1a1107312b7",
+    "mtime": 1797875501.1642704,
+    "seen": 1797875556.179571,
+    "ast_hash": "4eef0fc0e780d489c7612d11a13ee7c4",
     "semantic_hash": ""
   },
   "test/public/dashboards/nearby-bus/BusLines.test.tsx": {
@@ -3366,9 +3366,9 @@
     "semantic_hash": ""
   },
   "test/server/modules/nearby-bus/lines.test.ts": {
-    "mtime": 1797805948.426507,
-    "seen": 1797806948.425056,
-    "ast_hash": "6f327f4d9c771953db6f257bf8374f7d",
+    "mtime": 1797875508.4658775,
+    "seen": 1797875556.182868,
+    "ast_hash": "2a286adccd36634f7b5bcdc649291997",
     "semantic_hash": ""
   },
   "public/dashboards/motiva-trilhos/LineDiagram.tsx": {

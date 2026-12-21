@@ -107,23 +107,21 @@ export function parseTimes(table: string) {
     });
 }
 
-export function scheduleOf(route: PortalRoute): Record<DayType, string[]> {
-  return {
-    weekday: parseTimes(route.horariosdiasuteis).map((d) => d.time),
-    saturday: parseTimes(route.horariossabados).map((d) => d.time),
-    sunday: parseTimes(route.horariosdomingosferiados).map((d) => d.time),
-  };
+/** A day's table; a blank one for today falls back to `horarios`, the portal's table for today. */
+function tableOf(route: PortalRoute, day: DayType, now: Date): string {
+  const table = { weekday: route.horariosdiasuteis, saturday: route.horariossabados, sunday: route.horariosdomingosferiados }[day];
+  return table || (day === dayType(now) ? route.horarios ?? "" : "");
+}
+
+export function scheduleOf(route: PortalRoute, now = new Date()): Record<DayType, string[]> {
+  const times = (day: DayType) => parseTimes(tableOf(route, day, now)).map((d) => d.time);
+  return { weekday: times("weekday"), saturday: times("saturday"), sunday: times("sunday") };
 }
 
 // ponytail: holidays use the weekday table, and the day never rolls over to tomorrow's first buses.
 export function nextDepartures(route: PortalRoute, now: Date): Arrival[] {
   const { minutes } = localClock(now);
-  const table = {
-    weekday: route.horariosdiasuteis,
-    saturday: route.horariossabados,
-    sunday: route.horariosdomingosferiados,
-  }[dayType(now)];
-  return parseTimes(table)
+  return parseTimes(tableOf(route, dayType(now), now))
     .filter((d) => d.at >= minutes)
     .slice(0, MAX_ARRIVALS)
     .map((d) => ({ source: "schedule" as const, etaMin: d.at - minutes, time: d.time }));

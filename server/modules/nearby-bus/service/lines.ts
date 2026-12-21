@@ -22,7 +22,7 @@ export function lineOverview(line: PortalLine, now = new Date()): LineOverview {
       direction: r.sentido,
       destination: r.destino,
       path: r.encode,
-      schedule: scheduleOf(r),
+      schedule: scheduleOf(r, now),
       next: nextDepartures(r, now)[0]?.time ?? null,
     })),
   };

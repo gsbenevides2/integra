@@ -54,6 +54,73 @@ describe("fetchPortalLine", () => {
   });
 });
 
+describe("EMTU site timetable", () => {
+  const page = (id: string, wk: string, sat: string, sun: string) =>
+    `<td id="${id}"><b>TEMPO DE PERCURSO</b>: 35 minutos<b>Dias Úteis</b></span><BR>${wk}<b>Sábados</b><BR>${sat}` +
+    `<b>Domingos e Feriados</b><BR>${sun}</td>`;
+  const linePage = page("horarioIda", "04:35&nbsp;04:55", "05:15", "05:45") + page("horarioVolta", "03:45", "", "04:25");
+  const blankRoute = (sentido: "ida" | "volta", wk = "") =>
+    ({ sentido, horariosdiasuteis: wk, horariossabados: "", horariosdomingosferiados: "" });
+
+  test("parses both directions' three tables", () => {
+    expect(emtu.parseTimetable(linePage)).toEqual({
+      ida: { weekday: "04:35,04:55", saturday: "05:15", sunday: "05:45" },
+      volta: { weekday: "03:45", saturday: "", sunday: "04:25" },
+    });
+    expect(emtu.parseTimetable("")).toEqual({
+      ida: { weekday: "", saturday: "", sunday: "" },
+      volta: { weekday: "", saturday: "", sunday: "" },
+    });
+  });
+
+  test("fills only the tables the portal left blank, found through the line's cities, cached for a day", async () => {
+    const urls: string[] = [];
+    respond((url) => {
+      urls.push(url);
+      if (url.includes("bustime")) {
+        return Response.json({ linhas: [{ codigo: "381", rotas: [blankRoute("ida", "9:00"), blankRoute("volta")] }] });
+      }
+      if (url.includes("serv=linhas")) {
+        return Response.json({ linhas: [{ codigo: "381", origem: "RIBEIRAO PIRES (TERMINAL)", destino: "SUZANO (BARUEL)" }] });
+      }
+      if (url.includes("resultado.htm")) return new Response("AbreJanelaAvaliacaoLinhas('381','/x?numlinha=52599&tipo=')");
+      return new Response(new TextEncoder().encode(linePage));
+    });
+    const line = (await emtu.fetchPortalLine("381"))!;
+    expect(line.rotas.map((r) => [r.horariosdiasuteis, r.horariossabados, r.horariosdomingosferiados])).toEqual([
+      ["9:00", "05:15", "05:45"], // the portal's own weekday table is kept
+      ["03:45", "", "04:25"],
+    ]);
+    expect(urls.some((u) => u.includes("cidadede=RIBEIRAO%20PIRES&cidadeate=SUZANO"))).toBe(true);
+    expect(urls.some((u) => u.includes("numlinha=52599"))).toBe(true);
+
+    const realNow = Date.now;
+    Date.now = () => realNow() + 60_000; // past the portal's TTL, within the site's day
+    try {
+      await emtu.fetchPortalLine("381");
+    } finally {
+      Date.now = realNow;
+    }
+    expect(urls.filter((u) => u.includes("numlinha=52599"))).toHaveLength(1);
+  });
+
+  test("keeps the line as sent when the site fails, does not list it, or the catalog lacks it", async () => {
+    const portal = Response.json({ linhas: [{ codigo: "381", rotas: [blankRoute("ida")] }] });
+    const catalog = { linhas: [{ codigo: "381", origem: "A", destino: "B" }] };
+    const cases: ((url: string) => Response)[] = [
+      (url) => (url.includes("serv=linhas") ? Response.json(catalog) : new Response("down", { status: 503 })),
+      (url) => (url.includes("serv=linhas") ? Response.json(catalog) : new Response("no lines here")),
+      (url) => (url.includes("serv=linhas") ? Response.json({ linhas: [] }) : new Response("")),
+    ];
+    for (const site of cases) {
+      emtu.clearPortalCache();
+      fetchSpy?.mockRestore();
+      respond((url) => (url.includes("bustime") ? portal.clone() : site(url)));
+      expect((await emtu.fetchPortalLine("381"))!.rotas[0]!.horariossabados).toBe("");
+    }
+  });
+});
+
 describe("GET /api/nearby-bus", () => {
   const call = (q: string) => nearbyBusRoutes.handle(new Request(`http://localhost/api/nearby-bus${q}`));
   const portal = (url: string) =>

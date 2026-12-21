@@ -34,6 +34,11 @@ describe("nextDepartures", () => {
     expect(nextDepartures(route, SAT).map((a) => a.time)).toEqual(["10:15", "10:45"]);
     expect(nextDepartures(route, SUN).map((a) => a.time)).toEqual(["10:20"]);
   });
+  test("a line sending only today's table (as the 381 does) still has departures, only today", () => {
+    const blank = { ...route, horariosdiasuteis: "", horariossabados: "", horariosdomingosferiados: "", horarios: "10:40,11:10" };
+    expect(nextDepartures(blank, WED).map((a) => a.time)).toEqual(["10:40", "11:10"]);
+    expect(nextDepartures({ ...blank, horarios: undefined }, WED)).toEqual([]);
+  });
   test("is empty after the last departure", () => {
     expect(nextDepartures(route, new Date("2026-10-30T02:30:00Z"))).toEqual([]);
   });

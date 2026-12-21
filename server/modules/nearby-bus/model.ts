@@ -20,6 +20,8 @@ export interface PortalRoute {
   horariosdiasuteis: string;
   horariossabados: string;
   horariosdomingosferiados: string;
+  /** Today's timetable. Some lines (e.g. 381) send only this and leave the three day tables blank. */
+  horarios?: string;
 }
 
 export interface PortalVehicle {

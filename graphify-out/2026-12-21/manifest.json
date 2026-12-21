@@ -1374,9 +1374,9 @@
     "semantic_hash": ""
   },
   "server/modules/nearby-bus/model.ts": {
-    "mtime": 1797805948.4168463,
-    "seen": 1797806948.419082,
-    "ast_hash": "da28cda7818015488ca581d511c210e4",
+    "mtime": 1797875501.163898,
+    "seen": 1797875556.1795552,
+    "ast_hash": "3e1695e258dffa54e52a42ed706bb297",
     "semantic_hash": ""
   },
   "server/modules/nearby-bus/service/emtu.ts": {
@@ -1386,9 +1386,9 @@
     "semantic_hash": ""
   },
   "server/modules/nearby-bus/service/eta.ts": {
-    "mtime": 1797805948.4178112,
-    "seen": 1797806948.419084,
-    "ast_hash": "79c437209b9503164b0ae76b9a35a845",
+    "mtime": 1797875501.1641674,
+    "seen": 1797875556.17957,
+    "ast_hash": "d5d9c6055243b1a1080c7385980da9ef",
     "semantic_hash": ""
   },
   "server/modules/permissions/constants.ts": {
@@ -1638,9 +1638,9 @@
     "semantic_hash": ""
   },
   "server/modules/train-status/model.ts": {
-    "mtime": 1797875059.8123424,
-    "seen": 1797875086.4643981,
-    "ast_hash": "8c930f50341b784c6a474e1c6546c9c4",
+    "mtime": 1797875095.5190542,
+    "seen": 1797875282.4483771,
+    "ast_hash": "42969a3631a3bbe2a0d99890cf6d91f8",
     "semantic_hash": ""
   },
   "server/modules/train-status/service/alarm.ts": {
@@ -2658,9 +2658,9 @@
     "semantic_hash": ""
   },
   "test/server/modules/nearby-bus/eta.test.ts": {
-    "mtime": 1793414117.239354,
-    "seen": 1797180566.306061,
-    "ast_hash": "d79ab734dc16e47895245d4c62090e1e",
+    "mtime": 1797875508.4657326,
+    "seen": 1797875556.1828532,
+    "ast_hash": "fe59df2e3acd0b9a9d2cf23ad259251e",
     "semantic_hash": ""
   },
   "test/server/modules/nearby-bus/fixtures.ts": {
@@ -3336,9 +3336,9 @@
     "semantic_hash": ""
   },
   "server/modules/nearby-bus/service/lines.ts": {
-    "mtime": 1797805948.418036,
-    "seen": 1797806948.419085,
-    "ast_hash": "474bd83ea51308bb56dcf1a1107312b7",
+    "mtime": 1797875501.1642704,
+    "seen": 1797875556.179571,
+    "ast_hash": "4eef0fc0e780d489c7612d11a13ee7c4",
     "semantic_hash": ""
   },
   "test/public/dashboards/nearby-bus/BusLines.test.tsx": {
@@ -3366,9 +3366,9 @@
     "semantic_hash": ""
   },
   "test/server/modules/nearby-bus/lines.test.ts": {
-    "mtime": 1797805948.426507,
-    "seen": 1797806948.425056,
-    "ast_hash": "6f327f4d9c771953db6f257bf8374f7d",
+    "mtime": 1797875508.4658775,
+    "seen": 1797875556.182868,
+    "ast_hash": "2a286adccd36634f7b5bcdc649291997",
     "semantic_hash": ""
   },
   "public/dashboards/motiva-trilhos/LineDiagram.tsx": {
@@ -3420,9 +3420,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/transport/NetworkMap.tsx": {
-    "mtime": 1797874644.8215737,
-    "seen": 1797874696.959931,
-    "ast_hash": "bbe643a79a1248ed10eb7378cb10eac2",
+    "mtime": 1797875195.7323632,
+    "seen": 1797875282.44546,
+    "ast_hash": "26475a46222497a8a198a6ec6f623989",
     "semantic_hash": ""
   },
   "public/dashboards/transport/networkLayout.ts": {
@@ -3432,15 +3432,27 @@
     "semantic_hash": ""
   },
   "test/public/dashboards/transport/NetworkMap.test.tsx": {
-    "mtime": 1797874644.8219204,
-    "seen": 1797874696.963701,
-    "ast_hash": "4c0b1268df40517878fe2a217de997a8",
+    "mtime": 1797875227.187787,
+    "seen": 1797875282.449769,
+    "ast_hash": "4c4b443770d75a6179558b3009c19b67",
     "semantic_hash": ""
   },
   "test/public/dashboards/transport/networkLayout.test.ts": {
     "mtime": 1797873728.353002,
     "seen": 1797873768.987329,
     "ast_hash": "e7b075cb221db4d8bf0450e38d02e0fa",
+    "semantic_hash": ""
+  },
+  "public/dashboards/transport/StationSearch.tsx": {
+    "mtime": 1797875183.2802873,
+    "seen": 1797875282.445476,
+    "ast_hash": "aa85c8907361671aa6fefd05290a5c18",
+    "semantic_hash": ""
+  },
+  "test/public/dashboards/transport/StationSearch.test.tsx": {
+    "mtime": 1797875227.1509748,
+    "seen": 1797875282.4497862,
+    "ast_hash": "58164771ab6443c92cd4903b27da0f32",
     "semantic_hash": ""
   }
 }
