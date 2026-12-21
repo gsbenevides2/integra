@@ -21,7 +21,7 @@ afterEach(() => cleanup());
 
 /** The tap target of a station: its group, found through the <title> every stop carries. */
 const stop = (name: string) => screen.getByText(name, { selector: "title" }).parentElement!;
-const label = (name: string) => screen.queryByText(name, { selector: "text" });
+const label = (name: string) => screen.queryByText(name, { selector: "tspan" })?.parentElement;
 
 describe("NetworkMap", () => {
   test("draws every line, with no incident marks on the map, and lists each line's situation", async () => {
@@ -32,14 +32,16 @@ describe("NetworkMap", () => {
     expect(document.querySelector("polyline[stroke-dasharray]")).toBeNull();
     // An interchange is one stop with a point per line.
     expect(stop("Palmeiras-Barra Funda").querySelectorAll("circle[r='1.8']")).toHaveLength(5);
+    // Paulista and Consolação are separate stations joined by a walkway pill, each dot in its line's colour.
+    expect(stop("Paulista").querySelector("circle[r='1.8']")!.getAttribute("fill")).toBe("#FFDD00");
+    expect(document.querySelectorAll("g[pointer-events='none'] line")).toHaveLength(2);
   });
 
   test("tapping a station names it and shows its lines; tapping the map closes it", async () => {
     renderWithProviders(<NetworkMap />);
     await screen.findByText("Paralisada");
-    expect(label("Pinheiros")).toBeNull(); // too small to name at first
     fireEvent.click(stop("Pinheiros"));
-    expect(label("Pinheiros")).not.toBeNull();
+    expect(label("Pinheiros")!.getAttribute("fill")).toBe("#fff");
     const panel = screen.getByText("Pinheiros", { selector: "p" }).parentElement!;
     within(panel).getByText("Amarela");
     within(panel).getByText("· Operação normal");
@@ -86,6 +88,22 @@ describe("NetworkMap", () => {
     expect(scrolls).toHaveLength(1);
   });
 
+  test("searching a station zooms in on it, centres it and opens its panel", async () => {
+    renderWithProviders(<NetworkMap />);
+    await screen.findByText("Paralisada");
+    const box = screen.getByRole("img").parentElement!;
+    const scrolls: [number, number][] = [];
+    box.scrollTo = ((x: number, y: number) => scrolls.push([x, y])) as never;
+    Object.defineProperty(box, "scrollWidth", { value: 3000 });
+    fireEvent.change(screen.getByRole("combobox", { name: "Buscar estação" }), { target: { value: "tiraden" } });
+    fireEvent.click(screen.getByRole("option", { name: "Tiradentes" }));
+    screen.getByText("Tiradentes", { selector: "p" });
+    expect(screen.getByRole("img").style.width).toBe("300%");
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(scrolls).toHaveLength(1);
+    expect(scrolls[0]![0]).toBeGreaterThan(0);
+  });
+
   test("a line with no status says so", async () => {
     renderWithProviders(<NetworkMap />);
     await screen.findByText("Paralisada");
@@ -104,21 +122,20 @@ describe("NetworkMap", () => {
     expect(document.querySelector('g[opacity="0.15"]')).toBeNull();
   });
 
-  test("zooming in names interchanges first, then every stop, slanted on horizontal stretches", () => {
+  test("every name shows from the start, placed as on the official map; zoom only enlarges the map", () => {
     renderWithProviders(<NetworkMap />);
     const svg = screen.getByRole("img");
     const zoomIn = screen.getByLabelText("Aproximar");
     const zoomOut = screen.getByLabelText("Afastar");
     expect(zoomOut.hasAttribute("disabled")).toBe(true);
-    fireEvent.click(zoomIn);
-    fireEvent.click(zoomIn);
-    expect(label("Luz")).not.toBeNull();
-    expect(label("Oscar Freire")).toBeNull();
-    for (let i = 0; i < 3; i++) fireEvent.click(zoomIn);
+    // Oscar Freire is above the 4, in two lines; Tiradentes beside the 1; Itapevi slanted under the 8.
+    expect(label("Oscar")!.getAttribute("text-anchor")).toBe("middle");
+    screen.getByText("Freire", { selector: "tspan" });
+    expect(label("Tiradentes")!.getAttribute("transform")).toBeNull();
+    expect(label("Itapevi")!.getAttribute("transform")).toContain("rotate(-45");
+    for (let i = 0; i < 5; i++) fireEvent.click(zoomIn);
     expect(svg.style.width).toBe("600%");
     expect(zoomIn.hasAttribute("disabled")).toBe(true);
-    expect(label("Oscar Freire")!.getAttribute("transform")).toContain("rotate(45");
-    expect(label("Tiradentes")!.getAttribute("transform")).toBeNull();
     fireEvent.click(zoomOut);
     expect(svg.style.width).toBe("400%");
   });

@@ -6,11 +6,12 @@ import type { TrainLineRow } from "@public/dashboards/train-status/index";
 
 import { MinusIcon, PlusIcon } from "@heroicons/react/24/outline";
 
-import { layOut, type Point } from "./networkLayout";
+import { ends, labelFor, layOut, type Point, TRANSFERS } from "./networkLayout";
+import { StationSearch } from "./StationSearch";
 
 const ZOOMS = [1, 1.5, 2, 3, 4, 6];
-/** Label size on screen, in CSS pixels; names show only once the map is big enough for it. */
-const LABEL_PX = 10;
+/** Name size in map units, as on the official map: every name always shows, zooming makes it readable. */
+const FONT_SIZE = 4.5;
 const PAD = 25;
 
 const STATUS_STYLE: Record<string, string> = {
@@ -24,15 +25,15 @@ const lines = layOut();
 const stations = [
   ...lines
     .flatMap((l) => l.stops.map((s) => ({ ...s, code: l.code })))
-    .reduce((map, { name, at, flat, code }) => {
-      const s = map.get(name) ?? { name, flat, lines: [] as number[], points: [] as Point[] };
+    .reduce((map, { name, at, code }) => {
+      const s = map.get(name) ?? { name, lines: [] as number[], points: [] as Point[] };
       // A line's branch passes its junction again: one point per line is enough.
       if (!s.lines.includes(code)) {
         s.lines.push(code);
         s.points.push(at);
       }
       return map.set(name, s);
-    }, new Map<string, { name: string; flat: boolean; lines: number[]; points: Point[] }>())
+    }, new Map<string, { name: string; lines: number[]; points: Point[] }>())
     .values(),
 ];
 /** Each line once, in layout order (a branch adds a second path, not a second line). */
@@ -42,11 +43,6 @@ const [minX, minY] = [Math.min(...all.map((p) => p[0])) - PAD, Math.min(...all.m
 const width = Math.max(...all.map((p) => p[0])) + PAD - minX;
 const height = Math.max(...all.map((p) => p[1])) + PAD - minY;
 
-/** The two points of an interchange farthest apart: the ends of its pill. */
-const ends = (points: Point[]): [Point, Point] => {
-  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  return [sorted[0]!, sorted.at(-1)!];
-};
 const color = (code: number) => TRAIN_LINES.find((l) => l.code === code)!.cssColor;
 const lineName = (code: number) => TRAIN_LINES.find((l) => l.code === code)!.color;
 
@@ -89,7 +85,6 @@ export function NetworkMap() {
   const scale = ZOOMS[zoom]!;
   // Map units per CSS pixel at this zoom (360 px, a phone, until the box is measured).
   const unitsPerPx = width / ((boxWidth || 360) * scale);
-  const fontSize = LABEL_PX * unitsPerPx;
   const statusOf = (code: number) => status.find((s) => s.lineCode === code);
   const changeZoom = (next: number) => {
     const el = scroller.current!;
@@ -99,6 +94,18 @@ export function NetworkMap() {
     const cy = (el.scrollTop + el.clientHeight / 2) * ratio;
     setZoom(next);
     requestAnimationFrame(() => el.scrollTo(cx - el.clientWidth / 2, cy - el.clientHeight / 2));
+  };
+  /** Zooms in on a station (to at least 300%), centres it and opens its panel. */
+  const focusStation = (name: string) => {
+    const el = scroller.current!;
+    const { points } = stations.find((s) => s.name === name)!;
+    const [x, y] = [0, 1].map((k) => points.reduce((sum, p) => sum + p[k]!, 0) / points.length) as Point;
+    setSelectedStation(name);
+    setZoom(Math.max(zoom, 3));
+    requestAnimationFrame(() => {
+      const pxPerUnit = el.scrollWidth / width;
+      el.scrollTo((x - minX) * pxPerUnit - el.clientWidth / 2, (y - minY) * pxPerUnit - el.clientHeight / 2);
+    });
   };
   // Mouse drag pans the map; touch already scrolls it natively.
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -127,6 +134,7 @@ export function NetworkMap() {
 
   return (
     <div className="flex flex-col gap-3">
+      <StationSearch stations={stations} color={color} onPick={focusStation} />
       <div className="relative">
         <div
           ref={scroller}
@@ -156,10 +164,20 @@ export function NetworkMap() {
               <polyline key={i} opacity={dim([line.code])} points={line.path.map((p) => p.join(",")).join(" ")}
                 fill="none" stroke={color(line.code)} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" />
             ))}
+            {TRANSFERS.map(([from, to]) => {
+              const [a, b] = [from, to].map((n) => stations.find((s) => s.name === n)!.points[0]!) as [Point, Point];
+              return (
+                <g key={from} pointerEvents="none">
+                  <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#6a7282" strokeWidth={8.5} strokeLinecap="round" />
+                  <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#fff" strokeWidth={6.5} strokeLinecap="round" />
+                </g>
+              );
+            })}
             {stations.map((s) => {
               const hub = s.lines.length > 1;
+              const joined = TRANSFERS.flat().includes(s.name);
               const [a, b] = ends(s.points);
-              const showLabel = s.name === selectedStation || fontSize <= (hub ? 14 : 8);
+              const label = labelFor(s.name, s.points, FONT_SIZE);
               return (
                 <g
                   key={s.name}
@@ -183,7 +201,8 @@ export function NetworkMap() {
                       ))}
                     </>
                   ) : (
-                    <circle cx={a[0]} cy={a[1]} r={1.6} fill="#fff" />
+                    // A stop at the end of a walkway shows its line's colour inside the pill.
+                    <circle cx={a[0]} cy={a[1]} r={joined ? 1.8 : 1.6} fill={joined ? color(s.lines[0]!) : "#fff"} />
                   )}
                   {s.name === selectedStation && (
                     <circle cx={(a[0] + b[0]) / 2} cy={(a[1] + b[1]) / 2} r={9} fill="none" stroke="#fff"
@@ -191,18 +210,14 @@ export function NetworkMap() {
                   )}
                   {/* A bigger invisible target, so a finger can hit the stop. */}
                   <circle cx={a[0]} cy={a[1]} r={Math.max(6, 14 * unitsPerPx)} fill="transparent" />
-                  {showLabel && (
-                    <text
-                      // On a horizontal stretch the name hangs slanted below the stop, as on the official map.
-                      {...(s.flat && !hub
-                        ? { x: a[0] + 3, y: a[1] + 3 + fontSize / 3, transform: `rotate(45 ${a[0]} ${a[1]})` }
-                        : { x: b[0] + 5, y: b[1] + fontSize / 3 })}
-                      fontSize={fontSize}
-                      fill={s.name === selectedStation ? "#fff" : "#d1d5dc"} paintOrder="stroke" stroke="#101828"
-                      strokeWidth={fontSize / 4} fontWeight={hub ? 600 : 400}>
-                      {s.name}
-                    </text>
-                  )}
+                  <text x={label.x} y={label.y} textAnchor={label.anchor} dominantBaseline="central"
+                    transform={label.angle ? `rotate(${label.angle} ${label.x} ${label.y})` : undefined}
+                    fontSize={FONT_SIZE} fill={s.name === selectedStation ? "#fff" : "#d1d5dc"} paintOrder="stroke"
+                    stroke="#101828" strokeWidth={FONT_SIZE / 4} fontWeight={hub ? 700 : 500}>
+                    {label.lines.map((line, i) => (
+                      <tspan key={i} x={label.x} dy={i ? FONT_SIZE * 1.15 : 0}>{line}</tspan>
+                    ))}
+                  </text>
                 </g>
               );
             })}
