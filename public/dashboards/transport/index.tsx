@@ -13,6 +13,7 @@ import { TrainStatusDashboard } from "@public/dashboards/train-status/index";
 
 import { Bars3Icon, MapIcon } from "@heroicons/react/24/outline";
 
+import { NetworkMap } from "./NetworkMap";
 import { NowTab } from "./NowTab";
 
 const TABS = [
@@ -20,6 +21,7 @@ const TABS = [
   ["lines", "Linhas"],
   ["bus", "EMTU"],
   ["motiva", "Motiva"],
+  ["map", "Mapa"],
   ["history", "Histórico"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
@@ -37,6 +39,7 @@ const CONTENT: Record<Tab, () => React.JSX.Element> = {
   lines: () => <TrainStatusDashboard />,
   bus: () => <EmtuTab />,
   motiva: () => <LineDiagram />,
+  map: () => <NetworkMap />,
   history: () => <FailureHistory />,
 };
 
@@ -60,7 +63,7 @@ export function TransportDashboard() {
           setTab(id);
           localStorage.setItem(TAB_STORAGE_KEY, id);
         }}
-        buttonClassName="px-2 py-1.5"
+        buttonClassName="px-1 py-1.5"
       />
       <Content />
     </div>

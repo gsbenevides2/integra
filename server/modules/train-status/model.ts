@@ -47,7 +47,7 @@ export const TRAIN_LINES: TrainLineData[] = [
   { code: 12, color: "Safira", cssColor: "#0F52BA", company: "trivia" },
   { code: 13, color: "Jade", cssColor: "#00A36C", company: "trivia" },
   { code: 15, color: "Prata", cssColor: "#C0C0C0", company: "metro" },
-  { code: 17, color: "Ouro", cssColor: "#FFD700", company: "metro", normalSituations: ["diferenciada", "transitória"] },
+  { code: 17, color: "Ouro", cssColor: "#917F57", company: "metro", normalSituations: ["diferenciada", "transitória"] },
 ];
 
 export interface FailureSummary {

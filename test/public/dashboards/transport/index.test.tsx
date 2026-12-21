@@ -42,6 +42,8 @@ describe("TransportDashboard", () => {
     await screen.findByText("Horários e frota");
     fireEvent.click(screen.getByRole("tab", { name: "Motiva" }));
     await screen.findByRole("tablist", { name: "Linha" });
+    fireEvent.click(screen.getByRole("tab", { name: "Mapa" }));
+    await screen.findByRole("img", { name: "Mapa da rede de trilhos" });
     fireEvent.click(screen.getByRole("tab", { name: "Histórico" }));
     await screen.findByText("Por dia");
     expect(localStorage.getItem(TAB_STORAGE_KEY)).toBe("history");
