@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@public/components/Button";
 import { useConfirm } from "@public/components/ConfirmContext";
@@ -64,6 +64,7 @@ export function NetworkSettingsForm(
   // The switches show the camera's current state; only what the user flips is written.
   const [upnp, setUpnp] = useState(d.upnpEnabled);
   const [cloud, setCloud] = useState(d.cloudEnabled);
+  const [onvifPassword, setOnvifPassword] = useState(d.onvifPasswordEnabled);
   const [ntpServer, setNtpServer] = useState(DEFAULT_NTP);
   const [busy, setBusy] = useState(false);
   const { showToast } = useToast();
@@ -73,9 +74,14 @@ export function NetworkSettingsForm(
     event.preventDefault();
     const upnpChanged = upnp !== null && upnp !== d.upnpEnabled;
     const cloudChanged = cloud !== null && cloud !== d.cloudEnabled;
+    const onvifPasswordChanged = onvifPassword !== null && onvifPassword !== d.onvifPasswordEnabled;
     const changes = [
       upnpChanged && `${upnp ? "ligar" : "desligar"} o UPnP`,
-      cloudChanged && (cloud ? "ligar a nuvem/P2P" : "desligar a nuvem/P2P (o app iCSee perde o acesso remoto)"),
+      cloudChanged &&
+        (cloud
+          ? "ligar a nuvem/P2P e os canais associados (heartbeat, push, armazenamento na nuvem)"
+          : "desligar a nuvem/P2P (o app iCSee perde o acesso remoto) e os canais associados (heartbeat, push, armazenamento na nuvem)"),
+      onvifPasswordChanged && (onvifPassword ? "exigir senha no ONVIF" : "não exigir senha no ONVIF (qualquer um na rede acessa)"),
       ntpServer && `usar ${ntpServer} como servidor NTP`,
     ].filter(Boolean);
     if (changes.length === 0) return onClose(false);
@@ -84,6 +90,7 @@ export function NetworkSettingsForm(
     const { data, error } = await devices(camera.id)["network-settings"].post({
       ...(upnpChanged ? { upnp } : {}),
       ...(cloudChanged ? { cloud } : {}),
+      ...(onvifPasswordChanged ? { onvifPassword } : {}),
       ...(ntpServer ? { ntpServer } : {}),
     });
     setBusy(false);
@@ -97,9 +104,134 @@ export function NetworkSettingsForm(
     <form onSubmit={apply} className="flex flex-col gap-3">
       {upnp !== null && <Switch label="UPnP" checked={upnp} onChange={setUpnp} />}
       {cloud !== null && <Switch label="Nuvem/P2P (app iCSee)" checked={cloud} onChange={setCloud} />}
+      {onvifPassword !== null && <Switch label="Exigir senha no ONVIF" checked={onvifPassword} onChange={setOnvifPassword} />}
       <Input id="camera-ntp" label="Servidor NTP (vazio não altera)" value={ntpServer} onChange={(e) => setNtpServer(e.target.value.trim())} />
       <Button type="submit" className="self-end px-5" isLoading={busy}>Aplicar</Button>
     </form>
+  );
+}
+
+export interface CameraUserRow {
+  Name: string;
+  Group: string;
+  Memo: string;
+  Reserved: boolean;
+  Sharable: boolean;
+}
+
+export interface CameraGroupRow {
+  Name: string;
+  Memo: string;
+}
+
+/**
+ * The camera's own DVRIP users (separate from the Integra login in
+ * Credenciais): list, create, remove and change passwords. Not exercised
+ * against a real camera yet, so a warning is shown and nothing here updates
+ * Integra's stored credentials.
+ */
+export function UsersForm({ camera }: { camera: Camera }) {
+  const [users, setUsers] = useState<CameraUserRow[]>();
+  const [groups, setGroups] = useState<CameraGroupRow[]>();
+  const [loadError, setLoadError] = useState<string>();
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [group, setGroup] = useState("user");
+  const [busy, setBusy] = useState(false);
+  const { showToast } = useToast();
+  const confirm = useConfirm();
+
+  const load = useCallback(async () => {
+    // sequential: the camera allows only one DVRIP session at a time
+    const u = await devices(camera.id).users.get();
+    const g = u.error ? { data: null, error: u.error } : await devices(camera.id).groups.get();
+    if (u.error || g.error) return setLoadError(errorMessage((u.error ?? g.error)!, "Falha ao ler usuários da câmera"));
+    setLoadError(undefined);
+    setUsers(u.data as CameraUserRow[]);
+    setGroups(g.data as CameraGroupRow[]);
+  }, [camera.id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const add = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    const { error } = await devices(camera.id).users.post({ name, password, group });
+    setBusy(false);
+    if (error) return showToast(errorMessage(error, "Falha ao criar usuário"), "error");
+    setName("");
+    setPassword("");
+    showToast("Usuário criado na câmera", "success");
+    load();
+  };
+
+  const remove = async (userName: string) => {
+    if (!(await confirm({ title: "Gravar na câmera", message: `Remover o usuário "${userName}" da câmera "${camera.name}"?` }))) return;
+    const { error } = await devices(camera.id).users({ name: userName }).delete();
+    if (error) return showToast(errorMessage(error, "Falha ao remover usuário"), "error");
+    showToast("Usuário removido", "success");
+    load();
+  };
+
+  const changePassword = async (userName: string) => {
+    const oldPassword = window.prompt(`Senha atual de "${userName}" na câmera:`);
+    if (!oldPassword) return;
+    const newPassword = window.prompt(`Nova senha para "${userName}":`);
+    if (!newPassword) return;
+    const { error } = await devices(camera.id).users({ name: userName }).password.post({ oldPassword, newPassword });
+    if (error) return showToast(errorMessage(error, "Falha ao trocar a senha"), "error");
+    showToast('Senha alterada; confira logando com a nova antes de confiar (pode não ter feito efeito em algumas câmeras)', "success");
+  };
+
+  if (loadError) return <p className="text-sm text-red-400">{loadError}</p>;
+  if (!users || !groups) return <p className="text-sm text-mist-400">Lendo...</p>;
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-xs text-amber-400">
+        Ainda não testado numa câmera real: confira o resultado antes de confiar. Em alguns firmwares a troca de senha do admin pode responder OK sem
+        realmente mudar.
+      </p>
+      <ul className="flex flex-col gap-1 text-sm">
+        {users.map((u) => (
+          <li key={u.Name} className="
+            flex items-center justify-between gap-2 border-b border-gray-700
+            py-1
+          ">
+            <span>
+              {u.Name} <span className="text-mist-400">({u.Group})</span>
+            </span>
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => changePassword(u.Name)}>Trocar senha</Button>
+              {!u.Reserved && (
+                <Button variant="secondary" onClick={() => remove(u.Name)}>Remover</Button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={add} className="flex flex-col gap-3">
+        <Input id="camera-new-user" label="Novo usuário" value={name} onChange={(e) => setName(e.target.value)} required />
+        <Input
+          id="camera-new-user-password"
+          label="Senha"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+        />
+        <Select
+          id="camera-new-user-group"
+          label="Grupo"
+          options={groups.map((g) => ({ value: g.Name, label: g.Name }))}
+          value={group}
+          onChange={setGroup}
+        />
+        <Button type="submit" className="self-end px-5" isLoading={busy}>Criar usuário</Button>
+      </form>
+    </div>
   );
 }
 

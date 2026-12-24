@@ -15,6 +15,7 @@ import {
   NetworkSettingsForm,
   RecordModeSelect,
   useCameraSettings,
+  UsersForm,
 } from "./forms";
 import { RecordingsList } from "./RecordingsList";
 
@@ -146,13 +147,14 @@ function ImportButton({ onDone }: { onDone: () => void }) {
   );
 }
 
-type Dialog = "credentials" | "network" | "recordings" | "raw";
+type Dialog = "credentials" | "network" | "recordings" | "raw" | "users";
 
 const DIALOG_TITLES: Record<Dialog, string> = {
   credentials: "Credenciais",
   network: "Ajustes de rede",
   recordings: "Gravações no cartão",
   raw: "Dados brutos",
+  users: "Usuários da câmera",
 };
 
 /**
@@ -229,6 +231,17 @@ export function DeviceTab({ name }: { name: string }) {
     read(camera);
   };
 
+  const reboot = async () => {
+    const ok = await confirm({
+      title: "Gravar na câmera",
+      message: `Reiniciar a câmera "${camera.name}"? Gravação e streaming para o Frigate ficam fora do ar por alguns instantes.`,
+    });
+    if (!ok) return;
+    const { error } = await cameras().devices({ id: camera.id }).reboot.post();
+    if (error) return showToast(errorMessage(error, "Falha ao reiniciar"), "error");
+    showToast("Reiniciando a câmera...", "success");
+  };
+
   const format = async () => {
     const typed = window.prompt(`Isso APAGA todas as gravações do cartão SD da câmera "${camera.name}" e não tem volta. Digite FORMATAR para continuar.`);
     if (typed !== "FORMATAR") return;
@@ -247,6 +260,12 @@ export function DeviceTab({ name }: { name: string }) {
         </Button>
         <Button variant="secondary" onClick={() => setDialog("credentials")}>
           Credenciais
+        </Button>
+        <Button variant="secondary" onClick={() => setDialog("users")}>
+          Usuários
+        </Button>
+        <Button variant="secondary" onClick={reboot}>
+          Reiniciar
         </Button>
         {d && (
           <Button variant="secondary" onClick={() => setDialog("raw")}>
@@ -269,6 +288,7 @@ export function DeviceTab({ name }: { name: string }) {
       <Modal isOpen={!!dialog} onClose={() => setDialog(undefined)} title={dialog ? `${DIALOG_TITLES[dialog]}: ${camera.name}` : ""}>
         {dialog === "credentials" && <CredentialsForm camera={camera} onClose={closeDialog} />}
         {dialog === "network" && d && <NetworkSettingsForm camera={camera} d={d} onClose={closeDialog} />}
+        {dialog === "users" && <UsersForm camera={camera} />}
         {dialog === "recordings" && <RecordingsList camera={camera} />}
         {dialog === "raw" && <pre className="
           max-h-[70vh] overflow-auto text-xs whitespace-pre-wrap

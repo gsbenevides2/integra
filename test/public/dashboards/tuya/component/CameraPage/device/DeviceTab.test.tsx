@@ -16,6 +16,7 @@ const ITEMS = {
   SystemInfo: { DeviceModel: "X2-WQ-BL" },
   "NetWork.Upnp": { Enable: false },
   "NetWork.Nat": { NatEnable: true, Addr: "secu100.net" },
+  "NetWork.OnvifPwdCheckout": { Enable: false },
   "NetWork.NetCommon": { HostIP: "0x0A00A8C0", GateWay: "0x0100A8C0", MAC: "00:12:43:a3:92:16" },
   "NetWork.AlarmServer": [{ Enable: false, Server: { Address: "0x00000000" } }],
   "Camera.Param": [{ DayNightColor: "0x00000003", PictureFlip: "0x00000001", PictureMirror: "0x00000000" }],
@@ -32,6 +33,10 @@ let info: unknown = { name: "Câmera Frente", host: "192.168.0.10", items: ITEMS
 let imported: unknown = [{ frigate: "frente", status: "atualizada" }];
 let write: unknown = { applied: [], skipped: [] };
 let recordings: unknown = [];
+let users: unknown = [{ Name: "admin", Group: "admin", Memo: "", Reserved: true, Sharable: true }];
+let groups: unknown = [{ Name: "user", Memo: "User Group" }, { Name: "admin", Memo: "Administrator Group" }];
+let userWrite: unknown = { ok: true };
+let rebootReply: unknown = { ok: true };
 const calls = useApi({
   "GET /api/cameras/devices/by-frigate/:name": () => linked,
   "POST /api/cameras/import-frigate": () => imported,
@@ -42,6 +47,12 @@ const calls = useApi({
   "POST /api/cameras/devices/:id/settings": () => write,
   "GET /api/cameras/devices/:id/recordings": () => recordings,
   "POST /api/cameras/devices/:id/storage/format": () => write,
+  "GET /api/cameras/devices/:id/users": () => users,
+  "GET /api/cameras/devices/:id/groups": () => groups,
+  "POST /api/cameras/devices/:id/users": () => userWrite,
+  "DELETE /api/cameras/devices/:id/users/:name": () => userWrite,
+  "POST /api/cameras/devices/:id/users/:name/password": () => userWrite,
+  "POST /api/cameras/devices/:id/reboot": () => rebootReply,
 });
 
 afterEach(() => {
@@ -52,6 +63,10 @@ afterEach(() => {
   imported = [{ frigate: "frente", status: "atualizada" }];
   write = { applied: [], skipped: [] };
   recordings = [];
+  users = [{ Name: "admin", Group: "admin", Memo: "", Reserved: true, Sharable: true }];
+  groups = [{ Name: "user", Memo: "User Group" }, { Name: "admin", Memo: "Administrator Group" }];
+  userWrite = { ok: true };
+  rebootReply = { ok: true };
 });
 
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -157,14 +172,20 @@ describe("DeviceTab", () => {
     fireEvent.click(screen.getByText("Ajustes de rede"));
     const upnp = await screen.findByRole("switch", { name: "UPnP" });
     const cloud = screen.getByRole("switch", { name: "Nuvem/P2P (app iCSee)" });
-    expect([upnp.getAttribute("aria-checked"), cloud.getAttribute("aria-checked")]).toEqual(["false", "true"]);
+    const onvifPassword = screen.getByRole("switch", { name: "Exigir senha no ONVIF" });
+    expect([upnp.getAttribute("aria-checked"), cloud.getAttribute("aria-checked"), onvifPassword.getAttribute("aria-checked")]).toEqual([
+      "false",
+      "true",
+      "false",
+    ]);
     fireEvent.click(upnp);
     fireEvent.click(cloud);
+    fireEvent.click(onvifPassword);
     fireEvent.click(screen.getByText("Aplicar"));
-    await screen.findByText(/ligar o UPnP; desligar a nuvem\/P2P .*; usar a\.st1\.ntp\.br/);
+    await screen.findByText(/ligar o UPnP; desligar a nuvem\/P2P .*; exigir senha no ONVIF; usar a\.st1\.ntp\.br/);
     await confirmDialog();
     await waitFor(() => expect(paths("/network-settings")).toHaveLength(2));
-    expect(paths("/network-settings")[1]!.body).toEqual({ upnp: true, cloud: false, ntpServer: "a.st1.ntp.br" });
+    expect(paths("/network-settings")[1]!.body).toEqual({ upnp: true, cloud: false, onvifPassword: true, ntpServer: "a.st1.ntp.br" });
     await waitFor(() => expect(screen.queryByText("Ajustes de rede: Câmera Frente")).toBeNull());
 
     fireEvent.click(screen.getByText("Ajustes de rede"));
@@ -266,5 +287,78 @@ describe("DeviceTab", () => {
     fireEvent.click(screen.getByText("Formatar cartão"));
     await screen.findByText("A câmera não tem cartão SD");
     prompt.mockRestore();
+  });
+
+  test("reboot asks before writing", async () => {
+    await render();
+    fireEvent.click(screen.getByText("Reiniciar"));
+    fireEvent.click(await screen.findByText("Cancelar"));
+    expect(paths("/reboot")).toHaveLength(0);
+    fireEvent.click(screen.getByText("Reiniciar"));
+    await confirmDialog();
+    await screen.findByText("Reiniciando a câmera...");
+    expect(paths("/reboot")).toHaveLength(1);
+
+    rebootReply = fail(503, { error: "DVRIP timeout" });
+    fireEvent.click(screen.getByText("Reiniciar"));
+    await confirmDialog();
+    await screen.findByText("DVRIP timeout");
+  });
+
+  test("users: lists, creates, changes password and removes, with a load error shown", async () => {
+    await render();
+    fireEvent.click(screen.getByText("Usuários"));
+    await screen.findByText("Criar usuário");
+    expect(screen.queryByText("Remover")).toBeNull(); // the reserved admin account has no Remover button
+
+    type("Novo usuário", "operador");
+    type("Senha", "segredo");
+    pick(screen.getByLabelText("Grupo"), "user");
+    fireEvent.click(screen.getByText("Criar usuário"));
+    await screen.findByText("Usuário criado na câmera");
+    expect(paths("/users").at(-1)!.body).toEqual({ name: "operador", password: "segredo", group: "user" });
+
+    // reopening reloads the list; the mock backend now has the created user too
+    users = [...(users as any[]), { Name: "operador", Group: "user", Memo: "", Reserved: false, Sharable: true }];
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByText("Usuários"));
+    await screen.findAllByText("Trocar senha");
+    expect(screen.getAllByText("Remover")).toHaveLength(1); // only operador, not the reserved admin
+
+    userWrite = fail(503, { error: "User already exists" });
+    type("Novo usuário", "operador");
+    type("Senha", "segredo");
+    fireEvent.click(screen.getByText("Criar usuário"));
+    await screen.findByText("User already exists");
+
+    const prompt = spyOn(window, "prompt").mockReturnValueOnce(null);
+    userWrite = { ok: true };
+    fireEvent.click(screen.getAllByText("Trocar senha")[1]!);
+    expect(paths("/password")).toHaveLength(0);
+    prompt.mockReturnValueOnce("antiga").mockReturnValueOnce(null);
+    fireEvent.click(screen.getAllByText("Trocar senha")[1]!);
+    expect(paths("/password")).toHaveLength(0);
+    prompt.mockReturnValueOnce("antiga").mockReturnValueOnce("nova");
+    fireEvent.click(screen.getAllByText("Trocar senha")[1]!);
+    await screen.findByText(/Senha alterada/);
+    expect(paths("/password")[0]!.body).toEqual({ oldPassword: "antiga", newPassword: "nova" });
+    prompt.mockRestore();
+
+    fireEvent.click(screen.getByText("Remover"));
+    fireEvent.click(await screen.findByText("Cancelar"));
+    expect(paths("/users/operador")).toHaveLength(0);
+    fireEvent.click(screen.getByText("Remover"));
+    await confirmDialog();
+    await screen.findByText("Usuário removido");
+
+    userWrite = fail(503, { error: "User does not exist" });
+    fireEvent.click(screen.getByText("Remover"));
+    await confirmDialog();
+    await screen.findByText("User does not exist");
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    users = fail(503, { error: "Usuário ou senha incorretos" });
+    fireEvent.click(screen.getByText("Usuários"));
+    await screen.findByText("Usuário ou senha incorretos");
   });
 });

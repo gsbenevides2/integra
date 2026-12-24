@@ -22,6 +22,10 @@ export const networkSettingsBody = z.object({
     title: "Cloud/P2P on (true) or off (false)",
     description: "NetWork.Nat (XMeye cloud). Off: the iCSee/XMEye app loses remote access.",
   }),
+  onvifPassword: z.boolean().optional().meta({
+    title: "Require password on ONVIF (true) or not (false)",
+    description: "NetWork.OnvifPwdCheckout. Off: the ONVIF service (port 8899, used by e.g. Frigate) accepts any credentials.",
+  }),
   ntpServer: z
     .string()
     .regex(/^[\w.-]+$/)
@@ -30,6 +34,32 @@ export const networkSettingsBody = z.object({
 });
 
 export type NetworkSettingsInput = z.infer<typeof networkSettingsBody>;
+
+export const cameraUserBody = z.object({
+  name: z.string().min(1).meta({ title: "User name", example: "operador" }),
+  password: z.string().min(1).meta({ title: "Password", description: "Sent to the camera as the Sofia hash; Integra never stores it." }),
+  group: z.string().min(1).optional().meta({ title: "Group", description: 'Must be one of the camera\'s groups (see "list groups"). Defaults to "user".' }),
+  memo: z.string().optional().meta({ title: "Memo" }),
+  sharable: z.boolean().optional().meta({ title: "Sharable", description: "Whether the account can be used by more than one session at a time." }),
+});
+
+export type CameraUserInput = z.infer<typeof cameraUserBody>;
+
+export const cameraUserUpdateBody = z.object({
+  newName: z.string().min(1).optional().meta({ title: "New name" }),
+  memo: z.string().optional().meta({ title: "Memo" }),
+  group: z.string().min(1).optional().meta({ title: "Group" }),
+  sharable: z.boolean().optional().meta({ title: "Sharable" }),
+});
+
+export type CameraUserUpdateInput = z.infer<typeof cameraUserUpdateBody>;
+
+export const cameraPasswordBody = z.object({
+  oldPassword: z.string().min(1).meta({ title: "Current password of that user" }),
+  newPassword: z.string().min(1).meta({ title: "New password" }),
+});
+
+export type CameraPasswordInput = z.infer<typeof cameraPasswordBody>;
 
 export const cameraSettingsBody = z.object({
   dayNight: z.enum(["color", "auto", "bw"]).optional().meta({ title: "Day/night mode", description: "color, auto or black and white." }),

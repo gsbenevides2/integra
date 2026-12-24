@@ -38,6 +38,8 @@ export interface CameraDescription {
   /** Current UPnP / cloud state; null when the firmware does not report it. */
   upnpEnabled: boolean | null;
   cloudEnabled: boolean | null;
+  /** Whether ONVIF (used by e.g. Frigate) currently requires a password. */
+  onvifPasswordEnabled: boolean | null;
   log: { time: string; type: string; user: string; data: string }[];
 }
 
@@ -75,6 +77,7 @@ export function describeCamera(items: Items, host: string): CameraDescription {
   const nat = ok(items["NetWork.Nat"]) ? items["NetWork.Nat"] : undefined;
   const upnp = ok(items["NetWork.Upnp"]) ? items["NetWork.Upnp"] : undefined;
   const ntp = ok(items["NetWork.NetNTP"]) ? items["NetWork.NetNTP"] : undefined;
+  const onvifPwd = ok(items["NetWork.OnvifPwdCheckout"]) ? items["NetWork.OnvifPwdCheckout"] : undefined;
 
   const device: Row[] = [
     ["Modelo", String(sys.DeviceModel ?? "?")],
@@ -101,6 +104,7 @@ export function describeCamera(items: Items, host: string): CameraDescription {
     const server = (ntp.Server as Obj | undefined)?.Name;
     remote.push(["Horário (NTP)", ntp.Enable ? `${String(server)}, a cada ${String(ntp.UpdatePeriod)} min` : "Desligado"]);
   }
+  if (onvifPwd) remote.push(["Senha no ONVIF", onOff(onvifPwd.Enable)]);
 
   const video: Row[] = [];
   const encode = firstOf(items["AVEnc.Encode"]);
@@ -172,6 +176,7 @@ export function describeCamera(items: Items, host: string): CameraDescription {
     alarmsToIntegra,
     upnpEnabled: upnp ? !!upnp.Enable : null,
     cloudEnabled: nat ? !!nat.NatEnable : null,
+    onvifPasswordEnabled: onvifPwd ? !!onvifPwd.Enable : null,
     log,
   };
 }

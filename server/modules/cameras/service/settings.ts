@@ -227,6 +227,19 @@ export async function formatStorage(id: string, now = Date.now()) {
   });
 }
 
+/**
+ * WRITES to the camera: reboots it (OPMachine "Reboot"). Only called from an
+ * explicit user action, behind a confirmation; causes a brief outage (SD
+ * recording and Frigate's view of the camera stop until it comes back). Not
+ * exercised against a real camera yet.
+ */
+export async function rebootCamera(id: string, now = Date.now()) {
+  return CameraDeviceService.session(id, "cameras.reboot", now, async (client) => {
+    await client.reboot();
+    return { ok: true };
+  });
+}
+
 export interface Recording {
   begin: string;
   end: string;

@@ -175,6 +175,33 @@ test("a connection lost mid-download rejects it", async () => {
   await expect(withDvrip(creds(), (c) => c.download({ name: "f", begin: "a", end: "b" }))).rejects.toThrow("DVRIP connection closed");
 });
 
+test("reboot: Ret 607 is an error; a bad reboot connection ends on its own without a logout sent after", async () => {
+  received.length = 0;
+  handler = (msgId, body, socket) => {
+    if (msgId === MSG.LOGIN) return reply(socket, 0x2a, msgId, { Ret: 100, SessionID: "0x0000002A" });
+    if (msgId === MSG.MACHINE && body.Name === "Bad") return reply(socket, 0x2a, msgId, { Ret: 607 });
+    if (msgId === MSG.MACHINE) {
+      reply(socket, 0x2a, msgId, { Ret: 100 });
+      setTimeout(() => socket.end(), 5); // the camera "reboots": drops the connection on its own
+    }
+  };
+  await expect(withDvrip(creds(), async (c) => c.command(MSG.MACHINE, "Bad", {}))).rejects.toThrow("Bad: Ret 607");
+  await withDvrip(creds(), (c) => c.reboot(1000));
+  await Bun.sleep(20);
+  expect(received.filter((r) => r.msgId === MSG.LOGOUT)).toEqual([]);
+});
+
+test("reboot: a connection that never drops is given up on after waitMs, and the usual logout still follows", async () => {
+  received.length = 0;
+  handler = (msgId, _b, socket) => {
+    if (msgId === MSG.LOGIN) return reply(socket, 0x2a, msgId, { Ret: 100, SessionID: "0x0000002A" });
+    if (msgId === MSG.MACHINE) reply(socket, 0x2a, msgId, { Ret: 100 }); // acks but never actually closes
+  };
+  await withDvrip(creds(), (c) => c.reboot(20));
+  await Bun.sleep(20);
+  expect(received.at(-1)!.msgId).toBe(MSG.LOGOUT);
+});
+
 test("each session and request is a span, with the camera's Ret", async () => {
   // a recording stand-in: the global tracer provider is shared (and cached) across test files
   const spans: { name: string; attributes: Record<string, unknown>; error?: string }[] = [];

@@ -25,12 +25,24 @@ export const MSG = {
   FILE_QUERY: 1440,
   LOG_QUERY: 1442,
   STORAGE: 1460,
+  AUTHORITY_LIST: 1470,
+  USERS: 1472,
+  GROUPS: 1474,
+  ADD_GROUP: 1476,
+  MODIFY_GROUP: 1478,
+  DEL_GROUP: 1480,
+  ADD_USER: 1482,
+  MODIFY_USER: 1484,
+  DEL_USER: 1486,
+  MODIFY_PASSWORD: 1488,
+  /** Shared with OPTimeSetting on this firmware family; "Name" tells them apart. */
+  MACHINE: 1450,
 } as const;
 
 const MSG_NAMES = Object.fromEntries(Object.entries(MSG).map(([name, id]) => [id, name])) as Record<number, string>;
 
 // 603/604: saved, takes full effect after an app restart / reboot
-const RET_OK = new Set([100, 515, 603, 604]);
+export const RET_OK = new Set([100, 515, 603, 604]);
 export const RET_WRONG_PASSWORD = 203;
 
 /** Thrown when the camera answers with a non-OK `Ret`. */
@@ -92,6 +104,13 @@ export interface DvripClient {
   setConfig(name: string, value: unknown): Promise<void>;
   /** Downloads one SD file (OPPlayBack Claim + DownloadStart): the raw media frames, until the empty frame that ends them. */
   download(file: { name: string; begin: string; end: string }, onProgress?: (bytes: number) => void): Promise<Buffer>;
+  /**
+   * Reboots the camera (OPMachine "Reboot") and waits up to `waitMs` for the
+   * control connection to drop on its own: these firmwares ack the command
+   * with Ret 100 but defer the actual reboot by ~10s, and cancel it if the
+   * connection is torn down before then.
+   */
+  reboot(waitMs?: number): Promise<void>;
 }
 
 /**
@@ -240,11 +259,28 @@ async function session<T>(
           },
         );
       },
+      reboot: async (waitMs = 12_000) => {
+        await client.command(MSG.MACHINE, "OPMachine", { Action: "Reboot" });
+        if (socket.destroyed) return;
+        socket.setTimeout(0);
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            socket.off("close", done);
+            clearTimeout(timer);
+            resolve();
+          };
+          socket.once("close", done);
+          const timer = setTimeout(done, waitMs);
+        });
+      },
     };
     const result = await fn(client);
-    // fire-and-forget: some firmwares never answer the logout
-    socket.setTimeout(0);
-    socket.end(encodeFrame(session, seq++, MSG.LOGOUT, { Name: "", SessionID: sessionId }));
+    // fire-and-forget: some firmwares never answer the logout; skip it if the
+    // camera (or client.reboot) already closed the connection
+    if (!socket.destroyed) {
+      socket.setTimeout(0);
+      socket.end(encodeFrame(session, seq++, MSG.LOGOUT, { Name: "", SessionID: sessionId }));
+    }
     return result;
   } catch (error) {
     socket.destroy();
