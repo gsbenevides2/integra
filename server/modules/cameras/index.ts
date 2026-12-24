@@ -5,7 +5,10 @@ import { z } from "zod";
 
 import {
   cameraBody,
+  cameraPasswordBody,
   cameraSettingsBody,
+  cameraUserBody,
+  cameraUserUpdateBody,
   formatBody,
   networkSettingsBody,
   presetBody,
@@ -25,7 +28,9 @@ import {
   listPresets,
   listRecordings,
   presetThumbnail,
+  rebootCamera,
 } from "./service/settings";
+import { addUser, changePassword, deleteUser, listGroups, listUsers, modifyUser } from "./service/users";
 
 /** A camera call: a failure is 503 with its message, an unknown camera 404. */
 async function cameraCall<T>(call: Promise<T | null>) {
@@ -301,6 +306,17 @@ export const camerasRoutes = new Elysia({
     },
   )
   .post(
+    "/devices/:id/reboot",
+    ({ params }) => cameraCall(rebootCamera(params.id)),
+    {
+      detail: {
+        summary: "Reboot camera",
+        description:
+          "WRITES to the camera: reboots it (OPMachine Reboot). Brief outage (SD recording and Frigate's view of the camera stop until it comes back). Not exercised against a real camera yet.",
+      },
+    },
+  )
+  .post(
     "/devices/:id/storage/format",
     ({ params }) => cameraCall(formatStorage(params.id)),
     {
@@ -309,6 +325,71 @@ export const camerasRoutes = new Elysia({
         summary: "Format SD card",
         description:
           'WRITES to the camera: erases the SD card. Irreversible; the body must carry confirm: "FORMATAR".',
+      },
+    },
+  )
+  .get(
+    "/devices/:id/users",
+    ({ params }) => cameraCall(listUsers(params.id)),
+    {
+      detail: {
+        summary: "List camera users",
+        description: "The camera's own DVRIP users (name, group, permissions). No password is ever returned. Not exercised against a real camera yet.",
+      },
+    },
+  )
+  .get(
+    "/devices/:id/groups",
+    ({ params }) => cameraCall(listGroups(params.id)),
+    {
+      detail: {
+        summary: "List camera user groups",
+        description: "The camera's own DVRIP user groups (name, memo, permissions). Not exercised against a real camera yet.",
+      },
+    },
+  )
+  .post(
+    "/devices/:id/users",
+    ({ params, body }) => cameraCall(addUser(params.id, body)),
+    {
+      body: cameraUserBody,
+      detail: {
+        summary: "Create camera user",
+        description:
+          'WRITES to the camera: creates a DVRIP user in the group given (default "user", must already exist on the camera). Not exercised against a real camera yet.',
+      },
+    },
+  )
+  .put(
+    "/devices/:id/users/:name",
+    ({ params, body }) => cameraCall(modifyUser(params.id, params.name, body)),
+    {
+      body: cameraUserUpdateBody,
+      detail: {
+        summary: "Update camera user",
+        description: "WRITES to the camera: renames a user and/or changes its memo, group or sharable flag. Password is not touched here. Not exercised against a real camera yet.",
+      },
+    },
+  )
+  .delete(
+    "/devices/:id/users/:name",
+    ({ params }) => cameraCall(deleteUser(params.id, params.name)),
+    {
+      detail: {
+        summary: "Delete camera user",
+        description: "WRITES to the camera: removes a DVRIP user. Not exercised against a real camera yet.",
+      },
+    },
+  )
+  .post(
+    "/devices/:id/users/:name/password",
+    ({ params, body }) => cameraCall(changePassword(params.id, params.name, body)),
+    {
+      body: cameraPasswordBody,
+      detail: {
+        summary: "Change camera user password",
+        description:
+          "WRITES to the camera: changes one user's password. Integra never stores either password from this call. Not exercised against a real camera yet; on some Xiongmai firmwares the admin account has been reported to answer OK without the password actually changing, so confirm by logging in with the new one.",
       },
     },
   )

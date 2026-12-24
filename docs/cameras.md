@@ -52,6 +52,24 @@ Not verified end to end yet: the message format comes from the protocol's DVRIP 
 
 Only a camera reply (Ret 607 and the like) counts as "not supported"; a connection failure is an error, and its message lists what had already been written. Nothing reboots, updates firmware or resets the camera. Not exercised against a real camera yet (it writes); "Ler configuração" shows the result.
 
+## Users and passwords (writes, not exercised against a real camera yet)
+
+`service/users.ts` manages the camera's own DVRIP user accounts (separate from the Integra-stored DVRIP credentials used to log in, edited in **Credenciais**). Message IDs and payload shapes follow the [OpenIPC python-dvr](https://github.com/OpenIPC/python-dvr/blob/master/dvrip.py) reference implementation, the most complete public documentation of this part of the protocol; **none of this has been tried against a real camera**, so treat every call as unverified until logged in with the result once.
+
+- `GET /devices/:id/users` / `GET /devices/:id/groups` (msgId 1472 / 1474): the camera's users and groups (name, group, permissions). Read-only; no password is ever sent back by the camera.
+- `POST /devices/:id/users` (msgId 1482, `cameraUserBody`): creates a user in an existing group (default `"user"`), inheriting that group's `AuthorityList`. The password is sent as the Sofia hash; Integra never stores it.
+- `PUT /devices/:id/users/:name` (msgId 1484): renames a user and/or changes its memo, group (picking up the new group's permissions) or sharable flag. Does not touch the password.
+- `DELETE /devices/:id/users/:name` (msgId 1486): removes a user.
+- `POST /devices/:id/users/:name/password` (msgId 1488, `cameraPasswordBody`): changes one user's password, both the old and new one sent as the Sofia hash. Integra never stores either.
+
+**Known caveat, not yet confirmed on this hardware:** a public report (the [`Icsee-android`](https://github.com/voidnullvalue/Icsee-android) reimplementation) says some Xiongmai firmwares answer `Ret 100` (OK) to a password change on the **admin** account without the password actually taking effect — a firmware-level default-account issue, not something a client-side fix can paper over. A successful reply from `/password` is therefore not a hard guarantee; log in with the new password before relying on it, especially for the account Integra itself uses to reach the camera (nothing here updates the stored `cameras.devices` row automatically).
+
+**Usuários** in the **Aparelho** tab (`forms.tsx` `UsersForm`) lists users/groups, creates a user (name, password, group), changes a password (prompts for the old and new one) and removes a non-reserved user; it shows the same unverified-firmware warning as above. Editing an existing user's name/memo/group (`PUT .../users/:name`) has no UI yet, only the API.
+
+## Reboot (write, not exercised against a real camera yet)
+
+**Reiniciar** in the top action bar (`POST /devices/:id/reboot`, behind a confirmation) sends `OPMachine` `{"Action":"Reboot"}` (msgId 1450, shared with `OPTimeSetting` on this firmware family; the `Name` field tells them apart). These firmwares ack the command with Ret 100 but defer the actual reboot by ~10 s and **cancel it** if the control connection is torn down before then (again per OpenIPC's python-dvr) — so `DvripClient.reboot()` keeps the TCP connection open (up to 12 s) until the camera closes it on its own, instead of logging out right away as every other write does; `withDvrip`'s own logout-on-exit is skipped when the socket is already closed by then. Brief outage: SD recording and Frigate's view of the camera stop until it comes back.
+
 ## Image, motion, recording, presets and SD card (writes)
 
 Reversible settings (image, motion, recording mode) are controls in the **Aparelho** tab that write on change: the control moves at once, goes back if the write fails (or the camera lacks the item), and the toast offers **Desfazer** (writes the previous value; not offered when the previous value was a mode set by the app). Format, alarms, network settings and deleting a preset still ask first. Only what changed is written (read-modify-write, other fields kept). Same rules as above: a camera reply counts as "not supported", any other failure says what was already written. **Not exercised against a real camera yet** (they write); the reads they build on were checked on "frente" on 2026-12-13.

@@ -17,6 +17,7 @@ const {
   listPresets,
   listRecordings,
   presetThumbnail,
+  rebootCamera,
 } = await import("@server/modules/cameras/service/settings");
 const snapshot = spyOn(frigate, "cameraSnapshot").mockResolvedValue(new Uint8Array([0xff, 0xd8]));
 afterAll(() => snapshot.mockRestore());
@@ -25,6 +26,7 @@ afterAll(() => snapshot.mockRestore());
 let configs: Record<string, unknown>;
 let commands: { msgId: number; name: string; body: any }[];
 let onCommand: (msgId: number, name: string, body: any) => Record<string, unknown>;
+let rebootCalls = 0;
 const client = {
   request: async () => ({}),
   getConfig: async (name: string) => {
@@ -37,6 +39,7 @@ const client = {
     return onCommand(msgId, name, body);
   },
   download: async () => Buffer.alloc(0),
+  reboot: async () => void rebootCalls++,
 };
 const session = spyOn(CameraDeviceService, "session").mockImplementation((async (_id: string, _span: string, _now: number, fn: any) =>
   fn(client, { name: "frente", host: "h" })) as any);
@@ -53,6 +56,7 @@ beforeEach(() => {
   fake.reset();
   commands = [];
   onCommand = () => ({});
+  rebootCalls = 0;
   configs = {
     "Camera.Param": [{ DayNightColor: "0x00000003", PictureFlip: "0x00000001", PictureMirror: "0x00000000", Other: 1 }],
     "AVEnc.VideoColor": [[{ VideoColorParam: { Brightness: 50, Contrast: 50, Saturation: 50, Hue: 50 } }, { VideoColorParam: { Brightness: 1 } }]],
@@ -158,6 +162,11 @@ test("formatStorage clears every partition, and refuses without a card", async (
   await expect(formatStorage("c1")).rejects.toThrow("A câmera não tem cartão SD");
   onCommand = () => ({});
   await expect(formatStorage("c1")).rejects.toThrow("A câmera não tem cartão SD");
+});
+
+test("rebootCamera calls the client's reboot", async () => {
+  expect(await rebootCamera("c1")).toEqual({ ok: true });
+  expect(rebootCalls).toBe(1);
 });
 
 test("listRecordings pages through the day until nothing new comes back", async () => {
