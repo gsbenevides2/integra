@@ -16,6 +16,7 @@ const ITEMS = {
   SystemInfo: { DeviceModel: "X2-WQ-BL" },
   "NetWork.Upnp": { Enable: false },
   "NetWork.Nat": { NatEnable: true, Addr: "secu100.net" },
+  "NetWork.OnvifPwdCheckout": { Enable: false },
   "NetWork.NetCommon": { HostIP: "0x0A00A8C0", GateWay: "0x0100A8C0", MAC: "00:12:43:a3:92:16" },
   "NetWork.AlarmServer": [{ Enable: false, Server: { Address: "0x00000000" } }],
   "Camera.Param": [{ DayNightColor: "0x00000003", PictureFlip: "0x00000001", PictureMirror: "0x00000000" }],
@@ -171,14 +172,20 @@ describe("DeviceTab", () => {
     fireEvent.click(screen.getByText("Ajustes de rede"));
     const upnp = await screen.findByRole("switch", { name: "UPnP" });
     const cloud = screen.getByRole("switch", { name: "Nuvem/P2P (app iCSee)" });
-    expect([upnp.getAttribute("aria-checked"), cloud.getAttribute("aria-checked")]).toEqual(["false", "true"]);
+    const onvifPassword = screen.getByRole("switch", { name: "Exigir senha no ONVIF" });
+    expect([upnp.getAttribute("aria-checked"), cloud.getAttribute("aria-checked"), onvifPassword.getAttribute("aria-checked")]).toEqual([
+      "false",
+      "true",
+      "false",
+    ]);
     fireEvent.click(upnp);
     fireEvent.click(cloud);
+    fireEvent.click(onvifPassword);
     fireEvent.click(screen.getByText("Aplicar"));
-    await screen.findByText(/ligar o UPnP; desligar a nuvem\/P2P .*; usar a\.st1\.ntp\.br/);
+    await screen.findByText(/ligar o UPnP; desligar a nuvem\/P2P .*; exigir senha no ONVIF; usar a\.st1\.ntp\.br/);
     await confirmDialog();
     await waitFor(() => expect(paths("/network-settings")).toHaveLength(2));
-    expect(paths("/network-settings")[1]!.body).toEqual({ upnp: true, cloud: false, ntpServer: "a.st1.ntp.br" });
+    expect(paths("/network-settings")[1]!.body).toEqual({ upnp: true, cloud: false, onvifPassword: true, ntpServer: "a.st1.ntp.br" });
     await waitFor(() => expect(screen.queryByText("Ajustes de rede: Câmera Frente")).toBeNull());
 
     fireEvent.click(screen.getByText("Ajustes de rede"));

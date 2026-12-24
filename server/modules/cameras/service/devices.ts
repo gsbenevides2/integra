@@ -22,6 +22,9 @@ export const CONFIG_ITEMS = [
   "NetWork.XMHeartBeat",
   "NetWork.TUTKIOTC",
   "NetWork.CloudStorage",
+  "NetWork.PMS",
+  "NetWork.DisableXmServerConn",
+  "NetWork.OnvifPwdCheckout",
   "AVEnc.Encode",
   "NetWork.AlarmServer",
   "NetWork.Nat",
@@ -304,8 +307,12 @@ export abstract class CameraDeviceService {
 
   /**
    * WRITES to the camera, only what was asked: UPnP on/off, cloud/P2P on/off
-   * (NetWork.Nat is the XMeye cloud on these firmwares; the other cloud items
-   * follow where supported) and/or every NTP server replaced by
+   * (NetWork.Nat is the XMeye cloud on these firmwares; XMHeartBeat/TUTKIOTC/
+   * CloudStorage/PMS — the last being the push channel to push.umeye.cn, on
+   * by default from the factory — follow where supported; NetWork.DisableXmServerConn,
+   * a separate kill switch, is set to the opposite of `cloud` so it agrees with it),
+   * ONVIF password requirement on/off (NetWork.OnvifPwdCheckout) and/or every NTP
+   * server replaced by
    * `ntpServer` (list length kept). Unsupported items are skipped and reported.
    * Only called from an explicit user action. Never reboots or resets.
    */
@@ -320,9 +327,20 @@ export abstract class CameraDeviceService {
       if (input.cloud !== undefined) {
         const on = input.cloud;
         await patch<Config>("NetWork.Nat", (c) => ({ ...c, NatEnable: on }));
-        for (const name of ["NetWork.XMHeartBeat", "NetWork.TUTKIOTC", "NetWork.CloudStorage"]) {
+        for (const name of ["NetWork.XMHeartBeat", "NetWork.TUTKIOTC", "NetWork.CloudStorage", "NetWork.PMS"]) {
           await patch<Config>(name, (c) => ({ ...c, Enable: on }));
         }
+        await patch<Config>("NetWork.DisableXmServerConn", (c) => ({
+          ...c,
+          DisableAll: !on,
+          DisableDSS: !on,
+          DisableNAT: !on,
+          DisableRPS: !on,
+        }));
+      }
+      if (input.onvifPassword !== undefined) {
+        const on = input.onvifPassword;
+        await patch<Config>("NetWork.OnvifPwdCheckout", (c) => ({ ...c, Enable: on }));
       }
       if (input.ntpServer) {
         const server = input.ntpServer;

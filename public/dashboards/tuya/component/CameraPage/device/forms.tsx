@@ -64,6 +64,7 @@ export function NetworkSettingsForm(
   // The switches show the camera's current state; only what the user flips is written.
   const [upnp, setUpnp] = useState(d.upnpEnabled);
   const [cloud, setCloud] = useState(d.cloudEnabled);
+  const [onvifPassword, setOnvifPassword] = useState(d.onvifPasswordEnabled);
   const [ntpServer, setNtpServer] = useState(DEFAULT_NTP);
   const [busy, setBusy] = useState(false);
   const { showToast } = useToast();
@@ -73,9 +74,14 @@ export function NetworkSettingsForm(
     event.preventDefault();
     const upnpChanged = upnp !== null && upnp !== d.upnpEnabled;
     const cloudChanged = cloud !== null && cloud !== d.cloudEnabled;
+    const onvifPasswordChanged = onvifPassword !== null && onvifPassword !== d.onvifPasswordEnabled;
     const changes = [
       upnpChanged && `${upnp ? "ligar" : "desligar"} o UPnP`,
-      cloudChanged && (cloud ? "ligar a nuvem/P2P" : "desligar a nuvem/P2P (o app iCSee perde o acesso remoto)"),
+      cloudChanged &&
+        (cloud
+          ? "ligar a nuvem/P2P e os canais associados (heartbeat, push, armazenamento na nuvem)"
+          : "desligar a nuvem/P2P (o app iCSee perde o acesso remoto) e os canais associados (heartbeat, push, armazenamento na nuvem)"),
+      onvifPasswordChanged && (onvifPassword ? "exigir senha no ONVIF" : "não exigir senha no ONVIF (qualquer um na rede acessa)"),
       ntpServer && `usar ${ntpServer} como servidor NTP`,
     ].filter(Boolean);
     if (changes.length === 0) return onClose(false);
@@ -84,6 +90,7 @@ export function NetworkSettingsForm(
     const { data, error } = await devices(camera.id)["network-settings"].post({
       ...(upnpChanged ? { upnp } : {}),
       ...(cloudChanged ? { cloud } : {}),
+      ...(onvifPasswordChanged ? { onvifPassword } : {}),
       ...(ntpServer ? { ntpServer } : {}),
     });
     setBusy(false);
@@ -97,6 +104,7 @@ export function NetworkSettingsForm(
     <form onSubmit={apply} className="flex flex-col gap-3">
       {upnp !== null && <Switch label="UPnP" checked={upnp} onChange={setUpnp} />}
       {cloud !== null && <Switch label="Nuvem/P2P (app iCSee)" checked={cloud} onChange={setCloud} />}
+      {onvifPassword !== null && <Switch label="Exigir senha no ONVIF" checked={onvifPassword} onChange={setOnvifPassword} />}
       <Input id="camera-ntp" label="Servidor NTP (vazio não altera)" value={ntpServer} onChange={(e) => setNtpServer(e.target.value.trim())} />
       <Button type="submit" className="self-end px-5" isLoading={busy}>Aplicar</Button>
     </form>

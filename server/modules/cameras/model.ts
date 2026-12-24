@@ -22,6 +22,10 @@ export const networkSettingsBody = z.object({
     title: "Cloud/P2P on (true) or off (false)",
     description: "NetWork.Nat (XMeye cloud). Off: the iCSee/XMEye app loses remote access.",
   }),
+  onvifPassword: z.boolean().optional().meta({
+    title: "Require password on ONVIF (true) or not (false)",
+    description: "NetWork.OnvifPwdCheckout. Off: the ONVIF service (port 8899, used by e.g. Frigate) accepts any credentials.",
+  }),
   ntpServer: z
     .string()
     .regex(/^[\w.-]+$/)

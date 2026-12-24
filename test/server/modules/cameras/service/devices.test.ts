@@ -230,6 +230,9 @@ test("applyNetworkSettings writes only what was asked and skips unsupported item
     "NetWork.Upnp": { Enable: true, HTTPPort: 80 },
     "NetWork.Nat": { NatEnable: true, Addr: "secu100.net" },
     "NetWork.CloudStorage": { Enable: true },
+    "NetWork.PMS": { Enable: true, ServName: "push.umeye.cn", Port: 80, BoxID: "" },
+    "NetWork.DisableXmServerConn": { DisableAll: false, DisableDSS: false, DisableNAT: false, DisableRPS: false },
+    "NetWork.OnvifPwdCheckout": { Enable: false },
     "NetWork.NetNTP": {
       Enable: false,
       Server: { Name: "time.windows.com", Port: 123 },
@@ -248,14 +251,27 @@ test("applyNetworkSettings writes only what was asked and skips unsupported item
     });
 
   queueCamera();
-  expect(await S.CameraDeviceService.applyNetworkSettings("c1", { upnp: false, cloud: false, ntpServer: "a.st1.ntp.br" })).toEqual({
-    applied: ["NetWork.Upnp", "NetWork.Nat", "NetWork.CloudStorage", "NetWork.NetNTP"],
+  expect(
+    await S.CameraDeviceService.applyNetworkSettings("c1", { upnp: false, cloud: false, onvifPassword: true, ntpServer: "a.st1.ntp.br" }),
+  ).toEqual({
+    applied: [
+      "NetWork.Upnp",
+      "NetWork.Nat",
+      "NetWork.CloudStorage",
+      "NetWork.PMS",
+      "NetWork.DisableXmServerConn",
+      "NetWork.OnvifPwdCheckout",
+      "NetWork.NetNTP",
+    ],
     skipped: ["NetWork.XMHeartBeat", "NetWork.TUTKIOTC"],
   });
   expect(writes).toEqual([
     ["NetWork.Upnp", { Enable: false, HTTPPort: 80 }],
     ["NetWork.Nat", { NatEnable: false, Addr: "secu100.net" }],
     ["NetWork.CloudStorage", { Enable: false }],
+    ["NetWork.PMS", { Enable: false, ServName: "push.umeye.cn", Port: 80, BoxID: "" }],
+    ["NetWork.DisableXmServerConn", { DisableAll: true, DisableDSS: true, DisableNAT: true, DisableRPS: true }],
+    ["NetWork.OnvifPwdCheckout", { Enable: true }],
     [
       "NetWork.NetNTP",
       {
@@ -275,6 +291,8 @@ test("applyNetworkSettings writes only what was asked and skips unsupported item
     ["NetWork.Upnp", { Enable: true, HTTPPort: 80 }],
     ["NetWork.Nat", { NatEnable: true, Addr: "secu100.net" }],
     ["NetWork.CloudStorage", { Enable: true }],
+    ["NetWork.PMS", { Enable: true, ServName: "push.umeye.cn", Port: 80, BoxID: "" }],
+    ["NetWork.DisableXmServerConn", { DisableAll: false, DisableDSS: false, DisableNAT: false, DisableRPS: false }],
   ]);
 
   writes.length = 0;
