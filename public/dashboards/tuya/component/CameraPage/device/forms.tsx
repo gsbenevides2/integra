@@ -77,7 +77,10 @@ export function NetworkSettingsForm(
     const onvifPasswordChanged = onvifPassword !== null && onvifPassword !== d.onvifPasswordEnabled;
     const changes = [
       upnpChanged && `${upnp ? "ligar" : "desligar"} o UPnP`,
-      cloudChanged && (cloud ? "ligar a nuvem/P2P" : "desligar a nuvem/P2P (o app iCSee perde o acesso remoto)"),
+      cloudChanged &&
+        (cloud
+          ? "ligar a nuvem/P2P e os canais associados (heartbeat, push, armazenamento na nuvem)"
+          : "desligar a nuvem/P2P (o app iCSee perde o acesso remoto) e os canais associados (heartbeat, push, armazenamento na nuvem)"),
       onvifPasswordChanged && (onvifPassword ? "exigir senha no ONVIF" : "não exigir senha no ONVIF (qualquer um na rede acessa)"),
       ntpServer && `usar ${ntpServer} como servidor NTP`,
     ].filter(Boolean);
