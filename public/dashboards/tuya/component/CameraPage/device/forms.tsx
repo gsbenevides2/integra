@@ -134,7 +134,9 @@ export function UsersForm({ camera }: { camera: Camera }) {
   const confirm = useConfirm();
 
   const load = useCallback(async () => {
-    const [u, g] = await Promise.all([devices(camera.id).users.get(), devices(camera.id).groups.get()]);
+    // sequential: the camera allows only one DVRIP session at a time
+    const u = await devices(camera.id).users.get();
+    const g = u.error ? { data: null, error: u.error } : await devices(camera.id).groups.get();
     if (u.error || g.error) return setLoadError(errorMessage((u.error ?? g.error)!, "Falha ao ler usuários da câmera"));
     setLoadError(undefined);
     setUsers(u.data as CameraUserRow[]);
