@@ -156,6 +156,12 @@ test("deleteUser and changePassword send the right Ret-checked requests", async 
   ]);
 });
 
+test("deleteUser refuses a reserved account, like admin", async () => {
+  dvripImpl = (_c, fn) => fn(readClient);
+  queueCamera();
+  await expect(S.deleteUser("c1", "admin")).rejects.toThrow("é uma conta reservada");
+});
+
 test("a bad Ret from the camera is an error, not a silent success", async () => {
   dvripImpl = (_c, fn) =>
     fn({

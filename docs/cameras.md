@@ -62,7 +62,7 @@ Only a camera reply (Ret 607 and the like) counts as "not supported"; a connecti
 - `GET /devices/:id/users` / `GET /devices/:id/groups` (msgId 1472 / 1474): the camera's users and groups (name, group, permissions). Read-only; no password is ever sent back by the camera.
 - `POST /devices/:id/users` (msgId 1482, `cameraUserBody`): creates a user in an existing group (default `"user"`), inheriting that group's `AuthorityList`. The password is sent as the Sofia hash; Integra never stores it.
 - `PUT /devices/:id/users/:name` (msgId 1484): renames a user and/or changes its memo, group (picking up the new group's permissions) or sharable flag. Does not touch the password.
-- `DELETE /devices/:id/users/:name` (msgId 1486): removes a user.
+- `DELETE /devices/:id/users/:name` (msgId 1486): removes a user; refuses a `Reserved` account (e.g. `admin`) to avoid locking the camera's own login out.
 - `POST /devices/:id/users/:name/password` (msgId 1488, `cameraPasswordBody`): changes one user's password, both the old and new one sent as the Sofia hash. Integra never stores either.
 
 **Known caveat, not yet confirmed on this hardware:** a public report (the [`Icsee-android`](https://github.com/voidnullvalue/Icsee-android) reimplementation) says some Xiongmai firmwares answer `Ret 100` (OK) to a password change on the **admin** account without the password actually taking effect — a firmware-level default-account issue, not something a client-side fix can paper over. A successful reply from `/password` is therefore not a hard guarantee; log in with the new password before relying on it, especially for the account Integra itself uses to reach the camera (nothing here updates the stored `cameras.devices` row automatically).

@@ -111,6 +111,8 @@ export async function modifyUser(id: string, name: string, input: CameraUserUpda
  */
 export async function deleteUser(id: string, name: string, now = Date.now()) {
   return CameraDeviceService.session(id, "cameras.users.delete", now, async (client) => {
+    const user = await findUser(client, name);
+    if (user.Reserved) throw new DvripError(`"${name}" é uma conta reservada da câmera e não pode ser removida`);
     await checkedRequest(client, MSG.DEL_USER, { Name: name }, "DelUser");
     return { ok: true };
   });
