@@ -125,3 +125,15 @@ services:
 The alternative, a second macvlan network on the LAN interface, gives the container its own LAN IP, but the host cannot reach a macvlan IP without an extra shim interface (database, Redis and every `extra_hosts` entry point at the host). Not used.
 
 Changing the deployment is a manual step on the server; nothing in this repository applies it.
+
+## Replacing Frigate (recordings + motion, phase 1 of several)
+
+Frigate currently does two things for the cameras: records continuously to disk and detects motion/objects. We are replacing it with a native module, built in phases (see the full plan in the PR that introduced this section).
+
+**Phase 1, done here**: the cameras already record continuously to their own SD card for free — `listRecordings`/`client.download` already existed for the on-demand player. This phase just mirrors that onto the server's own disk, instead of relying on Frigate's RTSP capture:
+
+- `cameras.recordings` table (`server/db/cameras.ts`): one row per SD file mirrored, keyed by `(deviceId, file)`. `hasMotion` comes straight from the firmware's own event tag on the file name (`[M]` vs `[R]`, confirmed empirically on both cameras on 2026-12-25 — no detector of our own needed for this tier).
+- `mirrorAllRecordings` (`server/modules/cameras/service/catalog.ts`), cron `cameras.mirror` every 10 minutes: lists each camera's recordings for today, downloads and converts (reusing `splitMediaFrames`/`toMp4` from `recordings.ts`) whatever is not in the catalog yet.
+- **Circular retention**: `enforceRetention()` checks `statfs` on `CAMERA_STORAGE_DIR` (env, defaults to a temp dir — point it at a real volume in production) after every mirror run; above `CAMERA_STORAGE_MAX_PERCENT` (default 90), it deletes the oldest mirrored recordings (by `begin`) until it drops back under the threshold. No fixed retention window, unlike Frigate's `continuous: days`.
+
+Next phases (not done yet): tagging objects (person/car) only on the motion-flagged clips, our own live view + continuous PTZ (dropping Frigate's proxy, keeping only `go2rtc` as a sidecar), migrating the UI off `/api/frigate/*`, then retiring Frigate.

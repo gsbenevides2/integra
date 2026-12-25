@@ -5,6 +5,7 @@ import { cronDuration, cronRuns } from "./instrumentation/metrics";
 import { withSpan } from "./instrumentation/withSpan";
 import { sweepAssistantImages } from "./modules/assistant/jobs/sweepImages";
 import { sendBirthdayMessage } from "./modules/birthday/jobs/sendMessage";
+import { mirrorAllRecordings } from "./modules/cameras/service/catalog";
 import { checkCameraInterfaces } from "./modules/cameras/service/network";
 import { CronSettingsService } from "./modules/crons/service";
 import { cleanAccessCodeEmails } from "./modules/google/jobs/accessCodeCleaner";
@@ -168,6 +169,12 @@ const jobDefinitions: Array<{
     // offset from the */2 and */5 jobs; the probe listens for ~4 s
     schedule: "3/5 * * * *",
     fn: () => checkCameraInterfaces(),
+  },
+  {
+    name: "cameras.mirror",
+    label: "Espelhar gravações das câmeras",
+    schedule: "*/10 * * * *",
+    fn: () => mirrorAllRecordings(),
   },
   {
     name: "birthday.send",

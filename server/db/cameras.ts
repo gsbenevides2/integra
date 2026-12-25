@@ -1,4 +1,4 @@
-import { boolean, bytea, integer, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, bytea, index, integer, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 export const camerasSchema = pgSchema("cameras");
 
@@ -34,4 +34,29 @@ export const presetThumbnails = camerasSchema.table(
     takenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.deviceId, t.presetId] })],
+);
+
+/**
+ * Our own mirror of the camera's SD recordings (the camera keeps the originals
+ * on its own card regardless; this is the server-side copy, replacing
+ * Frigate's `record` role). `hasMotion` is read straight off the firmware's
+ * own event tag on the file name (`[M]` vs `[R]`), not computed here.
+ */
+export const cameraRecordings = camerasSchema.table(
+  "recordings",
+  {
+    deviceId: text()
+      .notNull()
+      .references(() => cameraDevices.id, { onDelete: "cascade" }),
+    /** The camera's own file name (SD card path), the natural key for a recording. */
+    file: text().notNull(),
+    begin: timestamp({ withTimezone: true }).notNull(),
+    end: timestamp({ withTimezone: true }).notNull(),
+    sizeKiB: integer().notNull(),
+    hasMotion: boolean().notNull(),
+    /** Where the converted MP4 lives on this server's disk. */
+    path: text().notNull(),
+    downloadedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.deviceId, t.file] }), index("cameras_recordings_begin_idx").on(t.begin)],
 );
