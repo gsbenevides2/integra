@@ -29,7 +29,7 @@ interface Data {
   devices?: unknown;
   sensors?: unknown;
   presets?: unknown;
-  cameras?: unknown;
+  cameras?: string[];
 }
 const full: Data = {
   devices: [
@@ -47,15 +47,7 @@ function boot(data: Data = full, extra: Record<string, any> = {}) {
     "GET /api/tuya/devices": () => data.devices ?? [],
     "GET /api/tuya/sensors": () => data.sensors ?? [],
     "GET /api/tuya/presets": () => data.presets ?? [],
-    "GET /api/frigate/cameras": () => data.cameras ?? [],
-    "GET /api/frigate/stats": () => ({
-      cameras: { garagem: { fps: 5, skippedFps: 0, detectionFps: 1, detecting: true } },
-      detector: { name: "openvino", inferenceMs: 8 },
-      disk: { total: 1000 * 1024, used: 950 * 1024, free: 50 * 1024 },
-      version: "0.17.2-abc",
-      latestVersion: "0.18.0",
-      uptime: 86400 * 6,
-    }),
+    "GET /api/cameras/devices": () => (data.cameras ?? []).map((name) => ({ id: name, frigateCamera: name })),
     "GET /api/tuya/devices/d1/history": () => ({ snapshots: [] }),
     "GET /api/tuya/sensors/s1/history": () => ({ readings: [] }),
     ...extra,
@@ -76,8 +68,6 @@ test("loads and renders every section; hidden toggles", async () => {
   expect(screen.getByText("Carregando...")).toBeTruthy();
   await screen.findByText("Iluminação (1)");
   expect(screen.getByText("Câmeras (1)")).toBeTruthy();
-  await screen.findByRole("status", { name: "Câmera conectada" });
-  expect(screen.getByRole("status", { name: "Câmera conectada" })).toBeTruthy();
   expect(screen.getByText("Modos (1)")).toBeTruthy();
   expect(screen.getByText("Sensores (1)")).toBeTruthy();
   expect(screen.getByText("Interruptores (1)")).toBeTruthy();
@@ -120,7 +110,7 @@ test("failed loads leave state empty", async () => {
     "GET /api/tuya/devices": fail,
     "GET /api/tuya/sensors": fail,
     "GET /api/tuya/presets": fail,
-    "GET /api/frigate/cameras": fail,
+    "GET /api/cameras/devices": fail,
   });
   await screen.findByText(/Nenhuma lâmpada ainda/);
   expect(screen.queryByText(/Câmeras/)).toBeNull();

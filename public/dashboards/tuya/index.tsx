@@ -12,11 +12,11 @@ import { useToast } from "@public/components/Toast";
 
 import { Bars3Icon, HomeIcon, PlusIcon } from "@heroicons/react/24/outline";
 
-import { useFrigateStats } from "../frigate/useFrigateStats";
-import { getFrigateEdenClient, getTuyaEdenClient } from "./client";
+import { getTuyaEdenClient } from "./client";
 import { ApplyPresetModal } from "./component/ApplyPresetModal";
 import { CameraCard } from "./component/CameraCard";
 import { CameraPage } from "./component/CameraPage";
+import { getCamerasEdenClient } from "./component/CameraPage/device/client";
 import { DeviceCard } from "./component/DeviceCard";
 import { DeviceDrawerContent } from "./component/DeviceDrawerContent";
 import { NewDeviceForm } from "./component/NewDeviceForm";
@@ -114,14 +114,12 @@ export function TuyaDashboard() {
     return () => clearInterval(interval);
   }, [fetchAll]);
 
-  const { stats: frigateStats } = useFrigateStats();
-
   // Loaded once, outside the poll, so the live <img> streams are never remounted.
   useEffect(() => {
-    getFrigateEdenClient()
-      .api.frigate.cameras.get()
+    getCamerasEdenClient()
+      .api.cameras.devices.get()
       .then(({ data }) => {
-        if (data) setCameras(data as string[]);
+        if (data) setCameras(data.flatMap((d) => (d.frigateCamera ? [d.frigateCamera] : [])));
       });
   }, []);
 
@@ -280,12 +278,7 @@ export function TuyaDashboard() {
                 "
               >
                 {cameras.map((name) => (
-                  <CameraCard
-                    key={name}
-                    name={name}
-                    online={frigateStats ? frigateStats.cameras[name]?.fps > 0 : undefined}
-                    onOpen={() => setOpenCamera(name)}
-                  />
+                  <CameraCard key={name} name={name} onOpen={() => setOpenCamera(name)} />
                 ))}
               </div>
             </section>
