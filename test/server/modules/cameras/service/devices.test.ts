@@ -411,10 +411,10 @@ test("rtspSources builds one RTSP URL per known interface, decrypted; null for a
 });
 
 test("rtspSources percent-encodes a password with URL-breaking characters", async () => {
-  fake.queue([{ ...row, password: "enc:Barrissa1#", deviceName: "tras" }], [{ ip: "192.168.0.11" }]);
+  fake.queue([{ ...row, password: "enc:fake#pass1", deviceName: "tras" }], [{ ip: "192.168.0.11" }]);
   expect(await S.CameraDeviceService.rtspSources("c1")).toEqual({
     name: "tras",
-    urls: ["rtsp://admin:Barrissa1%23@192.168.0.11:554/user=admin_password=Barrissa1%23_channel=0_stream=0&onvif=0.sdp?real_stream"],
+    urls: ["rtsp://admin:fake%23pass1@192.168.0.11:554/user=admin_password=fake%23pass1_channel=0_stream=0&onvif=0.sdp?real_stream"],
   });
 });
 

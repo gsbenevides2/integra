@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { getLogger, logError } from "../../../instrumentation/instrumentLogger";
@@ -31,17 +31,33 @@ function spawnRecorder(id: string, name: string, dir: string) {
       "-f", "segment", "-segment_time", String(SEGMENT_SECONDS), "-reset_timestamps", "1", "-strftime", "1",
       join(dir, "%Y%m%d_%H%M%S.mp4"),
     ],
-    { stdout: "ignore", stderr: "ignore" },
+    // stderr -> inherit (not ignore): an ffmpeg that fails to write a usable
+    // file, like the PCM A-law case, shows up in the server's own logs.
+    { stdout: "ignore", stderr: "inherit" },
   );
   recorders.set(id, proc);
 }
 
+/** True when the newest segment hasn't grown in over 2 segment lengths — ffmpeg stuck without exiting. */
+async function isStale(dir: string): Promise<boolean> {
+  try {
+    const files = (await readdir(dir)).sort();
+    const newest = files.at(-1);
+    if (!newest) return false;
+    const { mtimeMs } = await stat(join(dir, newest));
+    return Date.now() - mtimeMs > SEGMENT_SECONDS * 1000 * 2;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Makes sure every registered camera has a recorder running, (re)starting one
- * for cameras that don't have a live process yet (new camera, or the previous
- * one exited — camera hiccup, go2rtc restart after a credential change).
- * Drops recorders of cameras that no longer exist. Meant to be polled by a
- * cron tick, not awaited by anything latency-sensitive.
+ * for cameras that don't have a live process yet (new camera, the previous
+ * one exited — camera hiccup, go2rtc restart after a credential change — or
+ * it's stuck without exiting and hasn't written anything in a while). Drops
+ * recorders of cameras that no longer exist. Meant to be polled by a cron
+ * tick, not awaited by anything latency-sensitive.
  */
 export async function ensureRecorders(): Promise<void> {
   await ensureGo2rtc();
@@ -55,9 +71,12 @@ export async function ensureRecorders(): Promise<void> {
   }
   for (const { id, name } of devices) {
     const proc = recorders.get(id);
-    if (proc && proc.exitCode === null) continue;
+    const dir = join(storageDir(), id);
+    if (proc && proc.exitCode === null) {
+      if (!(await isStale(dir))) continue;
+      proc.kill();
+    }
     try {
-      const dir = join(storageDir(), id);
       await mkdir(dir, { recursive: true });
       spawnRecorder(id, name, dir);
     } catch (error) {

@@ -73,6 +73,8 @@ async function catalogOne(id: string, file: string, path: string) {
   await withSpan(tracer, "cameras.catalogOne", { kind: SpanKind.INTERNAL, attributes: { "camera.id": id, "camera.recording.file": file } }, async () => {
     const match = SEGMENT_FILE.exec(file)!;
     const [, year, month, day, hour, minute, second] = match;
+    // No "Z": parsed as the process's own local time, same as ffmpeg's `-strftime 1`
+    // names the file — both read the container's TZ, so they always agree.
     const begin = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}`);
     const end = new Date(begin.getTime() + SEGMENT_SECONDS * 1000);
     const { size } = await stat(path);

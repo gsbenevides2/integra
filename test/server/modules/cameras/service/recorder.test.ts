@@ -1,4 +1,4 @@
-import { readdir } from "node:fs/promises";
+import { readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -61,6 +61,30 @@ test("ensureRecorders restarts a recorder whose ffmpeg already exited", async ()
   spawned[0]!.exitCode = 1; // camera hiccup, go2rtc restart, whatever killed it
   await S.ensureRecorders();
   expect(spawnCalls.length).toBe(2);
+  list.mockRestore();
+});
+
+test("ensureRecorders restarts a recorder stuck without exiting (stale segment)", async () => {
+  const list = spyOn(CameraDeviceService, "list").mockResolvedValue([{ id: "c1", name: "frente" }] as any);
+  await S.ensureRecorders();
+  const dir = join(storageDir, "c1");
+  const stalePath = join(dir, "20260101_000000.mp4");
+  await writeFile(stalePath, "stale");
+  const old = new Date(Date.now() - 999_999_999);
+  await utimes(stalePath, old, old);
+  await S.ensureRecorders();
+  expect(spawned[0]!.kill).toHaveBeenCalled();
+  expect(spawnCalls.length).toBe(2);
+  list.mockRestore();
+});
+
+test("ensureRecorders treats an unreadable directory as not stale (leaves a running recorder alone)", async () => {
+  const list = spyOn(CameraDeviceService, "list").mockResolvedValue([{ id: "c1", name: "frente" }] as any);
+  await S.ensureRecorders();
+  await rm(join(storageDir, "c1"), { recursive: true, force: true }); // removed from under it
+  await S.ensureRecorders();
+  expect(spawned[0]!.kill).not.toHaveBeenCalled();
+  expect(spawnCalls.length).toBe(1);
   list.mockRestore();
 });
 
