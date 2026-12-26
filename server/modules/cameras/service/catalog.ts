@@ -1,4 +1,4 @@
-import { mkdir, rm, statfs } from "node:fs/promises";
+import { readdir, rm, stat, statfs } from "node:fs/promises";
 import { join } from "node:path";
 
 import { db } from "@server/db";
@@ -9,88 +9,98 @@ import { and, asc, eq, sql } from "drizzle-orm";
 
 import { getLogger, logError, logInfo } from "../../../instrumentation/instrumentLogger";
 import { withSpan } from "../../../instrumentation/withSpan";
+import { detectObjects } from "./detect";
 import { CameraDeviceService } from "./devices";
-import { splitMediaFrames, toMp4 } from "./recordings";
-import { listRecordings } from "./settings";
+import { SEGMENT_SECONDS } from "./recorder";
 
 const log = getLogger("cameras");
 const tracer = trace.getTracer("cameras");
 
-/** Where the mirrored MP4s live; point this at a persistent volume in production. */
+/** Where the continuously-recorded MP4s live; point this at a persistent volume in production. */
 export const storageDir = () => process.env.CAMERA_STORAGE_DIR ?? "/tmp/integra-camera-recordings";
-/** Start deleting the oldest mirrored recordings once the storage disk is this full. */
+/** Start deleting the oldest recordings once the storage disk is this full. */
 const maxUsagePercent = () => Number(process.env.CAMERA_STORAGE_MAX_PERCENT ?? "90");
 
-/** The firmware tags each SD file `[R]` (continuous) or `[M]` (motion) right after the time range. */
-const EVENT_TAG = /\[([^\]]*)\]/;
+const SEGMENT_FILE = /^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})\.mp4$/;
+
+/** A cheap ffmpeg scene-change pass: true if at least one frame changes enough to call it motion. */
+async function detectMotion(path: string): Promise<boolean> {
+  const threshold = process.env.CAMERA_MOTION_SCENE_THRESHOLD ?? "0.12";
+  const proc = Bun.spawn(
+    ["ffprobe", "-v", "error", "-f", "lavfi", "-i", `movie=${path},select='gt(scene\\,${threshold})'`, "-show_entries", "frame=pkt_pts_time", "-of", "csv=p=0"],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+  if (code !== 0) throw new Error(`Falha ao detectar movimento: ${(await new Response(proc.stderr).text()).trim()}`);
+  return out.trim().length > 0;
+}
 
 /**
- * Mirrors one camera's SD recordings for `date` (YYYY-MM-DD) that are not in
- * the catalog yet: downloads each (one DVRIP session per file, like the
- * on-demand player does), converts to MP4, and records it. A single file's
- * failure (camera busy, bad frame) is logged and skipped, not fatal to the run.
+ * Catalogs one camera's finished segments (every `<storageDir>/<id>/*.mp4`
+ * not in the catalog yet, except the newest — ffmpeg is still writing that
+ * one): runs the motion gate, then object detection only when it flags
+ * motion, and records the row. A single file's failure is logged and
+ * skipped, not fatal to the run.
  */
-export async function mirrorCameraDay(id: string, date: string, now = Date.now()) {
-  const recordings = await listRecordings(id, date, now);
-  if (!recordings) return { mirrored: 0, skipped: 0 };
+export async function catalogDeviceSegments(id: string) {
+  const dir = join(storageDir(), id);
+  let files: string[];
+  try {
+    files = (await readdir(dir)).filter((f) => SEGMENT_FILE.test(f)).sort();
+  } catch {
+    return { cataloged: 0, skipped: 0 }; // no recorder has written anything yet
+  }
+  files.pop(); // newest segment: still being written
   const existing = new Set(
     (await db.select({ file: cameraRecordings.file }).from(cameraRecordings).where(eq(cameraRecordings.deviceId, id))).map((r) => r.file),
   );
-  let mirrored = 0;
+  let cataloged = 0;
   let skipped = 0;
-  for (const rec of recordings) {
-    if (existing.has(rec.file)) continue;
+  for (const file of files) {
+    if (existing.has(file)) continue;
     try {
-      await mirrorOne(id, rec, now);
-      mirrored++;
+      await catalogOne(id, file, join(dir, file));
+      cataloged++;
     } catch (error) {
       skipped++;
-      logError(log, `Falha ao espelhar gravação ${rec.file} da câmera ${id}`, error);
+      logError(log, `Falha ao catalogar gravação ${file} da câmera ${id}`, error);
     }
   }
-  return { mirrored, skipped };
+  return { cataloged, skipped };
 }
 
-async function mirrorOne(id: string, rec: { file: string; begin: string; end: string; size: number }, now: number) {
-  await withSpan(tracer, "cameras.mirrorOne", { kind: SpanKind.INTERNAL, attributes: { "camera.id": id, "camera.recording.file": rec.file } }, async () => {
-    const raw = await CameraDeviceService.session(id, "cameras.mirrorDownload", now, (client) => client.download({ name: rec.file, begin: rec.begin, end: rec.end }));
-    if (!raw) throw new Error("Câmera não encontrada");
-    await mkdir(storageDir(), { recursive: true });
-    const path = join(storageDir(), `${id}-${crypto.randomUUID()}.mp4`);
-    await toMp4(splitMediaFrames(raw), path);
-    const hasMotion = EVENT_TAG.exec(rec.file)?.[1] === "M";
+async function catalogOne(id: string, file: string, path: string) {
+  await withSpan(tracer, "cameras.catalogOne", { kind: SpanKind.INTERNAL, attributes: { "camera.id": id, "camera.recording.file": file } }, async () => {
+    const match = SEGMENT_FILE.exec(file)!;
+    const [, year, month, day, hour, minute, second] = match;
+    const begin = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}`);
+    const end = new Date(begin.getTime() + SEGMENT_SECONDS * 1000);
+    const { size } = await stat(path);
+    const hasMotion = await detectMotion(path);
+    const labels = hasMotion ? await detectObjects(path) : [];
     await db
       .insert(cameraRecordings)
-      .values({
-        deviceId: id,
-        file: rec.file,
-        begin: new Date(rec.begin.replace(" ", "T")),
-        end: new Date(rec.end.replace(" ", "T")),
-        sizeKiB: rec.size,
-        hasMotion,
-        path,
-      })
+      .values({ deviceId: id, file, begin, end, sizeKiB: Math.round(size / 1024), hasMotion, labels, path })
       .onConflictDoNothing();
   });
 }
 
-/** Mirrors every registered camera's recordings for today, then enforces retention. */
-export async function mirrorAllRecordings(now = Date.now()) {
-  const today = new Date(now).toISOString().slice(0, 10);
+/** Catalogs every registered camera's finished segments, then enforces retention. */
+export async function catalogAllSegments() {
   for (const { id } of await CameraDeviceService.list()) {
     try {
-      const { mirrored, skipped } = await mirrorCameraDay(id, today, now);
-      if (mirrored || skipped) logInfo(log, `Câmera ${id}: ${mirrored} gravações espelhadas, ${skipped} com falha`);
+      const { cataloged, skipped } = await catalogDeviceSegments(id);
+      if (cataloged || skipped) logInfo(log, `Câmera ${id}: ${cataloged} gravações catalogadas, ${skipped} com falha`);
     } catch (error) {
-      logError(log, `Falha ao listar gravações da câmera ${id}`, error);
+      logError(log, `Falha ao catalogar gravações da câmera ${id}`, error);
     }
   }
   await enforceRetention();
 }
 
 /**
- * Deletes the oldest mirrored recordings (by `begin`) while the storage disk
- * is above `maxUsagePercent`. This is the "circular buffer" behavior: no fixed
+ * Deletes the oldest recordings (by `begin`) while the storage disk is above
+ * `maxUsagePercent`. This is the "circular buffer" behavior: no fixed
  * retention window, just react to the disk actually filling up.
  */
 export async function enforceRetention() {
@@ -99,12 +109,12 @@ export async function enforceRetention() {
   try {
     usage = await statfs(dir);
   } catch {
-    return; // nothing mirrored yet: no directory, nothing to prune
+    return; // nothing catalogued yet: no directory, nothing to prune
   }
   const threshold = maxUsagePercent();
   let deleted = 0;
   // bounded by the catalog itself: each pass deletes one row, so this can loop
-  // at most once per mirrored recording before "no oldest row left" stops it.
+  // at most once per catalogued recording before "no oldest row left" stops it.
   while (100 * (1 - usage.bavail / usage.blocks) > threshold) {
     const [oldest] = await db.select().from(cameraRecordings).orderBy(asc(cameraRecordings.begin)).limit(1);
     if (!oldest) break; // disk full of something else; nothing left to prune
@@ -116,7 +126,7 @@ export async function enforceRetention() {
   if (deleted > 0) logInfo(log, `Retenção circular: ${deleted} gravações antigas removidas (disco acima de ${threshold}%)`);
 }
 
-/** Total size and count of what is mirrored for one camera, for the UI/stats. */
+/** Total size and count of what is catalogued for one camera, for the UI/stats. */
 export async function catalogSummary(id: string) {
   const [row] = await db
     .select({ count: sql<number>`count(*)`.mapWith(Number), sizeKiB: sql<number>`coalesce(sum(${cameraRecordings.sizeKiB}), 0)`.mapWith(Number) })

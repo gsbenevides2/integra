@@ -9,6 +9,7 @@ import {
   cameraSettingsBody,
   cameraUserBody,
   cameraUserUpdateBody,
+  catalogFileQuery,
   eventsQuery,
   formatBody,
   motionQuery,
@@ -387,7 +388,7 @@ export const camerasRoutes = new Elysia({
       return serveFile(path, request.headers.get("range"), { "content-type": "video/mp4" });
     },
     {
-      query: recordingFileQuery,
+      query: catalogFileQuery,
       detail: {
         summary: "Catalog Recording MP4",
         description: "A mirrored recording as MP4, with Range support. Replaces Frigate's events clip.mp4.",
@@ -404,7 +405,7 @@ export const camerasRoutes = new Elysia({
       return new Response(new Uint8Array(jpeg), { headers: { "content-type": "image/jpeg" } });
     },
     {
-      query: recordingFileQuery,
+      query: catalogFileQuery,
       detail: {
         summary: "Catalog Recording Thumbnail",
         description: "A single frame of a mirrored recording, for the events grid. Replaces Frigate's events thumbnail.jpg.",

@@ -25,7 +25,8 @@
     "db:sync": "bun --bun run drizzle-kit push --config server/db/drizzle.config.ts",
     "db:studio": "bun --bun run drizzle-kit studio --config server/db/drizzle.config.ts",
     "assistant:model": "bun scripts/download-vosk-model.ts",
-    "assistant:voices": "bun scripts/elevenlabs-voices.ts"
+    "assistant:voices": "bun scripts/elevenlabs-voices.ts",
+    "camera:model": "bun scripts/download-detection-model.ts"
   },
   "dependencies": {
     "@elysia/eden": "^1.4.10",
@@ -59,6 +60,7 @@
     "happy-dom": "^20.14.5",
     "mac-oui-lookup": "^1.1.4",
     "node-ssh": "^13.2.1",
+    "openvino-node": "^2026.5.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-markdown": "^10.1.0",
@@ -96,5 +98,8 @@
   "module": "src/index.js",
   "patchedDependencies": {
     "@tuya/tuya-connector-nodejs@2.1.2": "patches/@tuya%2Ftuya-connector-nodejs@2.1.2.patch"
-  }
+  },
+  "trustedDependencies": [
+    "openvino-node"
+  ]
 }

@@ -26,13 +26,14 @@ beforeEach(() => {
   };
 });
 
-const row = (file: string, begin: number, end: number, hasMotion = true) => ({
+const row = (file: string, begin: number, end: number, hasMotion = true, labels: string[] = []) => ({
   deviceId: "d1",
   file,
   begin: new Date(begin * 1000),
   end: new Date(end * 1000),
   sizeKiB: 1,
   hasMotion,
+  labels,
   path: `/data/${file}.mp4`,
   downloadedAt: new Date(),
 });
@@ -60,15 +61,15 @@ test("listEvents pages the hasMotion recordings newest first", async () => {
   fake.queue([row("b", 200, 210), row("a", 100, 110)]);
   const events = await S.listEvents("d1", { limit: 30, before: 300, after: 50 });
   expect(events).toEqual([
-    { file: "b", begin: 200, end: 210 },
-    { file: "a", begin: 100, end: 110 },
+    { file: "b", begin: 200, end: 210, labels: [] },
+    { file: "a", begin: 100, end: 110, labels: [] },
   ]);
 });
 
 test("listEvents without before/after still pages normally", async () => {
-  fake.queue([row("a", 100, 110)]);
+  fake.queue([row("a", 100, 110, true, ["person"])]);
   const events = await S.listEvents("d1", { limit: 10 });
-  expect(events).toEqual([{ file: "a", begin: 100, end: 110 }]);
+  expect(events).toEqual([{ file: "a", begin: 100, end: 110, labels: ["person"] }]);
 });
 
 test("recordingPath returns the mirrored path, or null when the file isn't catalogued", async () => {
@@ -81,7 +82,7 @@ test("recordingPath returns the mirrored path, or null when the file isn't catal
 
 test("recordingAt returns the recording covering an instant, or null", async () => {
   fake.queue([row("a", 100, 110)]);
-  expect(await S.recordingAt("d1", 105)).toEqual({ file: "a", begin: 100, end: 110 });
+  expect(await S.recordingAt("d1", 105)).toEqual({ file: "a", begin: 100, end: 110, labels: [] });
 
   fake.queue([]);
   expect(await S.recordingAt("d1", 500)).toBeNull();
@@ -89,7 +90,7 @@ test("recordingAt returns the recording covering an instant, or null", async () 
 
 test("nextRecording returns the next recording after an instant, or null", async () => {
   fake.queue([row("b", 200, 210)]);
-  expect(await S.nextRecording("d1", 110)).toEqual({ file: "b", begin: 200, end: 210 });
+  expect(await S.nextRecording("d1", 110)).toEqual({ file: "b", begin: 200, end: 210, labels: [] });
 
   fake.queue([]);
   expect(await S.nextRecording("d1", 900)).toBeNull();

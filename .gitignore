@@ -24,6 +24,12 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# local dev tools (installed binaries, not source)
+/.tools
+
+# downloaded ML models (not source)
+/models
+
 # local env files
 .env
 .env.local

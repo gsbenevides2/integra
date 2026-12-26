@@ -156,6 +156,10 @@ export abstract class CameraDeviceService {
       (body.passwordHashed !== undefined && body.passwordHashed !== stored?.passwordHashed)
     ) {
       blockedUntil.delete(id);
+      // go2rtc only reads its RTSP credentials once, at startup: a credential
+      // change otherwise never reaches it short of restarting the server.
+      // Dynamic import: live.ts imports this module, so a static one would cycle.
+      (await import("./live")).stopGo2rtc();
     }
   }
 
@@ -365,13 +369,17 @@ export abstract class CameraDeviceService {
     if (!row) return null;
     const { camera, name } = row;
     const password = await decryptRouterPassword(camera.password);
+    // A literal "#", "/" or "&" in the password (DVRIP has no character
+    // restriction) would otherwise cut the URL short wherever it lands — RTSP
+    // URLs are parsed as generic URIs before they ever reach the camera.
+    const user = encodeURIComponent(camera.username);
+    const pass = encodeURIComponent(password);
     const interfaces = await db
       .select({ ip: tplinkInterfaces.ip })
       .from(tplinkInterfaces)
       .where(eq(tplinkInterfaces.deviceId, camera.tplinkDeviceId));
     const urls = interfaces.map(
-      ({ ip }) =>
-        `rtsp://${camera.username}:${password}@${ip}:554/user=${camera.username}_password=${password}_channel=0_stream=0&onvif=0.sdp?real_stream`,
+      ({ ip }) => `rtsp://${user}:${pass}@${ip}:554/user=${user}_password=${pass}_channel=0_stream=0&onvif=0.sdp?real_stream`,
     );
     return { name, urls };
   }

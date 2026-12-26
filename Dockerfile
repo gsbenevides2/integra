@@ -8,20 +8,24 @@ WORKDIR /app
 COPY package.json ./
 RUN bun -e 'const p = await Bun.file("package.json").json(); p.version = "0.0.0"; await Bun.write("package.json", JSON.stringify(p, null, 2));'
 
-FROM oven/bun:1-alpine
+# Debian/glibc, not Alpine/musl: the Intel GPU compute runtime below (needed
+# for OpenVINO's GPU plugin, camera object detection) only ships glibc builds.
+FROM oven/bun:1-slim
 WORKDIR /app
 ENV NODE_ENV=production
 
-# Converts the cameras' SD recordings (raw H.265 + G.711) to MP4.
-RUN apk add --no-cache ffmpeg
+# ffmpeg: converts the cameras' SD recordings and segments the continuous
+# recording to disk. intel-opencl-icd: the Intel GPU compute runtime OpenVINO's
+# GPU plugin needs — only used if the container is run with --device /dev/dri;
+# falls back to CPU inference on its own otherwise (see docs/cameras.md).
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg intel-opencl-icd ca-certificates curl && \
+    rm -rf /var/lib/apt/lists/*
 
 # go2rtc sidecar: pulls each camera's RTSP and re-serves it as fMP4/MSE for live view
 # (replaces Frigate's own go2rtc for this). Pinned static binary, no Python/ML.
 ARG GO2RTC_VERSION=v1.11.0
-RUN apk add --no-cache curl && \
-    curl -fsSL "https://github.com/AlexxIT/go2rtc/releases/download/${GO2RTC_VERSION}/go2rtc_linux_amd64.tar.gz" | tar -xzO go2rtc_linux_amd64 > /usr/local/bin/go2rtc && \
-    chmod +x /usr/local/bin/go2rtc && \
-    apk del curl
+RUN curl -fsSL "https://github.com/AlexxIT/go2rtc/releases/download/${GO2RTC_VERSION}/go2rtc_linux_amd64.tar.gz" | tar -xzO go2rtc_linux_amd64 > /usr/local/bin/go2rtc && \
+    chmod +x /usr/local/bin/go2rtc
 
 COPY --from=manifest /app/package.json ./
 COPY bun.lock bunfig.toml ./
@@ -33,6 +37,12 @@ RUN bun install --frozen-lockfile
 # until the download script changes.
 COPY scripts/download-vosk-model.ts ./scripts/
 RUN bun run assistant:model
+
+# YOLOv8n ONNX for camera object detection (~13 MB, not committed), run through
+# OpenVINO (openvino-node, installed above by bun install) — person/car/animal
+# on motion clips, replacing Frigate's own detection.
+COPY scripts/download-detection-model.ts ./scripts/
+RUN bun run camera:model
 
 # Brings the real package.json (with the version) along with the source.
 COPY . .
