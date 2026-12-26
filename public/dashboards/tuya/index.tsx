@@ -10,13 +10,15 @@ import {
 import { IconButton } from "@public/components/IconButton";
 import { useToast } from "@public/components/Toast";
 
-import { Bars3Icon, HomeIcon, PlusIcon } from "@heroicons/react/24/outline";
+import { Bars3Icon, HomeIcon, PlusIcon, VideoCameraIcon } from "@heroicons/react/24/outline";
 
 import { getTuyaEdenClient } from "./client";
 import { ApplyPresetModal } from "./component/ApplyPresetModal";
 import { CameraCard } from "./component/CameraCard";
 import { CameraPage } from "./component/CameraPage";
 import { getCamerasEdenClient } from "./component/CameraPage/device/client";
+import type { Camera } from "./component/CameraPage/device/forms";
+import { CamerasModal } from "./component/CamerasModal";
 import { DeviceCard } from "./component/DeviceCard";
 import { DeviceDrawerContent } from "./component/DeviceDrawerContent";
 import { NewDeviceForm } from "./component/NewDeviceForm";
@@ -66,8 +68,9 @@ export function TuyaDashboard() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [sensors, setSensors] = useState<Sensor[]>([]);
   const [presets, setPresets] = useState<Preset[]>([]);
-  const [cameras, setCameras] = useState<string[]>([]);
-  const [openCamera, setOpenCamera] = useState<string | null>(null);
+  const [cameras, setCameras] = useState<Camera[]>([]);
+  const [openCamera, setOpenCamera] = useState<Camera | null>(null);
+  const [showCameras, setShowCameras] = useState(false);
   const [openSensorId, setOpenSensorId] = useState<string | null>(null);
   const [showHidden, setShowHidden] = useState(false);
   const [showHiddenDevices, setShowHiddenDevices] = useState(false);
@@ -114,14 +117,15 @@ export function TuyaDashboard() {
     return () => clearInterval(interval);
   }, [fetchAll]);
 
-  // Loaded once, outside the poll, so the live <img> streams are never remounted.
-  useEffect(() => {
+  // Loaded outside the poll, so the live streams are never remounted.
+  const fetchCameras = useCallback(() => {
     getCamerasEdenClient()
       .api.cameras.devices.get()
       .then(({ data }) => {
-        if (data) setCameras(data.flatMap((d) => (d.frigateCamera ? [d.frigateCamera] : [])));
+        if (data) setCameras(data);
       });
   }, []);
+  useEffect(fetchCameras, [fetchCameras]);
 
   const applyState = useCallback(
     (deviceId: string, state: Partial<DeviceState>) => {
@@ -189,7 +193,7 @@ export function TuyaDashboard() {
   const shownSensors = showHidden ? sensors : visibleSensors;
 
   if (openCamera) {
-    return <CameraPage name={openCamera} onBack={() => setOpenCamera(null)} />;
+    return <CameraPage camera={openCamera} onBack={() => setOpenCamera(null)} />;
   }
 
   return (
@@ -205,6 +209,13 @@ export function TuyaDashboard() {
           <h1 className="text-xl">Casa</h1>
         </div>
         <div className="flex gap-2">
+          <Button variant="secondary" aria-label="Câmeras" onClick={() => setShowCameras(true)}>
+            <VideoCameraIcon className="size-4" />
+            <span className="
+              hidden
+              sm:inline
+            ">Câmeras</span>
+          </Button>
           <Button
             variant="secondary"
             aria-label="Novo modo"
@@ -244,6 +255,7 @@ export function TuyaDashboard() {
         </div>
       </div>
 
+      {showCameras && <CamerasModal cameras={cameras} onChange={fetchCameras} onClose={() => setShowCameras(false)} />}
       <NewDeviceForm
         isOpen={showNewDeviceForm}
         onCreated={() => fetchAll(false)}
@@ -277,8 +289,8 @@ export function TuyaDashboard() {
                   max-lg:landscape:grid-cols-2
                 "
               >
-                {cameras.map((name) => (
-                  <CameraCard key={name} name={name} onOpen={() => setOpenCamera(name)} />
+                {cameras.map((camera) => (
+                  <CameraCard key={camera.id} camera={camera} onOpen={() => setOpenCamera(camera)} />
                 ))}
               </div>
             </section>

@@ -14,12 +14,11 @@ import {
   SpeakerXMarkIcon,
 } from "@heroicons/react/24/outline";
 
-import type { CameraState } from ".";
 import { getCamerasEdenClient } from "./device/client";
 import { LiveVideo } from "./LiveVideo";
 import { PresetPanel } from "./PresetPanel";
 
-/** The DVRIP-native PTZ vocabulary (server/modules/cameras/model.ts's ptzBody); "preset_*" is Frigate-only and never reaches it. */
+/** The PTZ vocabulary (server/modules/cameras/model.ts's ptzBody). */
 type PtzCommand = "MOVE_UP" | "MOVE_DOWN" | "MOVE_LEFT" | "MOVE_RIGHT" | "ZOOM_IN" | "ZOOM_OUT" | "STOP";
 
 /** [command, icon, label, grid cell]: a D-pad on the left, zoom on the right. */
@@ -49,13 +48,7 @@ const when = (event: CatalogEvent) =>
     minute: "2-digit",
   });
 
-export function LiveTab({
-  name,
-  ptz,
-}: {
-  name: string;
-  ptz: CameraState["ptz"];
-}) {
+export function LiveTab({ name, deviceId }: { name: string; deviceId: string }) {
   const { showToast } = useToast();
   const [muted, setMuted] = useState(true);
   // Bumping it remounts the <video>, reconnecting at the live edge (no buffered delay).
@@ -63,24 +56,12 @@ export function LiveTab({
   const live = useRef<HTMLVideoElement>(null);
   const [events, setEvents] = useState<CatalogEvent[]>([]);
   const [playing, setPlaying] = useState<CatalogEvent | null>(null);
-  // Linked to a device: PTZ goes straight to the camera (DVRIP), not through Frigate/ONVIF.
-  const [deviceId, setDeviceId] = useState<string | null>(null);
-
-  useEffect(() => {
-    getCamerasEdenClient()
-      .api.cameras.devices["by-frigate"]({ name })
-      .get()
-      .then(({ data }) => setDeviceId(data?.id ?? null))
-      .catch(() => setDeviceId(null));
-  }, [name]);
-
   // React only writes `muted` as an attribute, so unmuting after mount never reached the element.
   useEffect(() => {
     if (live.current) live.current.muted = muted;
   }, [muted, playing, syncKey]);
 
   useEffect(() => {
-    if (!deviceId) return;
     const load = () =>
       fetch(`/api/cameras/devices/${deviceId}/events?limit=${LAST_EVENTS}`)
         .then((res) => (res.ok ? (res.json() as Promise<CatalogEvent[]>) : []))
@@ -90,19 +71,13 @@ export function LiveTab({
     return () => clearInterval(interval);
   }, [deviceId]);
 
-  const send = (command: string) => {
-    if (!deviceId) return Promise.resolve();
-    return getCamerasEdenClient()
+  const send = (command: PtzCommand) =>
+    getCamerasEdenClient()
       .api.cameras.devices({ id: deviceId })
-      .ptz.post({ command: command as PtzCommand })
+      .ptz.post({ command })
       .then(({ error }) => {
         if (error) showToast("Falha ao enviar comando PTZ", "error");
       });
-  };
-
-  // A camera without presets (or an offline one) still has to render: reading
-  // `ptz.presets.length` straight from the API threw and blanked the dashboard.
-  const presets = ptz?.presets ?? [];
 
   // The events live in the right column instead of under the video: on a short
   // monitor the strip below the fold was invisible, and the video now uses the
@@ -193,54 +168,52 @@ export function LiveTab({
           lg:max-h-[calc(100dvh-7.75rem)] lg:overflow-hidden
         "
       >
-        {ptz && (
-          <section
+        <section
+          className="
+            flex shrink-0 animate-fade-up flex-col gap-4 rounded-lg bg-gray-800
+            p-4
+          "
+        >
+          <h2 className="text-sm font-semibold text-mist-300">Controle PTZ</h2>
+          <div
             className="
-              flex shrink-0 animate-fade-up flex-col gap-4 rounded-lg
-              bg-gray-800 p-4
+              mx-auto grid grid-cols-[repeat(3,3.5rem)_1.5rem_3.5rem]
+              grid-rows-3 gap-2
             "
           >
-            <h2 className="text-sm font-semibold text-mist-300">Controle PTZ</h2>
-            <div
+            <span
+              aria-hidden
               className="
-                mx-auto grid grid-cols-[repeat(3,3.5rem)_1.5rem_3.5rem]
-                grid-rows-3 gap-2
+                col-start-2 row-start-2 m-auto size-2 rounded-full bg-gray-600
               "
-            >
-              <span
-                aria-hidden
-                className="
-                  col-start-2 row-start-2 m-auto size-2 rounded-full bg-gray-600
-                "
-              />
-              {PAD.map(([command, Icon, label, cell]) => (
-                <button
-                  key={command}
-                  type="button"
-                  aria-label={label}
-                  // Hold to move: the camera keeps going until STOP.
-                  onPointerDown={() => send(command)}
-                  onPointerUp={() => send("STOP")}
-                  onPointerLeave={(event) => {
-                    if (event.buttons) send("STOP");
-                  }}
-                  onPointerCancel={() => send("STOP")}
-                  className={`
-                    flex
-                    ${cell}
-                    h-14 cursor-pointer touch-none items-center justify-center
-                    rounded-lg bg-gray-700 select-none
-                    hover:bg-gray-600
-                  `}
-                >
-                  <Icon className="size-6" />
-                </button>
-              ))}
-            </div>
-            <p className="text-center text-xs text-mist-500">Segure para mover</p>
-            <PresetPanel name={name} frigatePresets={presets} send={send} />
-          </section>
-        )}
+            />
+            {PAD.map(([command, Icon, label, cell]) => (
+              <button
+                key={command}
+                type="button"
+                aria-label={label}
+                // Hold to move: the camera keeps going until STOP.
+                onPointerDown={() => send(command)}
+                onPointerUp={() => send("STOP")}
+                onPointerLeave={(event) => {
+                  if (event.buttons) send("STOP");
+                }}
+                onPointerCancel={() => send("STOP")}
+                className={`
+                  flex
+                  ${cell}
+                  h-14 cursor-pointer touch-none items-center justify-center
+                  rounded-lg bg-gray-700 select-none
+                  hover:bg-gray-600
+                `}
+              >
+                <Icon className="size-6" />
+              </button>
+            ))}
+          </div>
+          <p className="text-center text-xs text-mist-500">Segure para mover</p>
+          <PresetPanel deviceId={deviceId} />
+        </section>
 
         <section
           className="

@@ -91,24 +91,6 @@ test("network-settings route: validates, 404 and 503", async () => {
   expect((await call("POST", "/api/cameras/devices/c1/network-settings", {})).status).toBe(503);
 });
 
-test("import-frigate returns the per-camera result, or 503", async () => {
-  const run = spyOn(S.CameraDeviceService, "importFromFrigate");
-  run.mockResolvedValueOnce([{ frigate: "frente", status: "atualizada" }]);
-  expect(await (await call("POST", "/api/cameras/import-frigate")).json()).toEqual([{ frigate: "frente", status: "atualizada" }]);
-  run.mockRejectedValueOnce(new Error("FRIGATE_CONFIG_PATH is not set"));
-  const res = await call("POST", "/api/cameras/import-frigate");
-  expect(res.status).toBe(503);
-  expect(await res.json()).toEqual({ error: "FRIGATE_CONFIG_PATH is not set" });
-});
-
-test("by-frigate returns the camera or 404", async () => {
-  const find = spyOn(S.CameraDeviceService, "byFrigate");
-  find.mockResolvedValueOnce({ id: "c1", name: "Câmera Frente" });
-  expect((await (await call("GET", "/api/cameras/devices/by-frigate/frente")).json()).id).toBe("c1");
-  find.mockResolvedValueOnce(null);
-  expect((await call("GET", "/api/cameras/devices/by-frigate/nada")).status).toBe(404);
-});
-
 test("settings, presets, recordings and format delegate and validate", async () => {
   const apply = spyOn(Settings, "applyCameraSettings").mockResolvedValue({ applied: ["Record"], skipped: [] });
   const preset = spyOn(Settings, "changePreset").mockResolvedValue([{ Id: 1, PresetName: "Rua" }]);

@@ -28,9 +28,7 @@ const ITEMS = {
 };
 // what the API really sends; Eden must not turn it into a Date
 
-let linked: unknown = frente;
 let info: unknown = { name: "Câmera Frente", host: "192.168.0.10", items: ITEMS };
-let imported: unknown = [{ frigate: "frente", status: "atualizada" }];
 let write: unknown = { applied: [], skipped: [] };
 let recordings: unknown = [];
 let users: unknown = [{ Name: "admin", Group: "admin", Memo: "", Reserved: true, Sharable: true }];
@@ -38,8 +36,6 @@ let groups: unknown = [{ Name: "user", Memo: "User Group" }, { Name: "admin", Me
 let userWrite: unknown = { ok: true };
 let rebootReply: unknown = { ok: true };
 const calls = useApi({
-  "GET /api/cameras/devices/by-frigate/:name": () => linked,
-  "POST /api/cameras/import-frigate": () => imported,
   "GET /api/cameras/devices/:id/info": () => info,
   "PUT /api/cameras/devices/:id": () => write,
   "POST /api/cameras/devices/:id/alarms": () => write,
@@ -58,9 +54,7 @@ const calls = useApi({
 afterEach(() => {
   setSystemTime();
   cleanup();
-  linked = frente;
   info = { name: "Câmera Frente", host: "192.168.0.10", items: ITEMS };
-  imported = [{ frigate: "frente", status: "atualizada" }];
   write = { applied: [], skipped: [] };
   recordings = [];
   users = [{ Name: "admin", Group: "admin", Memo: "", Reserved: true, Sharable: true }];
@@ -73,37 +67,11 @@ const type = (label: string, value: string) => fireEvent.change(screen.getByLabe
 const paths = (suffix: string) => calls.filter((c) => c.method !== "GET" && c.path.endsWith(suffix));
 const confirmDialog = async () => fireEvent.click(await screen.findByText("Confirmar"));
 const render = async () => {
-  renderWithProviders(<DeviceTab name="frente" />);
+  renderWithProviders(<DeviceTab camera={frente} />);
   await screen.findByText("X2-WQ-BL");
 };
 
 describe("DeviceTab", () => {
-  test("not linked: imports from Frigate and then reads the camera", async () => {
-    linked = fail(404, { error: "Câmera não ligada ao Frigate" });
-    renderWithProviders(<DeviceTab name="frente" />);
-    expect(screen.getByText("Carregando...")).toBeDefined();
-    await screen.findByText("Aparelho não ligado");
-
-    imported = fail(503, { error: "FRIGATE_CONFIG_PATH is not set" });
-    fireEvent.click(screen.getByText("Importar do Frigate"));
-    await screen.findByText("FRIGATE_CONFIG_PATH is not set");
-
-    imported = [{ frigate: "frente", status: "atualizada" }];
-    fireEvent.click(screen.getByText("Importar do Frigate"));
-    await screen.findByText("frente: atualizada");
-    linked = frente;
-    // the import reloads the link: the device shows up
-    fireEvent.click(screen.getByText("Importar do Frigate"));
-    await screen.findByText("X2-WQ-BL");
-  });
-
-  test("a failure looking the camera up is shown, not taken as 'not linked'", async () => {
-    linked = fail(500, { error: "banco fora do ar" });
-    renderWithProviders(<DeviceTab name="frente" />);
-    await screen.findByText("banco fora do ar");
-    expect(screen.queryByText("Importar do Frigate")).toBeNull();
-  });
-
   test("reads the camera into sections, reports read errors and shows the raw data", async () => {
     await render();
     expect(screen.getByText("Cabo (192.168.0.10)")).toBeDefined();
@@ -124,7 +92,7 @@ describe("DeviceTab", () => {
   });
 
   test("shows placeholder cards while reading", async () => {
-    renderWithProviders(<DeviceTab name="frente" />);
+    renderWithProviders(<DeviceTab camera={frente} />);
     expect(await screen.findByLabelText("Lendo a câmera")).toBeDefined();
     await screen.findByText("X2-WQ-BL");
   });

@@ -60,20 +60,11 @@ const getJson = <T,>(url: string, fallback: T) =>
     .catch(() => fallback);
 
 /**
- * Day-by-day playback straight from the camera's own recordings catalog:
- * replaces Frigate's history + review. There is no AI "review" severity here,
- * only the firmware's own motion flag, so the timeline shows motion bars and
- * no alert/detection bands.
+ * Day-by-day playback from the recordings catalog; the timeline shows the
+ * motion bars.
  */
-export function HistoryTab({ name }: { name: string }) {
-  const [deviceId, setDeviceId] = useState<string | null>(null);
-  useEffect(() => {
-    fetch(`/api/cameras/devices/by-frigate/${name}`)
-      .then((res) => (res.ok ? (res.json() as Promise<{ id: string }>) : null))
-      .then((device) => setDeviceId(device?.id ?? null))
-      .catch(() => setDeviceId(null));
-  }, [name]);
-  const base = deviceId ? `/api/cameras/devices/${deviceId}` : null;
+export function HistoryTab({ deviceId }: { deviceId: string }) {
+  const base = `/api/cameras/devices/${deviceId}`;
 
   const [days, setDays] = useState<DaySummary[] | null>(null);
   const [day, setDay] = useState("");
@@ -91,7 +82,6 @@ export function HistoryTab({ name }: { name: string }) {
     setDay("");
     setClip(null);
     setTime(null);
-    if (!base) return;
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     getJson<DaySummary[]>(`${base}/recordings/summary?timezone=${timezone}`, []).then((summary) => {
       if (!live) return;
@@ -107,7 +97,7 @@ export function HistoryTab({ name }: { name: string }) {
   const range = useMemo(() => (day ? dayRange(day) : null), [day]);
   useEffect(() => {
     setMotion([]);
-    if (!base || !range) return;
+    if (!range) return;
     let live = true;
     getJson<MotionBucket[]>(`${base}/motion?after=${range.start}&before=${range.end}`, []).then(
       (list) => live && setMotion(list),
@@ -120,7 +110,7 @@ export function HistoryTab({ name }: { name: string }) {
   const clipHour = clip === null ? null : hourOf(clip.begin);
   useEffect(() => {
     setEvents([]);
-    if (!base || clipHour === null) return;
+    if (clipHour === null) return;
     let live = true;
     getJson<CatalogEvent[]>(`${base}/events?limit=100&after=${clipHour}&before=${clipHour + 3600}`, []).then(
       (list) => live && setEvents([...list].reverse()),
@@ -130,7 +120,7 @@ export function HistoryTab({ name }: { name: string }) {
     };
   }, [base, clipHour]);
 
-  if (!deviceId || !days) return <p className="text-sm text-mist-400">Carregando...</p>;
+  if (!days) return <p className="text-sm text-mist-400">Carregando...</p>;
   if (days.length === 0 || !range) {
     return <p className="text-sm text-mist-400">Sem gravações.</p>;
   }
@@ -280,7 +270,6 @@ export function HistoryTab({ name }: { name: string }) {
           start={range.start}
           end={range.end}
           motion={motion}
-          reviews={[]}
           recorded={recorded}
           current={time}
           onSeek={seek}

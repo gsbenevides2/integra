@@ -110,8 +110,7 @@ function labelsAbove(output: Float32Array, threshold: number): Set<string> {
 /**
  * Object labels found in a recording, sampled every FRAME_INTERVAL_SECONDS and
  * run through YOLOv8n (OpenVINO, GPU-accelerated when available). Only called
- * for segments the cheap motion gate already flagged, replacing Frigate's
- * object detection.
+ * for segments the cheap motion gate already flagged, for the recordings catalog.
  */
 export async function detectObjects(path: string): Promise<string[]> {
   return withSpan(tracer, "cameras.detectObjects", { kind: SpanKind.INTERNAL, attributes: { "camera.recording.path": path } }, async () => {

@@ -216,7 +216,7 @@ they could do in the UI.
 | `dispositivos_conectados` | `GET /api/tplink/checks/latest` | |
 | `agenda` | `GET /api/google/accounts` (there is no calendar route) | |
 | `listar_rotinas`, `executar_rotina` | `GET /api/crons/list`, `POST /api/crons/run/:jobName` | `cron_job` execute |
-| `listar_cameras`, `ver_camera` | `GET /api/frigate/cameras` | readable `frigate_camera` |
+| `listar_cameras`, `ver_camera` | `GET /api/cameras/devices` | readable `camera` |
 | `gerar_imagem` | none (runs inside an allowed chat) | |
 | `encerrar_conversa` | none (only ends the voice session) | |
 
@@ -297,7 +297,7 @@ Images enter a conversation in three ways:
     example, attach a photo, then say "Ei Integra, o que é isso?".
   - The images the user sent in the 3 most recent message slots are inlined
     for the model.
-- **Cameras:** `ver_camera` takes Frigate's latest frame
+- **Cameras:** `ver_camera` takes the camera's current frame
   (`/api/<camera>/latest.jpg?h=720`), saves it, and returns it to the model as
   an `input_image` through the tool's `toModelOutput`. The model actually sees
   the scene. The photo is also shown in the reply and kept in history.
@@ -352,8 +352,8 @@ tone or room names. Use the gear button ("Minhas preferências") on the
      `/api/assistant/conversations/:id`. Photos need `POST /api/assistant/uploads`.
    - **Any image** in the chat (uploads, generated, cameras) needs
      `GET /api/assistant/images/*`.
-   - Cameras follow the user's existing Frigate grants
-     (`GET /api/frigate/cameras` and per-camera read).
+   - Cameras follow the user's camera grants
+     (`GET /api/cameras/devices` and per-camera read).
 
 ## Kiosk notes
 

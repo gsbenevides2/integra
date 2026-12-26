@@ -69,7 +69,7 @@ interface ResourceOption {
 type Tab = "resources" | "routes";
 
 export const RESOURCE_TYPE_LABELS: Record<string, string> = {
-  frigate_camera: "Câmeras",
+  camera: "Câmeras",
   tuya_device: "Dispositivos Tuya",
   tuya_sensor: "Sensores Tuya",
   tuya_preset: "Modos Tuya",
@@ -249,7 +249,6 @@ export function PermissionsDashboard() {
   const [grants, setGrants] = useState<Grants>({ routes: [], resources: [] });
   const [routes, setRoutes] = useState<RouteOption[]>([]);
   const [resources, setResources] = useState<ResourceOption[]>([]);
-  const [frigateAvailable, setFrigateAvailable] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [grantsFailed, setGrantsFailed] = useState(false);
@@ -303,10 +302,8 @@ export function PermissionsDashboard() {
       setRoutes((routesRes.data ?? []) as unknown as RouteOption[]);
       const payload = resourcesRes.data as unknown as {
         resources?: ResourceOption[];
-        frigateAvailable?: boolean;
       } | null;
       setResources(payload?.resources ?? []);
-      setFrigateAvailable(payload?.frigateAvailable ?? true);
     } catch {
       setLoadFailed(true);
     } finally {
@@ -605,11 +602,6 @@ export function PermissionsDashboard() {
             xl:columns-2
           "
         >
-          {!frigateAvailable && (
-            <p className="text-xs text-yellow-300 [column-span:all]">
-              Frigate indisponível: câmeras não verificadas.
-            </p>
-          )}
           {sections.map(({ type, rows }) => {
             const visible = rows.filter(
               (row) =>

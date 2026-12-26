@@ -21,7 +21,7 @@ export const MAX_BUFFER = 64 * 1024;
 export const ALARM_CONFIGS = ["Alarm.NetAbort", "Alarm.NetIPConflict", "Alarm.LoginFailed"] as const;
 
 // Motion detection already has MessageEnable on, so the camera pushes motion
-// events too once the alarm server is on: those are Frigate's job, dropped here.
+// events too once the alarm server is on: those are the recorder's job, dropped here.
 const EVENT_LABELS: Record<string, string> = {
   netabort: "a rede caiu",
   netipconflict: "conflito de IP",

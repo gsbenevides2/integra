@@ -10,7 +10,7 @@ import { CameraDeviceService } from "./devices";
 const tracer = trace.getTracer("cameras.live");
 
 const GO2RTC_BIN = process.env.GO2RTC_BIN ?? "go2rtc";
-/** Not Frigate's own go2rtc ports (1984/8554): both run on the same host network. */
+/** Not go2rtc's default ports (1984/8554), which other services on this host network may hold. */
 const API_PORT = process.env.GO2RTC_API_PORT ?? "11984";
 const API_BASE = `http://127.0.0.1:${API_PORT}`;
 /** Loopback-only: lets the continuous recorder (recorder.ts) pull one relayed RTSP connection per camera instead of opening a second one straight to the (often flaky) camera. */
@@ -94,9 +94,7 @@ export function stopGo2rtc(): void {
 const MAX_QUEUED_BYTES = 8 * 1024 * 1024;
 
 /**
- * Live fragmented MP4 straight from our own go2rtc (no Frigate/ONVIF): same
- * MSE-over-websocket handshake `frigateLiveStream` uses, since go2rtc is the
- * thing Frigate was proxying all along.
+ * Live fragmented MP4 straight from our own go2rtc (MSE over websocket).
  */
 export async function cameraLiveStream(name: string, signal: AbortSignal) {
   await ensureGo2rtc();
@@ -155,7 +153,7 @@ export async function cameraLiveStream(name: string, signal: AbortSignal) {
   });
 }
 
-/** A single current JPEG frame, straight from go2rtc (replaces Frigate's latest.jpg). */
+/** A single current JPEG frame, straight from go2rtc. */
 export async function cameraSnapshot(name: string): Promise<Uint8Array> {
   await ensureGo2rtc();
   const url = new URL("/api/frame.jpeg", API_BASE);

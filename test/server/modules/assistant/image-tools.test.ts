@@ -2,7 +2,8 @@ import { ImageGenerationService } from "@server/modules/assistant/service/imageG
 import { ImageStorage } from "@server/modules/assistant/service/images";
 import { NO_PERMISSION } from "@server/modules/assistant/tools/guard";
 import { imageTools } from "@server/modules/assistant/tools/images";
-import * as frigate from "@server/modules/frigate/service/frigate";
+import { CameraDeviceService } from "@server/modules/cameras/service/devices";
+import * as live from "@server/modules/cameras/service/live";
 import * as authz from "@server/shared/authz";
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
@@ -28,8 +29,8 @@ let saved: { key: string; mediaType: string; source: string; label?: string }[];
 beforeEach(() => {
   saved = [];
   spy(authz, "hasRouteGrant").mockResolvedValue(true);
-  spy(authz, "readableResourceIds").mockResolvedValue(new Set(["frente"]));
-  spy(frigate, "listEnabledCameras").mockResolvedValue(["frente", "fundos"]);
+  spy(authz, "readableResourceIds").mockResolvedValue(new Set(["c1"]));
+  spy(CameraDeviceService, "list").mockResolvedValue([{ id: "c1", name: "frente" }, { id: "c2", name: "fundos" }]);
   spy(ImageStorage, "save").mockImplementation(
     async (_u: string, _b: Uint8Array, mediaType: string, source: string, label?: string) => {
       const image = { key: `assistant/test-user-id/${source}/${saved.length}`, mediaType, source, label };
@@ -48,7 +49,7 @@ describe("camera tools", () => {
   });
 
   test("ver_camera snapshots, stores and shows the image to the model", async () => {
-    spy(frigate, "cameraSnapshot").mockResolvedValue(new Uint8Array([104, 105]));
+    spy(live, "cameraSnapshot").mockResolvedValue(new Uint8Array([104, 105]));
     const ctx = makeContext();
     const tools = imageTools(ctx);
     const output = await runTool(tools, "ver_camera", { camera: "Frente" });

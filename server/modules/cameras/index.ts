@@ -69,37 +69,6 @@ export const camerasRoutes = new Elysia({
         "Broadcasts the Xiongmai/iCSee search probe (UDP 34569, no password) for ~4 s and returns each camera with the interfaces that answered, matched against the TP-Link registry, plus the registered interfaces that stayed silent.",
     },
   })
-  .post(
-    "/import-frigate",
-    async () => {
-      const result = await CameraDeviceService.importFromFrigate().catch(
-        (error: Error) => error,
-      );
-      return result instanceof Error
-        ? status(503, { error: result.message })
-        : result;
-    },
-    {
-      detail: {
-        summary: "Import cameras from Frigate",
-        description:
-          "Reads Frigate's config.yaml (FRIGATE_CONFIG_PATH, read-only), matches each camera's onvif host to a TP-Link interface and registers or updates its DVRIP credentials. The password is stored only after a test login works; the Frigate link is saved either way.",
-      },
-    },
-  )
-  .get(
-    "/devices/by-frigate/:name",
-    async ({ params }) =>
-      (await CameraDeviceService.byFrigate(params.name)) ??
-      status(404, { error: "Câmera não ligada ao Frigate" }),
-    {
-      detail: {
-        summary: "Camera of a Frigate camera",
-        description:
-          "The registered camera linked to a Frigate camera (password never returned).",
-      },
-    },
-  )
   .get("/devices", () => CameraDeviceService.list(), {
     detail: {
       summary: "List cameras",
@@ -207,7 +176,7 @@ export const camerasRoutes = new Elysia({
     {
       detail: {
         summary: "Camera Live Stream",
-        description: "Fragmented MP4 straight from our own go2rtc sidecar (MSE over websocket), no Frigate/ONVIF.",
+        description: "Fragmented MP4 straight from our own go2rtc sidecar (MSE over websocket).",
       },
     },
   )
@@ -223,7 +192,7 @@ export const camerasRoutes = new Elysia({
     {
       detail: {
         summary: "Camera Snapshot",
-        description: "A single current JPEG frame, straight from our own go2rtc sidecar (no Frigate).",
+        description: "A single current JPEG frame, straight from our own go2rtc sidecar.",
       },
     },
   )
@@ -234,7 +203,7 @@ export const camerasRoutes = new Elysia({
       body: ptzBody,
       detail: {
         summary: "Continuous PTZ",
-        description: "WRITES to the camera: moves, zooms or stops it (OPPTZControl Direction*/ZoomTile/ZoomWide, DVRIP-native, no Frigate/ONVIF).",
+        description: "WRITES to the camera: moves, zooms or stops it (OPPTZControl Direction*/ZoomTile/ZoomWide, DVRIP-native).",
       },
     },
   )
@@ -246,7 +215,7 @@ export const camerasRoutes = new Elysia({
       detail: {
         summary: "Capture preset thumbnail",
         description:
-          "Stores Frigate's current frame as the preset's thumbnail; call it once the camera is at the preset.",
+          "Stores the current frame as the preset's thumbnail; call it once the camera is at the preset.",
       },
     },
   )
@@ -332,7 +301,7 @@ export const camerasRoutes = new Elysia({
       query: recordingsSummaryQuery,
       detail: {
         summary: "Catalog Recordings Summary",
-        description: "Every local day (and hour) with a mirrored recording, newest day first. Replaces Frigate's recordings/summary.",
+        description: "Every local day (and hour) with a mirrored recording, newest day first.",
       },
     },
   )
@@ -343,7 +312,7 @@ export const camerasRoutes = new Elysia({
       query: motionQuery,
       detail: {
         summary: "Catalog Motion Activity",
-        description: "hasMotion recordings overlapping the range, at their real length (no fixed bucket size). Replaces Frigate's motion activity.",
+        description: "hasMotion recordings overlapping the range, at their real length (no fixed bucket size).",
       },
     },
   )
@@ -354,7 +323,7 @@ export const camerasRoutes = new Elysia({
       query: eventsQuery,
       detail: {
         summary: "Catalog Events",
-        description: "hasMotion recordings, newest first — our events, since there is no object detection. Replaces Frigate's events.",
+        description: "hasMotion recordings, newest first — our events.",
       },
     },
   )
@@ -391,7 +360,7 @@ export const camerasRoutes = new Elysia({
       query: catalogFileQuery,
       detail: {
         summary: "Catalog Recording MP4",
-        description: "A mirrored recording as MP4, with Range support. Replaces Frigate's events clip.mp4.",
+        description: "A mirrored recording as MP4, with Range support.",
       },
     },
   )
@@ -408,7 +377,7 @@ export const camerasRoutes = new Elysia({
       query: catalogFileQuery,
       detail: {
         summary: "Catalog Recording Thumbnail",
-        description: "A single frame of a mirrored recording, for the events grid. Replaces Frigate's events thumbnail.jpg.",
+        description: "A single frame of a mirrored recording, for the events grid.",
       },
     },
   )
@@ -461,7 +430,7 @@ export const camerasRoutes = new Elysia({
       detail: {
         summary: "Reboot camera",
         description:
-          "WRITES to the camera: reboots it (OPMachine Reboot). Brief outage (SD recording and Frigate's view of the camera stop until it comes back). Not exercised against a real camera yet.",
+          "WRITES to the camera: reboots it (OPMachine Reboot). Brief outage (SD recording and live view stop until it comes back). Not exercised against a real camera yet.",
       },
     },
   )

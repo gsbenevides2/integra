@@ -1,4 +1,5 @@
-import { cameraSnapshot, listEnabledCameras } from "@server/modules/frigate/service/frigate";
+import { CameraDeviceService } from "@server/modules/cameras/service/devices";
+import { cameraSnapshot } from "@server/modules/cameras/service/live";
 import { readableResourceIds } from "@server/shared/authz";
 
 import { z } from "zod";
@@ -7,14 +8,12 @@ import { ImageGenerationService } from "../service/imageGeneration";
 import { ImageStorage, toDataUrl } from "../service/images";
 import { findByName, guardedTool, isToolError, type ToolContext } from "./guard";
 
-const LIST_CAMERAS = "GET /api/frigate/cameras";
+const LIST_CAMERAS = "GET /api/cameras/devices";
 
 export function imageTools(ctx: ToolContext) {
   const readableCameras = async () => {
-    const readable = await readableResourceIds(ctx.user.id, "frigate_camera");
-    return (await listEnabledCameras())
-      .filter((name) => readable.has(name))
-      .map((name) => ({ name }));
+    const readable = await readableResourceIds(ctx.user.id, "camera");
+    return (await CameraDeviceService.list()).filter((c) => readable.has(c.id)).map((c) => ({ name: c.name }));
   };
 
   return [

@@ -29,8 +29,8 @@ const routeOptions = [
 
 const resourceOptions = [
   { resourceType: "tuya_device", resourceId: "d1", label: "Lamp", actions: ["read", "write"] },
-  { resourceType: "frigate_camera", resourceId: "frente", label: "frente", actions: ["read"] },
-  { resourceType: "frigate_camera", resourceId: "tras", label: "tras", actions: ["read"] },
+  { resourceType: "camera", resourceId: "frente", label: "frente", actions: ["read"] },
+  { resourceType: "camera", resourceId: "tras", label: "tras", actions: ["read"] },
   { resourceType: "cron_job", resourceId: "job", label: "Job", actions: ["read", "execute"] },
 ];
 
@@ -38,7 +38,6 @@ interface Cfg {
   users?: unknown;
   grants?: unknown;
   resources?: unknown;
-  frigateAvailable?: boolean;
   failUsers?: boolean;
   malformedUsers?: boolean;
   malformedGrants?: boolean;
@@ -64,7 +63,6 @@ const calls = useApi({
   "GET /api/permissions/routes": () => routeOptions,
   "GET /api/permissions/resources": () => ({
     resources: cfg.resources ?? resourceOptions,
-    frigateAvailable: cfg.frigateAvailable ?? true,
   }),
   "POST /api/permissions/users/:id/route-grants": () =>
     cfg.malformedRouteGrant
@@ -161,7 +159,7 @@ test("buildResourceSections orders types and appends orphaned grants", () => {
     ],
     [
       { id: "1", resourceType: "tuya_device", resourceId: "a", action: "read", label: "A", status: "ok" },
-      { id: "2", resourceType: "frigate_camera", resourceId: "cam", action: "read", label: null, status: "unverified" },
+      { id: "2", resourceType: "camera", resourceId: "cam", action: "read", label: null, status: "unverified" },
       { id: "3", resourceType: "tuya_device", resourceId: "gone", action: "read", label: null, status: "orphaned" },
       { id: "4", resourceType: "tuya_device", resourceId: "gone", action: "write", label: null, status: "orphaned" },
       { id: "5", resourceType: "zzz", resourceId: "q", action: "read", label: "Q", status: "orphaned" },
@@ -169,7 +167,7 @@ test("buildResourceSections orders types and appends orphaned grants", () => {
     ],
   );
   expect(sections.map((s) => s.type)).toEqual([
-    "frigate_camera",
+    "camera",
     "tuya_device",
     "cron_job",
     "aaa",
@@ -234,7 +232,7 @@ test("lists every camera and device with its grant state", async () => {
   cfg.grants = {
     routes: [{ id: "m", routeKey: MANAGER, status: "ok" }],
     resources: [
-      { id: "r1", resourceType: "frigate_camera", resourceId: "frente", action: "read", label: "frente", status: "ok" },
+      { id: "r1", resourceType: "camera", resourceId: "frente", action: "read", label: "frente", status: "ok" },
       { id: "r2", resourceType: "tuya_device", resourceId: "d1", action: "write", label: "Lamp", status: "ok" },
     ],
   };
@@ -266,7 +264,7 @@ test("toggles a resource grant on and off", async () => {
   fireEvent.click(screen.getByLabelText("Ler tras"));
   await waitFor(() => expect(posts("/resource-grants").length).toBe(1));
   expect(posts("/resource-grants")[0]!.body).toEqual({
-    resourceType: "frigate_camera",
+    resourceType: "camera",
     resourceId: "tras",
     action: "read",
   });
@@ -275,7 +273,7 @@ test("toggles a resource grant on and off", async () => {
   cfg.grants = {
     routes: [],
     resources: [
-      { id: "r1", resourceType: "frigate_camera", resourceId: "tras", action: "read", label: "tras", status: "ok" },
+      { id: "r1", resourceType: "camera", resourceId: "tras", action: "read", label: "tras", status: "ok" },
     ],
   };
   await renderLoaded();
@@ -290,7 +288,7 @@ test("grants read on a whole section and removes it again", async () => {
   cfg.grants = {
     routes: [],
     resources: [
-      { id: "r1", resourceType: "frigate_camera", resourceId: "frente", action: "read", label: "frente", status: "ok" },
+      { id: "r1", resourceType: "camera", resourceId: "frente", action: "read", label: "frente", status: "ok" },
     ],
   };
   await renderLoaded();
@@ -329,16 +327,14 @@ test("surfaces failed resource grants and removals", async () => {
 });
 
 test("orphaned grants can be removed but not granted", async () => {
-  cfg.frigateAvailable = false;
   cfg.resources = [];
   cfg.grants = {
     routes: [],
     resources: [
-      { id: "r1", resourceType: "frigate_camera", resourceId: "cam", action: "read", label: null, status: "unverified" },
+      { id: "r1", resourceType: "camera", resourceId: "cam", action: "read", label: null, status: "unverified" },
     ],
   };
   await renderLoaded();
-  await screen.findByText("Frigate indisponível: câmeras não verificadas.");
   await screen.findByText("(não verificada)");
   const removeAll = within(section("Câmeras")).getByText("Remover todos");
   expect(

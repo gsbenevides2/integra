@@ -21,7 +21,7 @@ import {
 import { and, eq } from "drizzle-orm";
 
 import { jobRegistry } from "../../../cron";
-import { frigateFetch } from "../../frigate/service/frigate";
+import { CameraDeviceService } from "../../cameras/service/devices";
 import { MANAGER_ROUTE_KEY } from "../constants";
 
 const log = getLogger("permissions");
@@ -64,7 +64,7 @@ export interface UserRow {
   updatedAt: Date;
 }
 
-export type GrantStatus = "ok" | "orphaned" | "unverified";
+export type GrantStatus = "ok" | "orphaned";
 
 export interface RouteGrantView {
   id: string;
@@ -95,15 +95,13 @@ export interface Catalog {
   labels: Record<ResourceType, Map<string, string>>;
   /** id → kind for Tuya devices and sensors. */
   kinds: Map<string, string>;
-  /** Camera names, or null when Frigate is unreachable. */
-  cameras: Map<string, string> | null;
 }
 
 const TUYA_TYPES: ResourceType[] = ["tuya_device", "tuya_sensor", "tuya_preset"];
 
-/** Reads the database-backed resources plus Frigate's camera list. */
+/** Reads the grantable resources. */
 export async function loadCatalog(): Promise<Catalog> {
-  const [devices, sensors, presets] = await Promise.all([
+  const [devices, sensors, presets, cameras] = await Promise.all([
     db
       .select({ id: tuyaDevices.id, name: tuyaDevices.name, kind: tuyaDevices.kind })
       .from(tuyaDevices),
@@ -111,6 +109,7 @@ export async function loadCatalog(): Promise<Catalog> {
       .select({ id: tuyaSensors.id, name: tuyaSensors.name, kind: tuyaSensors.kind })
       .from(tuyaSensors),
     db.select({ id: tuyaPresets.id, name: tuyaPresets.name }).from(tuyaPresets),
+    CameraDeviceService.list(),
   ]);
 
   const labels: Record<ResourceType, Map<string, string>> = {
@@ -120,7 +119,7 @@ export async function loadCatalog(): Promise<Catalog> {
     cron_job: new Map(
       [...jobRegistry.entries()].map(([name, info]) => [name, info.label]),
     ),
-    frigate_camera: new Map(),
+    camera: new Map(cameras.map((c) => [c.id, c.name])),
   };
   const kinds = new Map<string, string>(
     [...devices, ...sensors]
@@ -128,33 +127,7 @@ export async function loadCatalog(): Promise<Catalog> {
       .map((row) => [row.id, row.kind]),
   );
 
-  let cameras: Map<string, string> | null = null;
-  try {
-    const res = await frigateFetch("/api/config");
-    if (res.ok) {
-      const config = (await res.json()) as {
-        cameras?: Record<string, unknown>;
-      };
-      cameras = new Map(
-        Object.keys(config.cameras ?? {}).map((name) => [name, name]),
-      );
-    }
-  } catch {
-    cameras = null;
-  }
-
-  return { labels, kinds, cameras };
-}
-
-function sourceFor(
-  catalog: Catalog,
-  type: ResourceType,
-): Map<string, string> | null {
-  return type === "frigate_camera" ? catalog.cameras : catalog.labels[type];
-}
-
-function usesFrigate(type: ResourceType): boolean {
-  return type === "frigate_camera";
+  return { labels, kinds };
 }
 
 export async function listUsers(): Promise<UserRow[]> {
@@ -261,11 +234,8 @@ function resourceView(
   row: ResourceGrantRow,
   catalog: Catalog,
 ): ResourceGrantView {
-  const source = sourceFor(catalog, row.resourceType);
-  const label = source?.get(row.resourceId) ?? null;
-  let status: GrantStatus;
-  if (source === null) status = "unverified";
-  else status = label === null ? "orphaned" : "ok";
+  const label = catalog.labels[row.resourceType].get(row.resourceId) ?? null;
+  const status: GrantStatus = label === null ? "orphaned" : "ok";
   return {
     id: row.id,
     resourceType: row.resourceType,
@@ -380,8 +350,7 @@ export type ResourceGrantResult =
   | { kind: "exists"; grant: ResourceGrantView }
   | { kind: "user_not_found" }
   | { kind: "invalid_action" }
-  | { kind: "unknown_resource" }
-  | { kind: "frigate_unavailable" };
+  | { kind: "unknown_resource" };
 
 export async function createResourceGrant(
   userId: string,
@@ -394,10 +363,9 @@ export async function createResourceGrant(
   if (!VALID_ACTIONS[type].includes(action)) return { kind: "invalid_action" };
 
   const catalog = await loadCatalog();
-  const source = sourceFor(catalog, type);
-  if (source === null && usesFrigate(type)) return { kind: "frigate_unavailable" };
-  if (source && !source.has(resourceId)) return { kind: "unknown_resource" };
-  const label = source?.get(resourceId) ?? null;
+  const source = catalog.labels[type];
+  if (!source.has(resourceId)) return { kind: "unknown_resource" };
+  const label = source.get(resourceId)!;
 
   const [existing] = await db
     .select({ id: authResourceGrants.id })
@@ -420,7 +388,7 @@ export async function createResourceGrant(
         resourceId,
         action,
         label,
-        status: source === null ? "unverified" : label === null ? "orphaned" : "ok",
+        status: label === null ? "orphaned" : "ok",
       },
     };
   }
@@ -451,7 +419,7 @@ export async function createResourceGrant(
         resourceId,
         action,
         label,
-        status: source === null ? "unverified" : label === null ? "orphaned" : "ok",
+        status: label === null ? "orphaned" : "ok",
       },
     };
   }
@@ -463,7 +431,7 @@ export async function createResourceGrant(
       resourceId,
       action,
       label,
-      status: source === null ? "unverified" : label === null ? "orphaned" : "ok",
+      status: label === null ? "orphaned" : "ok",
     },
   };
 }
@@ -489,7 +457,6 @@ export function listRoutes(): GuardedRoute[] {
 
 export async function listResources(): Promise<{
   resources: ResourceOption[];
-  frigateAvailable: boolean;
 }> {
   const catalog = await loadCatalog();
   const resources: ResourceOption[] = [];
@@ -513,17 +480,9 @@ export async function listResources(): Promise<{
     });
   }
 
-  const frigateAvailable = catalog.cameras !== null;
-  if (catalog.cameras) {
-    for (const [resourceId, label] of catalog.cameras) {
-      resources.push({
-        resourceType: "frigate_camera",
-        resourceId,
-        label,
-        actions: VALID_ACTIONS.frigate_camera,
-      });
-    }
+  for (const [resourceId, label] of catalog.labels.camera) {
+    resources.push({ resourceType: "camera", resourceId, label, actions: VALID_ACTIONS.camera });
   }
 
-  return { resources, frigateAvailable };
+  return { resources };
 }

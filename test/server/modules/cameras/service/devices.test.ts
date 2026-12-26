@@ -84,6 +84,9 @@ test("create encrypts; update encrypts only a new password and skips empty updat
   expect(await S.CameraDeviceService.create({ ...row, password: "segredo" })).toEqual({ id: "new" });
   expect(fake.calls.find((c) => c.method === "values")!.args[0]).toMatchObject({ password: "enc:segredo" });
 
+  expect(stopGo2rtc).toHaveBeenCalledTimes(1); // a new camera needs a new go2rtc config
+  stopGo2rtc.mockClear();
+
   fake.reset();
   await S.CameraDeviceService.update("c1", {});
   expect(fake.calls).toEqual([]);
@@ -97,6 +100,7 @@ test("create encrypts; update encrypts only a new password and skips empty updat
   expect(stopGo2rtc).toHaveBeenCalledTimes(2);
   await S.CameraDeviceService.delete("c1");
   expect(fake.calls.some((c) => c.method === "delete")).toBe(true);
+  expect(stopGo2rtc).toHaveBeenCalledTimes(3);
 });
 
 test("readInfo: 404 when missing", async () => {
@@ -392,12 +396,6 @@ test("only a real credential change lifts a wrong-password block", async () => {
   }
 });
 
-test("byFrigate returns the linked camera without its password, or null", async () => {
-  fake.queue([{ ...row, frigateCamera: "frente", deviceName: "Câmera Frente" }]);
-  expect(await S.CameraDeviceService.byFrigate("frente")).toMatchObject({ id: "c1", name: "Câmera Frente", password: undefined });
-  expect(await S.CameraDeviceService.byFrigate("nada")).toBeNull();
-});
-
 test("rtspSources builds one RTSP URL per known interface, decrypted; null for an unknown camera", async () => {
   fake.queue([{ ...row, deviceName: "frente" }], [{ ip: "192.168.0.10" }, { ip: "192.168.0.13" }]);
   expect(await S.CameraDeviceService.rtspSources("c1")).toEqual({
@@ -416,55 +414,4 @@ test("rtspSources percent-encodes a password with URL-breaking characters", asyn
     name: "tras",
     urls: ["rtsp://admin:fake%23pass1@192.168.0.11:554/user=admin_password=fake%23pass1_channel=0_stream=0&onvif=0.sdp?real_stream"],
   });
-});
-
-test("importFromFrigate registers, updates and never keeps a password the camera refused", async () => {
-  const path = `${require("node:os").tmpdir()}/integra-frigate-${Date.now()}.yaml`;
-  await Bun.write(
-    path,
-    `cameras:
-  semonvif: {}
-  semip: { onvif: { host: 10.0.0.9, user: admin, password: x } }
-  frente: { onvif: { host: 192.168.0.10, user: admin, password: abcdEFGH } }
-  tras: { onvif: { host: 192.168.0.11, user: ywrh, password: 12345678 } }
-  errada: { onvif: { host: 192.168.0.12, user: errado, password: x } }
-  bloqueada: { onvif: { host: 192.168.0.12, user: errado, password: x } }
-  offline: { onvif: { host: 192.168.0.14, user: admin, password: x } }
-`,
-  );
-  process.env.FRIGATE_CONFIG_PATH = path;
-  dvripImpl = async (c, fn) => {
-    if (c.username === "errado") throw new realDvrip.DvripError("Usuário ou senha incorretos", 203);
-    if (c.host === "192.168.0.14") throw new Error("ECONNREFUSED");
-    return fn(okClient);
-  };
-  fake.queue(
-    [], // semip: no interface
-    [{ deviceId: "d1" }], [{ ...row, deviceName: "Câmera Frente" }], [{ ip: "192.168.0.10" }], [], // frente: update
-    [{ deviceId: "d2" }], [], [{ ip: "192.168.0.11" }], [], // tras: insert
-    [{ deviceId: "d3" }], [{ ...row, id: "c3", tplinkDeviceId: "d3", deviceName: "Garagem" }], [{ ip: "192.168.0.12" }], [], // errada
-    [{ deviceId: "d3" }], [{ ...row, id: "c3", tplinkDeviceId: "d3", deviceName: "Garagem" }], // bloqueada
-    [{ deviceId: "d4" }], [], [{ ip: "192.168.0.14" }], // offline, not registered
-  );
-  const results = await S.CameraDeviceService.importFromFrigate(5000);
-  expect(results).toEqual([
-    { frigate: "semonvif", status: "sem bloco onvif completo no Frigate" },
-    { frigate: "semip", status: "nenhum aparelho do TP-Link com o IP 10.0.0.9" },
-    { frigate: "frente", name: "Câmera Frente", status: "atualizada" },
-    { frigate: "tras", status: "cadastrada" },
-    { frigate: "errada", name: "Garagem", status: "a câmera recusou a senha do Frigate; credenciais mantidas" },
-    { frigate: "bloqueada", name: "Garagem", status: "login bloqueado após senha incorreta; tente mais tarde" },
-    { frigate: "offline", status: "a câmera não respondeu: ECONNREFUSED" },
-  ]);
-  // the stored "already hashed" flag is reused for the test login; new cameras start unhashed
-  expect(seenCreds[0]).toMatchObject({ host: "192.168.0.10", username: "admin", password: "abcdEFGH", passwordHashed: true });
-  expect(seenCreds[1]).toMatchObject({ host: "192.168.0.11", username: "ywrh", passwordHashed: false });
-  const sets = fake.calls.filter((c) => c.method === "set" || c.method === "values").map((c) => c.args[0]);
-  expect(sets).toEqual([
-    { port: 34567, username: "admin", password: "enc:abcdEFGH", passwordHashed: true, frigateCamera: "frente" },
-    { port: 34567, username: "ywrh", password: "enc:12345678", passwordHashed: false, frigateCamera: "tras", tplinkDeviceId: "d2" },
-    { frigateCamera: "errada" }, // link only: the refused password is not stored
-  ]);
-  require("node:fs").rmSync(path);
-  delete process.env.FRIGATE_CONFIG_PATH;
 });

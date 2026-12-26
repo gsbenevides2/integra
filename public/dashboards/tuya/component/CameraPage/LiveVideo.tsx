@@ -70,7 +70,7 @@ export function LiveVideo({
       { once: true },
     );
 
-    // Chase the live edge (what Frigate's own MSE player does).
+    // Chase the live edge (as MSE players do).
     const timer = setInterval(() => {
       const { buffered } = video;
       if (!buffered.length) return;

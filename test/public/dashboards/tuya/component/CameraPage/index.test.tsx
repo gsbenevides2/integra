@@ -14,15 +14,14 @@ afterEach(() => {
   m?.restore();
 });
 
-const BY_FRIGATE = "/api/cameras/devices/by-frigate/cam";
 const DEVICE = "/api/cameras/devices/c1";
-const LINKED = { [`GET ${BY_FRIGATE}`]: () => ({ id: "c1" }), [`GET ${DEVICE}/presets`]: () => [] };
-const NOT_LINKED = { [`GET ${BY_FRIGATE}`]: () => new Response(JSON.stringify({ error: "x" }), { status: 404 }) };
+const LINKED = { [`GET ${DEVICE}/presets`]: () => [] };
+const camera = { id: "c1", name: "cam", username: "admin", passwordHashed: false };
 
 function open(routes: Parameters<typeof mockTuyaFetch>[0] = {}) {
   m = mockTuyaFetch({ ...LINKED, ...routes });
   const onBack = mock(() => {});
-  renderTuya(<CameraPage name="cam" onBack={onBack} />);
+  renderTuya(<CameraPage camera={camera} onBack={onBack} />);
   return onBack;
 }
 const tab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
@@ -50,13 +49,6 @@ test("live tab: back, mute toggle and hold-to-move ptz", async () => {
       "STOP",
     ]),
   );
-});
-
-test("hides the ptz panel when the camera isn't linked to a device", async () => {
-  m = mockTuyaFetch({ ...NOT_LINKED });
-  renderTuya(<CameraPage name="cam" onBack={() => {}} />);
-  await waitFor(() => expect(m.calls.some((c) => c.path === BY_FRIGATE)).toBe(true));
-  expect(screen.queryByText("Controle PTZ")).toBeNull();
 });
 
 test("live tab reports ptz failures", async () => {
@@ -103,8 +95,8 @@ test("events and history tabs render (their own behavior is covered in their own
   await screen.findByText("Carregando...");
 });
 
-test("device tab shows the camera device behind the Frigate camera", async () => {
-  open({ [`GET ${BY_FRIGATE}`]: fail });
+test("device tab reads the camera", async () => {
+  open({ [`GET ${DEVICE}/info`]: fail });
   tab("Aparelho");
-  await screen.findByText("Falha ao buscar a câmera");
+  await screen.findByText("Falha ao ler a câmera");
 });

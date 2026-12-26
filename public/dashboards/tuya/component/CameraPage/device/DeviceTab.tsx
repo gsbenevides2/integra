@@ -118,35 +118,6 @@ function Sections({
   );
 }
 
-/** Imports the cameras from Frigate's config; shown when this one is not linked yet. */
-function ImportButton({ onDone }: { onDone: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [results, setResults] = useState<{ frigate: string; status: string }[]>();
-  const { showToast } = useToast();
-
-  const run = async () => {
-    setBusy(true);
-    const { data, error } = await cameras()["import-frigate"].post();
-    setBusy(false);
-    if (error) return showToast(errorMessage(error, "Falha ao importar do Frigate"), "error");
-    setResults(data);
-    onDone();
-  };
-
-  return (
-    <div className="flex flex-col gap-2">
-      <Button onClick={run} isLoading={busy}>
-        Importar do Frigate
-      </Button>
-      {results?.map((r) => (
-        <p key={r.frigate} className="text-xs text-mist-400">
-          {r.frigate}: {r.status}
-        </p>
-      ))}
-    </div>
-  );
-}
-
 type Dialog = "credentials" | "network" | "recordings" | "raw" | "users";
 
 const DIALOG_TITLES: Record<Dialog, string> = {
@@ -158,27 +129,17 @@ const DIALOG_TITLES: Record<Dialog, string> = {
 };
 
 /**
- * The camera device behind a Frigate camera, read over DVRIP: model, network,
+ * The camera device, read over DVRIP: model, network,
  * remote access, image, motion, SD card and log. Reversible settings write on
  * change (with undo); the rest asks first. PTZ presets live in the Live tab.
  */
-export function DeviceTab({ name }: { name: string }) {
-  const [camera, setCamera] = useState<Camera | null>();
+export function DeviceTab({ camera }: { camera: Camera }) {
   const [info, setInfo] = useState<{ host: string; items: Record<string, unknown> }>();
   const [readError, setReadError] = useState<string>();
-  const [linkError, setLinkError] = useState<string>();
   const [reading, setReading] = useState(false);
   const [dialog, setDialog] = useState<Dialog>();
   const { showToast } = useToast();
   const confirm = useConfirm();
-
-  const loadCamera = useCallback(async () => {
-    const { data, error } = await cameras().devices["by-frigate"]({ name }).get();
-    // only a 404 means "not linked"; any other failure is shown as such
-    if (error && error.status !== 404) return setLinkError(errorMessage(error, "Falha ao buscar a câmera"));
-    setLinkError(undefined);
-    setCamera(error ? null : (data as Camera));
-  }, [name]);
 
   const read = useCallback(async (target: Camera) => {
     setReading(true);
@@ -193,26 +154,8 @@ export function DeviceTab({ name }: { name: string }) {
   const d = useMemo(() => info && describeCamera(info.items, info.host), [info]);
 
   useEffect(() => {
-    loadCamera();
-  }, [loadCamera]);
-
-  useEffect(() => {
-    if (camera) read(camera);
+    read(camera);
   }, [camera, read]);
-
-  if (linkError) return <p className="text-sm text-red-400">{linkError}</p>;
-  if (camera === undefined) return <p className="text-sm text-mist-400">Carregando...</p>;
-  if (camera === null) {
-    return (
-      <Section title="Aparelho não ligado">
-        <p className="text-sm text-mist-400">
-          Esta câmera do Frigate ainda não está ligada a um aparelho. A importação lê o bloco onvif do Frigate, acha o aparelho pelo IP no TP-Link e
-          testa a senha antes de salvar.
-        </p>
-        <ImportButton onDone={loadCamera} />
-      </Section>
-    );
-  }
 
   const closeDialog = (saved: boolean) => {
     setDialog(undefined);
@@ -234,7 +177,7 @@ export function DeviceTab({ name }: { name: string }) {
   const reboot = async () => {
     const ok = await confirm({
       title: "Gravar na câmera",
-      message: `Reiniciar a câmera "${camera.name}"? Gravação e streaming para o Frigate ficam fora do ar por alguns instantes.`,
+      message: `Reiniciar a câmera "${camera.name}"? Gravação e ao vivo ficam fora do ar por alguns instantes.`,
     });
     if (!ok) return;
     const { error } = await cameras().devices({ id: camera.id }).reboot.post();

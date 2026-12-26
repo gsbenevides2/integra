@@ -38,7 +38,7 @@ export interface CameraDescription {
   /** Current UPnP / cloud state; null when the firmware does not report it. */
   upnpEnabled: boolean | null;
   cloudEnabled: boolean | null;
-  /** Whether ONVIF (used by e.g. Frigate) currently requires a password. */
+  /** Whether ONVIF currently requires a password. */
   onvifPasswordEnabled: boolean | null;
   log: { time: string; type: string; user: string; data: string }[];
 }

@@ -22,7 +22,6 @@ import { startCameraAlarmServer } from "./modules/cameras/service/alarms";
 import { clientConfigRoutes } from "./modules/client-config";
 import { cloudflareRoutes } from "./modules/cloudlflare";
 import { cronsRoutes } from "./modules/crons";
-import { frigateRoutes } from "./modules/frigate";
 import { googleRoutes } from "./modules/google";
 import { motivaTrilhosRoutes } from "./modules/motiva-trilhos";
 import { nearbyBusRoutes } from "./modules/nearby-bus";
@@ -87,7 +86,6 @@ export const app = new Elysia()
   .use(voskAssetRoutes)
   .use(clientConfigRoutes)
   .use(tuyaRoutes)
-  .use(frigateRoutes)
   .use(googleRoutes)
   .use(trainStatusRoutes)
   .use(nearbyBusRoutes)

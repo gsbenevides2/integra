@@ -1,5 +1,5 @@
 import { DvripError, MSG } from "@server/modules/cameras/service/dvrip";
-import * as frigate from "@server/modules/frigate/service/frigate";
+import * as live from "@server/modules/cameras/service/live";
 
 import { afterAll, beforeAll, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
@@ -18,7 +18,7 @@ let listRecordings: typeof import("@server/modules/cameras/service/settings").li
 let presetThumbnail: typeof import("@server/modules/cameras/service/settings").presetThumbnail;
 let rebootCamera: typeof import("@server/modules/cameras/service/settings").rebootCamera;
 let session: ReturnType<typeof spyOn>;
-const snapshot = spyOn(frigate, "cameraSnapshot").mockResolvedValue(new Uint8Array([0xff, 0xd8]));
+const snapshot = spyOn(live, "cameraSnapshot").mockResolvedValue(new Uint8Array([0xff, 0xd8]));
 afterAll(() => snapshot.mockRestore());
 
 // Deferred to beforeAll, after mock.module("@server/db", ...): a static top-level
@@ -220,16 +220,16 @@ test("listRecordings treats Ret 119 (no file found) as an empty day, not an erro
 });
 
 test("changePreset stores a thumbnail of a saved preset and drops it with the preset", async () => {
-  fake.queue([{ frigate: "frente" }]);
+  fake.queue([{ id: "c1", deviceName: "frente" }]);
   await changePreset("c1", { action: "save", name: "Garagem" });
-  expect(snapshot).toHaveBeenCalledWith("frente", 180);
+  expect(snapshot).toHaveBeenCalledWith("frente");
   const insert = fake.calls.find((c) => c.method === "values")!.args[0] as any;
   expect(insert).toMatchObject({ deviceId: "c1", presetId: 2 });
   expect([...insert.jpeg]).toEqual([0xff, 0xd8]);
 
   // a failed snapshot does not fail the save
   fake.reset();
-  fake.queue([{ frigate: null }]);
+  fake.queue([]);
   expect(await changePreset("c1", { action: "save", name: "Rua" })).toHaveLength(4);
 
   fake.reset();
@@ -280,9 +280,7 @@ test("continuousPtz sends STOP only after the move's own session ended, even a f
 
 test("captureThumbnail and presetThumbnail", async () => {
   expect(await captureThumbnail("nope", 1)).toBeNull();
-  fake.queue([{ frigate: null }]);
-  await expect(captureThumbnail("c1", 1)).rejects.toThrow("sem ligação com o Frigate");
-  fake.queue([{ frigate: "tras" }]);
+  fake.queue([{ id: "c1", deviceName: "tras" }]);
   expect(await captureThumbnail("c1", 1)).toEqual({ ok: true });
   expect(fake.calls.map((c) => c.method)).toContain("onConflictDoUpdate");
 

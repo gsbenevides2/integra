@@ -21,7 +21,7 @@ const recorders = new Map<string, ReturnType<typeof Bun.spawn>>();
  * One long-lived `ffmpeg` per camera, reading go2rtc's own loopback RTSP relay
  * (not the camera directly — go2rtc already holds that connection for live
  * view, and most of these cameras only tolerate one or two RTSP clients) and
- * segmenting straight to disk, like Frigate's own `record` role did.
+ * segmenting straight to disk.
  */
 function spawnRecorder(id: string, name: string, dir: string) {
   const proc = Bun.spawn(
