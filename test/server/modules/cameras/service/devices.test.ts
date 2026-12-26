@@ -66,7 +66,14 @@ test("redactSecrets hides string secrets at any depth", () => {
 
 test("list never returns the password", async () => {
   fake.queue([{ ...row, deviceName: "frente" }]);
-  const [listed] = await S.CameraDeviceService.list();
+  const result = await S.CameraDeviceService.list();
+  console.error(
+    "DEBUG list()",
+    JSON.stringify(result),
+    "calls:",
+    JSON.stringify(fake.calls.map((c) => c.method)),
+  );
+  const [listed] = result;
   expect(listed!.password).toBeUndefined();
   expect(listed!.name).toBe("frente");
   // TP-Link device gone: still listed, named by its id, so it can be removed
