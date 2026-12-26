@@ -8,7 +8,7 @@ import { Button } from "@public/components/Button";
 import {
   type DashboardData,
   useGlobalDrawer,
-} from "@public/components/GlobalDrawerContext";
+} from "@public/components/GlobalDrawerContext/context";
 import { IconButton } from "@public/components/IconButton";
 import { useMe } from "@public/components/MeContext";
 import { Modal } from "@public/components/Modal";

@@ -1,9 +1,4 @@
-import React, {
-  createContext,
-  type ReactNode,
-  useContext,
-  useState,
-} from "react";
+import React, { type ReactNode, useState } from "react";
 
 import { birthdayDashboard } from "@public/dashboards/birthday";
 import { cronsDashboard } from "@public/dashboards/crons";
@@ -20,26 +15,10 @@ import { voiceAssistantDashboard } from "@public/dashboards/voice-assistant";
 import { Drawer } from "../Drawer";
 import { ErrorBoundary } from "../ErrorBoundary";
 import { Content } from "./Content";
+import { type DashboardData, GlobalDrawerContext } from "./context";
 
-export interface DashboardData {
-  id: string;
-  name: string;
-  icon: React.ForwardRefExoticComponent<
-    Omit<React.SVGProps<SVGSVGElement>, "ref"> & {
-      title?: string;
-      titleId?: string;
-    } & React.RefAttributes<SVGSVGElement>
-  >;
-  content: () => React.JSX.Element;
-}
-
-interface GlobalDrawerContextValue {
-  isOpen: boolean;
-  setIsOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  page: string;
-  setPage: React.Dispatch<React.SetStateAction<string>>;
-  dashboardList: DashboardData[];
-}
+export type { DashboardData } from "./context";
+export { useGlobalDrawer } from "./context";
 
 const DASHBOARD_LIST: DashboardData[] = [
   tuyaDashboard,
@@ -54,17 +33,6 @@ const DASHBOARD_LIST: DashboardData[] = [
   googleAccountsDashboard,
   permissionsDashboard,
 ];
-
-const DEFAULT_STATE: GlobalDrawerContextValue = {
-  isOpen: false,
-  setIsOpen: () => {},
-  page: "",
-  setPage: () => {},
-  dashboardList: DASHBOARD_LIST,
-};
-
-const GlobalDrawerContext =
-  createContext<GlobalDrawerContextValue>(DEFAULT_STATE);
 
 export function GlobalDrawerProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -107,7 +75,3 @@ export function GlobalDrawerProvider({ children }: { children: ReactNode }) {
     </GlobalDrawerContext.Provider>
   );
 }
-
-export const useGlobalDrawer = () => {
-  return useContext(GlobalDrawerContext);
-};

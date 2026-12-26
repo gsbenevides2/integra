@@ -19,7 +19,7 @@
     "build:web": "bun scripts/build-web.ts",
     "sourcemaps:upload": "bun scripts/upload-sourcemaps.ts",
     "dev": "bun run --watch server/index.ts",
-    "test": "bun --no-env-file test && bun test/check-coverage.ts",
+    "test": "bun --no-env-file test --isolate && bun test/check-coverage.ts",
     "lint": "bun --bun eslint .",
     "lint:fix": "bun --bun eslint . --fix",
     "db:sync": "bun --bun run drizzle-kit push --config server/db/drizzle.config.ts",

@@ -6,7 +6,7 @@ import { useConfirm } from "@public/components/ConfirmContext";
 import {
   DashboardData,
   useGlobalDrawer,
-} from "@public/components/GlobalDrawerContext";
+} from "@public/components/GlobalDrawerContext/context";
 import { IconButton } from "@public/components/IconButton";
 import { initialsOf, useMe } from "@public/components/MeContext";
 import { SegmentedControl } from "@public/components/SegmentedControl";

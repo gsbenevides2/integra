@@ -4,7 +4,7 @@ import { Button } from "@public/components/Button";
 import {
   DashboardData,
   useGlobalDrawer,
-} from "@public/components/GlobalDrawerContext";
+} from "@public/components/GlobalDrawerContext/context";
 import { IconButton } from "@public/components/IconButton";
 import { Switch } from "@public/components/Switch";
 import { useToast } from "@public/components/Toast";

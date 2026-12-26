@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   DashboardData,
   useGlobalDrawer,
-} from "@public/components/GlobalDrawerContext";
+} from "@public/components/GlobalDrawerContext/context";
 import { IconButton } from "@public/components/IconButton";
 import { useToast } from "@public/components/Toast";
 

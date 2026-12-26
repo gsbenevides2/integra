@@ -1,6 +1,6 @@
 import React from "react";
 
-import { useGlobalDrawer } from "@public/components/GlobalDrawerContext";
+import { useGlobalDrawer } from "@public/components/GlobalDrawerContext/context";
 import { IconButton } from "@public/components/IconButton";
 import {
   ASSISTANT_PAGE_ID,
