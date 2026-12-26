@@ -67,8 +67,19 @@ export async function ensureGo2rtc(): Promise<void> {
   if (!starting) {
     starting = (async () => {
       const config = await writeConfig();
-      proc = Bun.spawn([GO2RTC_BIN, "-config", config], { stdout: "ignore", stderr: "ignore" });
-      await waitUntilReady();
+      // stderr -> inherit: a go2rtc that never becomes ready (bad config, port in
+      // use) would otherwise fail silently.
+      proc = Bun.spawn([GO2RTC_BIN, "-config", config], { stdout: "ignore", stderr: "inherit" });
+      try {
+        await waitUntilReady();
+      } catch (error) {
+        // Never ready: don't leave it registered as if it were — every later
+        // ensureGo2rtc would just return early forever, and recorder.ts's ffmpeg
+        // would keep pointing at a relay that was never actually listening.
+        proc.kill();
+        proc = undefined;
+        throw error;
+      }
     })().finally(() => (starting = undefined));
   }
   await starting;

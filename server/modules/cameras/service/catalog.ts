@@ -27,7 +27,9 @@ const SEGMENT_FILE = /^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})\.mp4$/;
 async function detectMotion(path: string): Promise<boolean> {
   const threshold = process.env.CAMERA_MOTION_SCENE_THRESHOLD ?? "0.12";
   const proc = Bun.spawn(
-    ["ffprobe", "-v", "error", "-f", "lavfi", "-i", `movie=${path},select='gt(scene\\,${threshold})'`, "-show_entries", "frame=pkt_pts_time", "-of", "csv=p=0"],
+    // "pts_time", not the older "pkt_pts_time": this ffprobe (Debian's, 7.x) accepts the
+    // latter silently but never actually populates it, so the gate would never fire.
+    ["ffprobe", "-v", "error", "-f", "lavfi", "-i", `movie=${path},select='gt(scene\\,${threshold})'`, "-show_entries", "frame=pts_time", "-of", "csv=p=0"],
     { stdout: "pipe", stderr: "pipe" },
   );
   const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
