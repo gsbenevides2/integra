@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "package.json": {
-    "mtime": 1798302484.8206232,
-    "seen": 1798302683.119781,
-    "ast_hash": "2cd8137018bc04f2307ab03e36671702",
+    "mtime": 1798304309.7370706,
+    "seen": 1798304349.143309,
+    "ast_hash": "2f4678b45560c19d3744f9387610aff0",
     "semantic_hash": ""
   },
   "public/cloudflareBypass.ts": {
@@ -563,12 +563,6 @@
     "ast_hash": "3e194524ef7c4ab5d6b1bf84cc1cc668",
     "semantic_hash": ""
   },
-  "public/dashboards/tuya/component/CameraPage/ControlsTab.tsx": {
-    "mtime": 1798271700.574184,
-    "seen": 1798286169.955489,
-    "ast_hash": "0a183a42443f0a1f5eb361aa4d1b6cdb",
-    "semantic_hash": ""
-  },
   "public/dashboards/tuya/component/CameraPage/EventsTab.tsx": {
     "mtime": 1798252464.151627,
     "seen": 1798286169.955489,
@@ -630,9 +624,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/tuya/component/CameraPage/index.tsx": {
-    "mtime": 1798271700.5746584,
-    "seen": 1798286169.9555619,
-    "ast_hash": "d5226f7a1b79fad4a73e20c194bf94a2",
+    "mtime": 1798304295.7709234,
+    "seen": 1798304349.144928,
+    "ast_hash": "456d59eaac207b61ce51a4a94a93e1a0",
     "semantic_hash": ""
   },
   "public/dashboards/tuya/component/DeviceCard/index.tsx": {
@@ -2178,9 +2172,9 @@
     "semantic_hash": ""
   },
   "test/public/dashboards/tuya/component/CameraPage/index.test.tsx": {
-    "mtime": 1798271700.5749798,
-    "seen": 1798286169.9592068,
-    "ast_hash": "a9e59426f45794c7b1caca943177c384",
+    "mtime": 1798304309.732031,
+    "seen": 1798304349.1489,
+    "ast_hash": "76a50279a91f5b86c9487332661dba4c",
     "semantic_hash": ""
   },
   "test/public/dashboards/tuya/component/DeviceCard/index.test.tsx": {
