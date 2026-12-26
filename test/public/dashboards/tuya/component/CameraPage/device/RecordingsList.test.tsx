@@ -84,7 +84,7 @@ test("play: the row shows the progress, then it plays, the next one is fetched a
   // the next one was prefetched; once it is ready, ending this one plays it
   await waitFor(() => expect(prepared().map((b) => b.file)).toEqual([first!.file, second!.file]));
   expect(prepared()[0]).toEqual({ file: first!.file, size: 35117 });
-  await waitFor(() => expect(screen.getAllByLabelText("Pronta")).toHaveLength(2));
+  await waitFor(() => expect(screen.getAllByLabelText("Pronta")).toHaveLength(2), { timeout: 4000 }); // polls on real timers: 1 s is short for CI
   expect(screen.getByLabelText("Gravação 08:00:00")).toBeDefined(); // a prefetch does not start playing
   fireEvent.ended(screen.getByLabelText("Gravação 08:00:00"));
   expect((await screen.findByLabelText("Gravação 08:05:00")).getAttribute("src")).toBe(url(second!));
