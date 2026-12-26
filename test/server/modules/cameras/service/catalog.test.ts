@@ -1,4 +1,4 @@
-import { mkdir, rm as realRm } from "node:fs/promises";
+import { mkdir, rm as realRm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -57,6 +57,7 @@ const writeSegment = async (id: string, name: string) => {
 test("catalogDeviceSegments catalogs finished segments, skipping the one still being written", async () => {
   await writeSegment("c1", "20260101_000000.mp4");
   await writeSegment("c1", "20260101_000500.mp4"); // newest: still being written by ffmpeg, skipped
+  await utimes(join(deviceDir("c1"), "20260101_000000.mp4"), new Date("2026-01-01T00:05:02Z"), new Date("2026-01-01T00:05:02Z"));
   motionPaths.add(join(deviceDir("c1"), "20260101_000000.mp4"));
   detectObjectsImpl = async () => ["person"];
   fake.queue([]); // nothing catalogued yet
@@ -65,7 +66,7 @@ test("catalogDeviceSegments catalogs finished segments, skipping the one still b
   const [insert] = fake.calls.filter((c) => c.method === "values").map((c) => c.args[0] as any);
   expect(insert).toMatchObject({ deviceId: "c1", file: "20260101_000000.mp4", hasMotion: true, labels: ["person"] });
   expect(insert.begin.toISOString()).toBe("2026-01-01T00:00:00.000Z");
-  expect(insert.end.toISOString()).toBe("2026-01-01T00:01:00.000Z"); // begin + CAMERA_SEGMENT_SECONDS (default 60s)
+  expect(insert.end.toISOString()).toBe("2026-01-01T00:05:02.000Z"); // the file's last write, whatever the segment length
 });
 
 test("catalogDeviceSegments skips files already catalogued and files without motion get no labels", async () => {

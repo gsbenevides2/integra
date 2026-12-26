@@ -11,7 +11,6 @@ import { getLogger, logError, logInfo } from "../../../instrumentation/instrumen
 import { withSpan } from "../../../instrumentation/withSpan";
 import { detectObjects } from "./detect";
 import { CameraDeviceService } from "./devices";
-import { SEGMENT_SECONDS } from "./recorder";
 
 const log = getLogger("cameras");
 const tracer = trace.getTracer("cameras");
@@ -78,8 +77,9 @@ async function catalogOne(id: string, file: string, path: string) {
     // No "Z": parsed as the process's own local time, same as ffmpeg's `-strftime 1`
     // names the file — both read the container's TZ, so they always agree.
     const begin = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}`);
-    const end = new Date(begin.getTime() + SEGMENT_SECONDS * 1000);
-    const { size } = await stat(path);
+    // Last write = end of a finished segment. Not begin + SEGMENT_SECONDS: files
+    // recorded with another length (or cut short by a restart) would get it wrong.
+    const { size, mtime: end } = await stat(path);
     // Detection failing (model missing, OpenVINO/ffprobe broken) must not keep
     // the segment out of the catalog forever — it'd never be retried sanely
     // (the cron just fails the same way every 5 min) and, worse, never be
