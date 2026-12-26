@@ -18,7 +18,7 @@ import {
   recordingsQuery,
 } from "./model";
 import { CameraDeviceService } from "./service/devices";
-import { cameraLiveStream } from "./service/live";
+import { cameraLiveStream, cameraSnapshot } from "./service/live";
 import { scanCameras } from "./service/network";
 import { prepareRecording, recordingJob, recordingPath, serveFile } from "./service/recordings";
 import {
@@ -193,6 +193,22 @@ export const camerasRoutes = new Elysia({
       detail: {
         summary: "Camera Live Stream",
         description: "Fragmented MP4 straight from our own go2rtc sidecar (MSE over websocket), no Frigate/ONVIF.",
+      },
+    },
+  )
+  .get(
+    "/devices/:id/snapshot.jpg",
+    async ({ params }) => {
+      const source = await CameraDeviceService.rtspSources(params.id);
+      if (!source) return status(404, { error: "Câmera não encontrada" });
+      const jpeg = await cameraSnapshot(source.name).catch(() => null);
+      if (!jpeg) return status(502, { error: "Câmera indisponível" });
+      return new Response(new Uint8Array(jpeg), { headers: { "content-type": "image/jpeg", "cache-control": "no-store" } });
+    },
+    {
+      detail: {
+        summary: "Camera Snapshot",
+        description: "A single current JPEG frame, straight from our own go2rtc sidecar (no Frigate).",
       },
     },
   )

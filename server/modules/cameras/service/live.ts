@@ -122,3 +122,13 @@ export async function cameraLiveStream(name: string, signal: AbortSignal) {
     return { mime: mime!, body };
   });
 }
+
+/** A single current JPEG frame, straight from go2rtc (replaces Frigate's latest.jpg). */
+export async function cameraSnapshot(name: string): Promise<Uint8Array> {
+  await ensureGo2rtc();
+  const url = new URL("/api/frame.jpeg", API_BASE);
+  url.searchParams.set("src", name);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Câmera ${name} indisponível`);
+  return new Uint8Array(await res.arrayBuffer());
+}

@@ -125,6 +125,17 @@ test("a client too far behind gets the stream ended instead of buffering forever
   globalThis.WebSocket = RealWebSocket;
 });
 
+test("cameraSnapshot fetches a single frame from go2rtc's own API", async () => {
+  spyOn(CameraDeviceService, "list").mockResolvedValue([] as any);
+  const fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(new Response(new Uint8Array([1, 2, 3])));
+  expect([...(await S.cameraSnapshot("frente"))]).toEqual([1, 2, 3]);
+  expect(String((fetchSpy.mock.calls[0] as [URL])[0])).toBe("http://127.0.0.1:11984/api/frame.jpeg?src=frente");
+
+  fetchSpy.mockResolvedValue(new Response("x", { status: 404 }));
+  await expect(S.cameraSnapshot("frente")).rejects.toThrow("Câmera frente indisponível");
+  fetchSpy.mockRestore();
+});
+
 test("cancelling the stream closes the websocket, and aborting the signal does too", async () => {
   spyOn(CameraDeviceService, "list").mockResolvedValue([] as any);
   let socket: any;

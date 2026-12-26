@@ -1,7 +1,8 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import { VideoCameraIcon } from "@heroicons/react/24/outline";
 
+import { getCamerasEdenClient } from "../CameraPage/device/client";
 import { LiveVideo } from "../CameraPage/LiveVideo";
 
 export function CameraCard({
@@ -15,6 +16,16 @@ export function CameraCard({
 }) {
   const [isLoaded, setIsLoaded] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
+  // Linked to a device: stream and poster go straight to our own go2rtc, not Frigate's.
+  const [deviceId, setDeviceId] = useState<string | null>(null);
+
+  useEffect(() => {
+    getCamerasEdenClient()
+      .api.cameras.devices["by-frigate"]({ name })
+      .get()
+      .then(({ data }) => setDeviceId(data?.id ?? null))
+      .catch(() => setDeviceId(null));
+  }, [name]);
 
   return (
     <button
@@ -37,8 +48,8 @@ export function CameraCard({
       </div>
       <LiveVideo
         videoRef={video}
-        src={`/api/frigate/cameras/${name}/stream`}
-        poster={`/api/frigate/cameras/${name}/latest.jpg`}
+        src={deviceId ? `/api/cameras/devices/${deviceId}/stream` : `/api/frigate/cameras/${name}/stream`}
+        poster={deviceId ? `/api/cameras/devices/${deviceId}/snapshot.jpg` : `/api/frigate/cameras/${name}/latest.jpg`}
         autoPlay
         muted
         playsInline
