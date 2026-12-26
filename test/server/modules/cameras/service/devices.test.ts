@@ -36,6 +36,10 @@ afterAll(() => {
   mock.module("@server/modules/cameras/service/dvrip", () => realDvrip);
 });
 beforeEach(() => {
+  // Re-asserted per test, not just once in beforeAll: another cameras test file's own
+  // mock.module("@server/db", ...) + import of this same devices.ts can interleave with
+  // this file's, leaving devices.ts's "db" bound to that other file's fake instead of ours.
+  mock.module("@server/db", () => ({ db: fake.db }));
   fake.reset();
   seenCreds.length = 0;
 });
@@ -66,14 +70,7 @@ test("redactSecrets hides string secrets at any depth", () => {
 
 test("list never returns the password", async () => {
   fake.queue([{ ...row, deviceName: "frente" }]);
-  const result = await S.CameraDeviceService.list();
-  console.error(
-    "DEBUG list()",
-    JSON.stringify(result),
-    "calls:",
-    JSON.stringify(fake.calls.map((c) => c.method)),
-  );
-  const [listed] = result;
+  const [listed] = await S.CameraDeviceService.list();
   expect(listed!.password).toBeUndefined();
   expect(listed!.name).toBe("frente");
   // TP-Link device gone: still listed, named by its id, so it can be removed

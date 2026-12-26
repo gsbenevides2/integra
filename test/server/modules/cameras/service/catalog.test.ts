@@ -32,6 +32,9 @@ afterAll(async () => {
   await realRm(storageDir, { recursive: true, force: true });
 });
 beforeEach(() => {
+  // Re-asserted per test: another cameras test file's own mock.module("@server/db", ...)
+  // can interleave with this one's, racing for which fake backs the shared "@server/db".
+  mock.module("@server/db", () => ({ db: fake.db }));
   fake.reset();
   statfsImpl = async () => ({ blocks: 100, bavail: 50 }); // 50% used: well under any threshold
 });
