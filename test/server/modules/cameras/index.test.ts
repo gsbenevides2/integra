@@ -248,22 +248,22 @@ test("catalog summary, motion and events routes delegate to the service", async 
   expect(motion.mock.calls[0]).toEqual(["c1", 1, 2]);
   motion.mockRestore();
 
-  const events = spyOn(Events, "listEvents").mockResolvedValue([{ file: "a", begin: 1, end: 2 }]);
-  expect(await (await call("GET", "/api/cameras/devices/c1/events?limit=5&before=10")).json()).toEqual([{ file: "a", begin: 1, end: 2 }]);
+  const events = spyOn(Events, "listEvents").mockResolvedValue([{ file: "a", begin: 1, end: 2, labels: [] }]);
+  expect(await (await call("GET", "/api/cameras/devices/c1/events?limit=5&before=10")).json()).toEqual([{ file: "a", begin: 1, end: 2, labels: [] }]);
   expect(events.mock.calls[0]).toEqual(["c1", { limit: 5, before: 10 }]);
   events.mockRestore();
 });
 
 test("recording-at and recording-next routes 404 when there is nothing there", async () => {
   const Events = await import("@server/modules/cameras/service/events");
-  const at = spyOn(Events, "recordingAt").mockResolvedValue({ file: "a", begin: 1, end: 2 });
-  expect(await (await call("GET", "/api/cameras/devices/c1/recordings/at?time=1")).json()).toEqual({ file: "a", begin: 1, end: 2 });
+  const at = spyOn(Events, "recordingAt").mockResolvedValue({ file: "a", begin: 1, end: 2, labels: [] });
+  expect(await (await call("GET", "/api/cameras/devices/c1/recordings/at?time=1")).json()).toEqual({ file: "a", begin: 1, end: 2, labels: [] });
   at.mockResolvedValueOnce(null);
   expect((await call("GET", "/api/cameras/devices/c1/recordings/at?time=1")).status).toBe(404);
   at.mockRestore();
 
-  const next = spyOn(Events, "nextRecording").mockResolvedValue({ file: "b", begin: 3, end: 4 });
-  expect(await (await call("GET", "/api/cameras/devices/c1/recordings/next?after=2")).json()).toEqual({ file: "b", begin: 3, end: 4 });
+  const next = spyOn(Events, "nextRecording").mockResolvedValue({ file: "b", begin: 3, end: 4, labels: [] });
+  expect(await (await call("GET", "/api/cameras/devices/c1/recordings/next?after=2")).json()).toEqual({ file: "b", begin: 3, end: 4, labels: [] });
   next.mockResolvedValueOnce(null);
   expect((await call("GET", "/api/cameras/devices/c1/recordings/next?after=2")).status).toBe(404);
   next.mockRestore();

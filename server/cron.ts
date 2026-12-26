@@ -5,8 +5,9 @@ import { cronDuration, cronRuns } from "./instrumentation/metrics";
 import { withSpan } from "./instrumentation/withSpan";
 import { sweepAssistantImages } from "./modules/assistant/jobs/sweepImages";
 import { sendBirthdayMessage } from "./modules/birthday/jobs/sendMessage";
-import { mirrorAllRecordings } from "./modules/cameras/service/catalog";
+import { catalogAllSegments } from "./modules/cameras/service/catalog";
 import { checkCameraInterfaces } from "./modules/cameras/service/network";
+import { ensureRecorders } from "./modules/cameras/service/recorder";
 import { CronSettingsService } from "./modules/crons/service";
 import { cleanAccessCodeEmails } from "./modules/google/jobs/accessCodeCleaner";
 import {
@@ -171,10 +172,16 @@ const jobDefinitions: Array<{
     fn: () => checkCameraInterfaces(),
   },
   {
-    name: "cameras.mirror",
-    label: "Espelhar gravações das câmeras",
-    schedule: "*/10 * * * *",
-    fn: () => mirrorAllRecordings(),
+    name: "cameras.record.supervise",
+    label: "Supervisionar gravação contínua das câmeras",
+    schedule: "* * * * *",
+    fn: () => ensureRecorders(),
+  },
+  {
+    name: "cameras.catalog",
+    label: "Catalogar gravações das câmeras",
+    schedule: "*/5 * * * *",
+    fn: () => catalogAllSegments(),
   },
   {
     name: "birthday.send",

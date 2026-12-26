@@ -15,6 +15,8 @@ export interface CatalogRecording {
   file: string;
   begin: number;
   end: number;
+  /** Object labels (COCO classes) ML found in the segment; empty when there was no motion to scan. */
+  labels: string[];
 }
 
 const toUnix = (d: Date) => Math.floor(d.getTime() / 1000);
@@ -22,6 +24,7 @@ const toRecording = (r: typeof cameraRecordings.$inferSelect): CatalogRecording 
   file: r.file,
   begin: toUnix(r.begin),
   end: toUnix(r.end),
+  labels: r.labels,
 });
 
 /** Every local day (and hour) with at least one recording, newest day first. */

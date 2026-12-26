@@ -107,6 +107,11 @@ export const recordingPrepareBody = recordingFileQuery.extend({
   size: z.number().int().positive().meta({ title: "Size (KiB)", description: "From the recordings list; drives the progress bar." }),
 });
 
+/** The catalog's own file name ("20261213_003449.mp4"), not an SD-card path: used by the catalog routes only. */
+export const catalogFileQuery = z.object({
+  file: z.string().min(1).meta({ title: "File", description: "The file name from the catalog (events/recordings/summary).", example: "20261213_003449.mp4" }),
+});
+
 export const recordingsSummaryQuery = z.object({
   timezone: z.string().regex(/^[\w/+-]+$/).meta({ title: "IANA timezone", example: "America/Sao_Paulo" }),
 });

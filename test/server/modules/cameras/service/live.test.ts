@@ -5,18 +5,24 @@ import { afterEach, beforeAll, expect, mock, spyOn, test } from "bun:test";
 let S: typeof import("@server/modules/cameras/service/live");
 let CameraDeviceService: typeof import("@server/modules/cameras/service/devices").CameraDeviceService;
 let spawnCalls: string[][] = [];
+// go2rtc's process starts well before its HTTP API does: ensureGo2rtc polls
+// it, so every test needs this answered, not just the ones calling fetch themselves.
+let fetchSpy: ReturnType<typeof spyOn>;
 
 beforeAll(async () => {
   spyOn(Bun, "spawn").mockImplementation(((cmd: string[]) => {
     spawnCalls.push(cmd);
     return { killed: false, kill: mock(() => {}) };
   }) as any);
+  fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
   S = await import("@server/modules/cameras/service/live");
   ({ CameraDeviceService } = await import("@server/modules/cameras/service/devices"));
 });
 afterEach(() => {
   spawnCalls = [];
   S.stopGo2rtc();
+  fetchSpy.mockReset();
+  fetchSpy.mockResolvedValue(new Response(null, { status: 200 }));
 });
 
 test("ensureGo2rtc writes a config from every camera's RTSP sources and spawns go2rtc once", async () => {
@@ -28,7 +34,7 @@ test("ensureGo2rtc writes a config from every camera's RTSP sources and spawns g
   expect(spawnCalls.length).toBe(1);
   expect(spawnCalls[0]![0]).toBe("go2rtc");
   const config = JSON.parse(await readFile(spawnCalls[0]![2]!, "utf8"));
-  expect(config).toMatchObject({ rtsp: { listen: "" }, streams: { frente: ["rtsp://a", "rtsp://b"] } });
+  expect(config).toMatchObject({ rtsp: { listen: "127.0.0.1:18554" }, streams: { frente: ["rtsp://a", "rtsp://b"] } });
   expect(config.streams.tras).toBeUndefined(); // no urls: no known interface for it
 
   // already running: a second call is a no-op
@@ -43,6 +49,32 @@ test("ensureGo2rtc de-dupes concurrent starts into one spawn", async () => {
   const [a, b] = await Promise.all([S.ensureGo2rtc(), S.ensureGo2rtc()]);
   expect([a, b]).toEqual([undefined, undefined]);
   expect(spawnCalls.length).toBe(1);
+});
+
+test("ensureGo2rtc polls go2rtc's api until it answers (the process starts well before it)", async () => {
+  spyOn(CameraDeviceService, "list").mockResolvedValue([] as any);
+  const sleep = spyOn(Bun, "sleep").mockResolvedValue(undefined as any);
+  let calls = 0;
+  fetchSpy.mockImplementation((() => {
+    calls++;
+    if (calls === 1) return Promise.reject(new Error("ECONNREFUSED"));
+    if (calls === 2) return Promise.resolve(new Response(null, { status: 503 }));
+    return Promise.resolve(new Response(null, { status: 200 }));
+  }) as any);
+  await S.ensureGo2rtc();
+  expect(calls).toBe(3);
+  sleep.mockRestore();
+});
+
+test("ensureGo2rtc gives up if go2rtc's api never answers in time", async () => {
+  spyOn(CameraDeviceService, "list").mockResolvedValue([] as any);
+  const sleep = spyOn(Bun, "sleep").mockResolvedValue(undefined as any);
+  let now = 0;
+  const dateNow = spyOn(Date, "now").mockImplementation(() => (now += 1000));
+  fetchSpy.mockResolvedValue(new Response(null, { status: 503 }));
+  await expect(S.ensureGo2rtc()).rejects.toThrow("go2rtc não respondeu a tempo");
+  dateNow.mockRestore();
+  sleep.mockRestore();
 });
 
 const fakeWs = (onOpen: (ws: any) => void) => {
@@ -127,13 +159,17 @@ test("a client too far behind gets the stream ended instead of buffering forever
 
 test("cameraSnapshot fetches a single frame from go2rtc's own API", async () => {
   spyOn(CameraDeviceService, "list").mockResolvedValue([] as any);
-  const fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(new Response(new Uint8Array([1, 2, 3])));
-  expect([...(await S.cameraSnapshot("frente"))]).toEqual([1, 2, 3]);
-  expect(String((fetchSpy.mock.calls[0] as [URL])[0])).toBe("http://127.0.0.1:11984/api/frame.jpeg?src=frente");
+  const frame = (status: number, body: BodyInit | null) =>
+    fetchSpy.mockImplementation(((url: string | URL) =>
+      Promise.resolve(String(url).includes("frame.jpeg") ? new Response(body, { status }) : new Response(null, { status: 200 }))) as any);
 
-  fetchSpy.mockResolvedValue(new Response("x", { status: 404 }));
+  frame(200, new Uint8Array([1, 2, 3]));
+  expect([...(await S.cameraSnapshot("frente"))]).toEqual([1, 2, 3]);
+  const frameCall = fetchSpy.mock.calls.find((c: unknown[]) => String(c[0]).includes("frame.jpeg"))!;
+  expect(String(frameCall[0])).toBe("http://127.0.0.1:11984/api/frame.jpeg?src=frente");
+
+  frame(404, "x");
   await expect(S.cameraSnapshot("frente")).rejects.toThrow("Câmera frente indisponível");
-  fetchSpy.mockRestore();
 });
 
 test("cancelling the stream closes the websocket, and aborting the signal does too", async () => {

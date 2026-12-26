@@ -4,18 +4,21 @@ import { createFakeDb } from "../../../../helpers/tplink-db";
 
 const fake = createFakeDb();
 let S: typeof import("@server/modules/cameras/service/devices");
-let realCrypto: any, realDvrip: any;
+let realCrypto: any, realDvrip: any, realLive: any;
 let dvripImpl: (creds: any, fn: (c: any) => Promise<unknown>) => Promise<unknown>;
 const seenCreds: any[] = [];
 
 const row = { id: "c1", tplinkDeviceId: "d1", port: 34567, username: "admin", password: "enc:abcdEFGH", passwordHashed: true };
 // readInfo: the camera joined with its TP-Link device name, then the device's interface IPs
 const queueCamera = (id = "c1") => fake.queue([{ ...row, id, deviceName: "frente" }], [{ ip: "192.168.0.10" }]);
+const stopGo2rtc = mock(() => {});
 
 beforeAll(async () => {
   realCrypto = { ...(await import("@server/modules/tplink/service/passwordCrypto")) };
   realDvrip = { ...(await import("@server/modules/cameras/service/dvrip")) };
+  realLive = { ...(await import("@server/modules/cameras/service/live")) };
   mock.module("@server/db", () => ({ db: fake.db }));
+  mock.module("@server/modules/cameras/service/live", () => ({ stopGo2rtc }));
   mock.module("@server/modules/tplink/service/passwordCrypto", () => ({
     ...realCrypto,
     encryptRouterPassword: async (p: string) => `enc:${p}`,
@@ -34,10 +37,12 @@ afterAll(() => {
   mock.restore();
   mock.module("@server/modules/tplink/service/passwordCrypto", () => realCrypto);
   mock.module("@server/modules/cameras/service/dvrip", () => realDvrip);
+  mock.module("@server/modules/cameras/service/live", () => realLive);
 });
 beforeEach(() => {
   fake.reset();
   seenCreds.length = 0;
+  stopGo2rtc.mockClear();
 });
 
 const okClient = {
@@ -66,14 +71,7 @@ test("redactSecrets hides string secrets at any depth", () => {
 
 test("list never returns the password", async () => {
   fake.queue([{ ...row, deviceName: "frente" }]);
-  const result = await S.CameraDeviceService.list();
-  console.error(
-    "DEBUG list()",
-    JSON.stringify(result),
-    "calls:",
-    JSON.stringify(fake.calls.map((c) => c.method)),
-  );
-  const [listed] = result;
+  const [listed] = await S.CameraDeviceService.list();
   expect(listed!.password).toBeUndefined();
   expect(listed!.name).toBe("frente");
   // TP-Link device gone: still listed, named by its id, so it can be removed
@@ -89,11 +87,14 @@ test("create encrypts; update encrypts only a new password and skips empty updat
   fake.reset();
   await S.CameraDeviceService.update("c1", {});
   expect(fake.calls).toEqual([]);
+  expect(stopGo2rtc).not.toHaveBeenCalled(); // nothing changed: go2rtc's credentials still hold
   await S.CameraDeviceService.update("c1", { username: "root" });
   expect(fake.calls.find((c) => c.method === "set")!.args[0]).toEqual({ username: "root" });
+  expect(stopGo2rtc).toHaveBeenCalledTimes(1); // go2rtc only reads credentials at startup: force a respawn
   fake.reset();
   await S.CameraDeviceService.update("c1", { password: "nova" });
   expect(fake.calls.find((c) => c.method === "set")!.args[0]).toEqual({ password: "enc:nova" });
+  expect(stopGo2rtc).toHaveBeenCalledTimes(2);
   await S.CameraDeviceService.delete("c1");
   expect(fake.calls.some((c) => c.method === "delete")).toBe(true);
 });
@@ -407,6 +408,14 @@ test("rtspSources builds one RTSP URL per known interface, decrypted; null for a
     ],
   });
   expect(await S.CameraDeviceService.rtspSources("nope")).toBeNull();
+});
+
+test("rtspSources percent-encodes a password with URL-breaking characters", async () => {
+  fake.queue([{ ...row, password: "enc:fake#pass1", deviceName: "tras" }], [{ ip: "192.168.0.11" }]);
+  expect(await S.CameraDeviceService.rtspSources("c1")).toEqual({
+    name: "tras",
+    urls: ["rtsp://admin:fake%23pass1@192.168.0.11:554/user=admin_password=fake%23pass1_channel=0_stream=0&onvif=0.sdp?real_stream"],
+  });
 });
 
 test("importFromFrigate registers, updates and never keeps a password the camera refused", async () => {

@@ -1,8 +1,8 @@
-import { mkdtemp, rm as realRm } from "node:fs/promises";
+import { mkdir, rm as realRm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
 import { createFakeDb } from "../../../../helpers/tplink-db";
 
@@ -13,18 +13,26 @@ let storageDir: string;
 
 let statfsImpl: () => Promise<{ blocks: number; bavail: number }>;
 
+/** Paths whose ffprobe scene-change pass should report motion. */
+let motionPaths: Set<string>;
+let detectObjectsImpl: (path: string) => Promise<string[]>;
+let ffprobeFails: boolean;
+
 beforeAll(async () => {
-  storageDir = await mkdtemp(join(tmpdir(), "camera-catalog-test-"));
+  storageDir = join(tmpdir(), `camera-catalog-test-${crypto.randomUUID()}`);
   process.env.CAMERA_STORAGE_DIR = storageDir;
   mock.module("@server/db", () => ({ db: fake.db }));
   const realFs = await import("node:fs/promises");
   mock.module("node:fs/promises", () => ({ ...realFs, statfs: () => statfsImpl() }));
+  mock.module("@server/modules/cameras/service/detect", () => ({ detectObjects: (path: string) => detectObjectsImpl(path) }));
+  spyOn(Bun, "spawn").mockImplementation(((cmd: string[]) => {
+    if (ffprobeFails) return { stdout: new Response("").body, stderr: new Response("boom").body, exited: Promise.resolve(1) };
+    const movieArg = cmd[6] ?? "";
+    const path = /^movie=(.*),select=/.exec(movieArg)?.[1] ?? "";
+    return { stdout: new Response(motionPaths.has(path) ? "1.0\n" : "").body, stderr: new Response("").body, exited: Promise.resolve(0) };
+  }) as any);
   S = await import("@server/modules/cameras/service/catalog");
   ({ CameraDeviceService } = await import("@server/modules/cameras/service/devices"));
-  spyOn(CameraDeviceService, "session").mockImplementation((async (id: string, _s: string, _n: number, fn: any) => {
-    if (id === "nope") return null;
-    return fn(client, { name: "frente", host: "h" });
-  }) as any);
 });
 afterAll(async () => {
   mock.restore();
@@ -34,87 +42,86 @@ afterAll(async () => {
 beforeEach(() => {
   fake.reset();
   statfsImpl = async () => ({ blocks: 100, bavail: 50 }); // 50% used: well under any threshold
+  motionPaths = new Set();
+  detectObjectsImpl = async () => [];
+  ffprobeFails = false;
 });
 
-const frame = (type: number, header: number[], payload: number[]) => [0, 0, 1, type, ...header, ...payload];
-const u32 = (n: number) => [n & 0xff, (n >> 8) & 0xff, 0, 0];
-const rawRecording = Buffer.from(frame(0xfd, u32(1), [1]));
-
-const spawn = spyOn(Bun, "spawn").mockImplementation(((cmd: string[]) => ({
-  exited: Bun.write(cmd.at(-1)!, "mp4-bytes!").then(() => 0),
-  stderr: new Response("").body,
-})) as any);
-afterAll(() => spawn.mockRestore());
-
-const DATE = "2026-01-01";
-const regular = `/idea0/${DATE}/001/00.00.00-00.05.00[R][@1][0].h264`;
-const motion = `/idea0/${DATE}/001/00.05.00-00.10.00[M][@2][0].h264`;
-const page = (files: string[], date = DATE) => ({
-  Ret: 100,
-  OPFileQuery: files.map((f, i) => ({ BeginTime: `${date} 00:0${i}:00`, EndTime: `${date} 00:0${i + 5}:00`, FileLength: "400", FileName: f })),
-});
-
-let pages: unknown[] = [];
-let downloads = 0;
-let downloadFails = false;
-const client = {
-  command: async () => pages.shift() ?? { Ret: 100, OPFileQuery: [] },
-  download: async () => {
-    downloads++;
-    if (downloadFails) throw new Error("DVRIP timeout");
-    return rawRecording;
-  },
+const deviceDir = (id: string) => join(storageDir, id);
+const writeSegment = async (id: string, name: string) => {
+  const dir = deviceDir(id);
+  await mkdir(dir, { recursive: true });
+  await Bun.write(join(dir, name), "mp4-bytes!");
 };
-afterEach(() => {
-  pages = [];
-  downloads = 0;
-  downloadFails = false;
+
+test("catalogDeviceSegments catalogs finished segments, skipping the one still being written", async () => {
+  await writeSegment("c1", "20260101_000000.mp4");
+  await writeSegment("c1", "20260101_000500.mp4"); // newest: still being written by ffmpeg, skipped
+  motionPaths.add(join(deviceDir("c1"), "20260101_000000.mp4"));
+  detectObjectsImpl = async () => ["person"];
+  fake.queue([]); // nothing catalogued yet
+  const result = await S.catalogDeviceSegments("c1");
+  expect(result).toEqual({ cataloged: 1, skipped: 0 });
+  const [insert] = fake.calls.filter((c) => c.method === "values").map((c) => c.args[0] as any);
+  expect(insert).toMatchObject({ deviceId: "c1", file: "20260101_000000.mp4", hasMotion: true, labels: ["person"] });
+  expect(insert.begin.toISOString()).toBe("2026-01-01T00:00:00.000Z");
+  expect(insert.end.toISOString()).toBe("2026-01-01T00:05:00.000Z"); // begin + CAMERA_SEGMENT_SECONDS (default 300s)
 });
 
-test("mirrorCameraDay downloads only recordings not already in the catalog, tagging motion from the file name", async () => {
-  pages = [page([regular, motion])];
-  fake.queue([]); // nothing mirrored yet
-  const result = await S.mirrorCameraDay("c1", "2026-01-01");
-  expect(result).toEqual({ mirrored: 2, skipped: 0 });
-  expect(downloads).toBe(2);
-  const inserts = fake.calls.filter((c) => c.method === "values").map((c) => c.args[0] as any);
-  expect(inserts.map((v) => ({ file: v.file, hasMotion: v.hasMotion }))).toEqual([
-    { file: regular, hasMotion: false },
-    { file: motion, hasMotion: true },
-  ]);
+test("catalogDeviceSegments skips files already catalogued and files without motion get no labels", async () => {
+  await writeSegment("c2", "20260101_000000.mp4");
+  await writeSegment("c2", "20260101_000500.mp4");
+  await writeSegment("c2", "20260101_001000.mp4"); // newest: skipped
+  fake.queue([{ file: "20260101_000000.mp4" }]); // already catalogued
+  const result = await S.catalogDeviceSegments("c2");
+  expect(result).toEqual({ cataloged: 1, skipped: 0 });
+  const [insert] = fake.calls.filter((c) => c.method === "values").map((c) => c.args[0] as any);
+  expect(insert).toMatchObject({ file: "20260101_000500.mp4", hasMotion: false, labels: [] });
 });
 
-test("mirrorCameraDay skips files already mirrored and counts a download failure as skipped", async () => {
-  pages = [page([regular, motion])];
-  fake.queue([{ file: regular }]); // already mirrored
-  downloadFails = true;
-  const result = await S.mirrorCameraDay("c1", "2026-01-01");
-  expect(result).toEqual({ mirrored: 0, skipped: 1 });
-  expect(downloads).toBe(1); // only the motion file was attempted
+test("catalogDeviceSegments counts a failure (bad db insert) as skipped and keeps going", async () => {
+  await writeSegment("c7", "20260101_000000.mp4");
+  await writeSegment("c7", "20260101_000500.mp4");
+  fake.queue([], new Error("db down")); // "already catalogued" select ok, then the insert itself fails
+  const result = await S.catalogDeviceSegments("c7");
+  expect(result).toEqual({ cataloged: 0, skipped: 1 });
 });
 
-test("mirrorCameraDay returns zero for a camera that no longer exists", async () => {
-  expect(await S.mirrorCameraDay("nope", "2026-01-01")).toEqual({ mirrored: 0, skipped: 0 });
+test("catalogDeviceSegments still catalogs a segment whose detection failed (bad ffprobe exit), with no motion/labels", async () => {
+  ffprobeFails = true;
+  await writeSegment("c3", "20260101_000000.mp4");
+  await writeSegment("c3", "20260101_000500.mp4");
+  fake.queue([]);
+  const result = await S.catalogDeviceSegments("c3");
+  expect(result).toEqual({ cataloged: 1, skipped: 0 });
+  const [insert] = fake.calls.filter((c) => c.method === "values").map((c) => c.args[0] as any);
+  expect(insert).toMatchObject({ file: "20260101_000000.mp4", hasMotion: false, labels: [] });
 });
 
-test("mirrorAllRecordings mirrors every registered camera and enforces retention", async () => {
-  const list = spyOn(CameraDeviceService, "list").mockResolvedValue([{ id: "c1" }, { id: "c2" }] as any);
-  const today = new Date().toISOString().slice(0, 10);
-  // an empty page between the two terminates camera 1's pagination loop before it reaches camera 2's data
-  pages = [page([`/idea0/${today}/001/a[R][@1][0].h264`], today), { Ret: 100, OPFileQuery: [] }, page([`/idea0/${today}/001/b[R][@2][0].h264`], today)];
-  fake.queue([], []); // neither camera has anything mirrored yet
-  await S.mirrorAllRecordings();
-  expect(downloads).toBe(2);
+test("catalogDeviceSegments returns zero when no recorder has written anything for the camera yet", async () => {
+  expect(await S.catalogDeviceSegments("never-recorded")).toEqual({ cataloged: 0, skipped: 0 });
+});
+
+test("catalogAllSegments catalogs every registered camera and enforces retention", async () => {
+  const list = spyOn(CameraDeviceService, "list").mockResolvedValue([{ id: "c4" }, { id: "c5" }] as any);
+  await writeSegment("c4", "20260101_000000.mp4");
+  await writeSegment("c4", "20260101_000500.mp4");
+  await writeSegment("c5", "20260101_000000.mp4");
+  await writeSegment("c5", "20260101_000500.mp4");
+  fake.queue([], []); // neither camera has anything catalogued yet
+  await S.catalogAllSegments();
+  const inserts = fake.calls.filter((c) => c.method === "values");
+  expect(inserts.length).toBe(2);
   list.mockRestore();
 });
 
-test("mirrorAllRecordings logs and moves on when one camera's listing fails", async () => {
-  const list = spyOn(CameraDeviceService, "list").mockResolvedValue([{ id: "c1" }] as any);
-  const session = spyOn(CameraDeviceService, "session").mockRejectedValueOnce(new Error("DVRIP timeout"));
-  await expect(S.mirrorAllRecordings()).resolves.toBeUndefined();
-  expect(downloads).toBe(0);
+test("catalogAllSegments logs and moves on when one camera's catalog query fails", async () => {
+  const list = spyOn(CameraDeviceService, "list").mockResolvedValue([{ id: "c6" }] as any);
+  await writeSegment("c6", "20260101_000000.mp4");
+  await writeSegment("c6", "20260101_000500.mp4");
+  fake.queue(new Error("boom")); // the "already catalogued" select blows up
+  await expect(S.catalogAllSegments()).resolves.toBeUndefined();
   list.mockRestore();
-  session.mockRestore();
 });
 
 test("enforceRetention does nothing when the storage directory does not exist yet", async () => {
@@ -127,7 +134,7 @@ test("enforceRetention deletes the oldest recordings until usage drops below the
   await Bun.write(path, "x");
   let calls = 0;
   statfsImpl = async () => (++calls === 1 ? { blocks: 100, bavail: 5 } : { blocks: 100, bavail: 50 }); // 95% then 50%
-  fake.queue([{ deviceId: "c1", file: regular, path }]);
+  fake.queue([{ deviceId: "c1", file: "20260101_000000.mp4", path }]);
   await S.enforceRetention();
   expect(await Bun.file(path).exists()).toBe(false);
   expect(fake.calls.some((c) => c.method === "delete")).toBe(true);

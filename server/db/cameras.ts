@@ -37,10 +37,11 @@ export const presetThumbnails = camerasSchema.table(
 );
 
 /**
- * Our own mirror of the camera's SD recordings (the camera keeps the originals
- * on its own card regardless; this is the server-side copy, replacing
- * Frigate's `record` role). `hasMotion` is read straight off the firmware's
- * own event tag on the file name (`[M]` vs `[R]`), not computed here.
+ * Catalog of our own continuous recording (ffmpeg segments straight off each
+ * camera's live stream — replacing Frigate's `record` role), not a mirror of
+ * the SD card. `hasMotion` is a cheap ffmpeg scene-change gate; `labels` is
+ * only filled (YOLOv8n via OpenVINO) for segments that gate flags, replacing
+ * Frigate's object detection.
  */
 export const cameraRecordings = camerasSchema.table(
   "recordings",
@@ -48,13 +49,15 @@ export const cameraRecordings = camerasSchema.table(
     deviceId: text()
       .notNull()
       .references(() => cameraDevices.id, { onDelete: "cascade" }),
-    /** The camera's own file name (SD card path), the natural key for a recording. */
+    /** The segment's own file name (`%Y%m%d_%H%M%S.mp4`), the natural key for a recording. */
     file: text().notNull(),
     begin: timestamp({ withTimezone: true }).notNull(),
     end: timestamp({ withTimezone: true }).notNull(),
     sizeKiB: integer().notNull(),
     hasMotion: boolean().notNull(),
-    /** Where the converted MP4 lives on this server's disk. */
+    /** Object labels (COCO classes) found in the segment; empty when hasMotion is false (never scanned). */
+    labels: text().array().notNull().default([]),
+    /** Where the segment lives on this server's disk. */
     path: text().notNull(),
     downloadedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
