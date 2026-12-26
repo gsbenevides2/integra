@@ -3480,9 +3480,9 @@
     "semantic_hash": ""
   },
   "server/modules/cameras/service/detect.ts": {
-    "mtime": 1798298559.6979175,
-    "seen": 1798298613.217907,
-    "ast_hash": "b65094b03b27d08ad28c403fc8e1769e",
+    "mtime": 1798298642.4100082,
+    "seen": 1798298693.805393,
+    "ast_hash": "b3eaf14ed421fee77adb66bf06640b7a",
     "semantic_hash": ""
   },
   "server/modules/cameras/service/events.ts": {
@@ -3528,9 +3528,9 @@
     "semantic_hash": ""
   },
   "test/server/modules/cameras/service/detect.test.ts": {
-    "mtime": 1798298559.698024,
-    "seen": 1798298613.221369,
-    "ast_hash": "f96389ad496e910822a9c22c40a92d9b",
+    "mtime": 1798298642.4104931,
+    "seen": 1798298693.808841,
+    "ast_hash": "ea93d8957d1fe5f23b25f2e3f9340ed0",
     "semantic_hash": ""
   },
   "test/server/modules/cameras/service/events.test.ts": {
