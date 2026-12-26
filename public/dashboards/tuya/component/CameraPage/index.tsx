@@ -5,7 +5,6 @@ import { SegmentedControl } from "@public/components/SegmentedControl";
 
 import { ArrowLeftIcon } from "@heroicons/react/24/outline";
 
-import { ControlsTab } from "./ControlsTab";
 import { getCamerasEdenClient } from "./device/client";
 import { DeviceTab } from "./device/DeviceTab";
 import { EventsTab } from "./EventsTab";
@@ -16,7 +15,6 @@ const TABS = [
   ["live", "Ao vivo"],
   ["events", "Eventos"],
   ["history", "Histórico"],
-  ["controls", "Controles"],
   ["device", "Aparelho"],
 ] as const;
 
@@ -73,7 +71,6 @@ export function CameraPage({
         {tab === "live" && <LiveTab name={name} ptz={state?.ptz ?? null} />}
         {tab === "events" && <EventsTab name={name} />}
         {tab === "history" && <HistoryTab name={name} />}
-        {tab === "controls" && <ControlsTab />}
         {tab === "device" && <DeviceTab name={name} />}
       </div>
     </div>

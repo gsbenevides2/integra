@@ -103,12 +103,6 @@ test("events and history tabs render (their own behavior is covered in their own
   await screen.findByText("Carregando...");
 });
 
-test("controls tab explains the feature is gone with the Frigate", async () => {
-  open();
-  tab("Controles");
-  await screen.findByText("Esses controles dependiam do Frigate e ficaram indisponíveis com ele desligado.");
-});
-
 test("device tab shows the camera device behind the Frigate camera", async () => {
   open({ [`GET ${BY_FRIGATE}`]: fail });
   tab("Aparelho");
