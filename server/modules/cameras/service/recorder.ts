@@ -9,8 +9,12 @@ import { ensureGo2rtc, RTSP_PORT } from "./live";
 const log = getLogger("cameras");
 
 const FFMPEG_BIN = process.env.FFMPEG_BIN ?? "ffmpeg";
-/** How long each recorded file covers; catalog.ts reads this back to derive a segment's `end`. */
-export const SEGMENT_SECONDS = Number(process.env.CAMERA_SEGMENT_SECONDS ?? "300");
+/**
+ * How long each recorded file covers; catalog.ts reads this back to derive a
+ * segment's `end`. Also how far behind live the history is: the file being
+ * written can't be played yet.
+ */
+export const SEGMENT_SECONDS = Number(process.env.CAMERA_SEGMENT_SECONDS ?? "60");
 
 const recorders = new Map<string, ReturnType<typeof Bun.spawn>>();
 
