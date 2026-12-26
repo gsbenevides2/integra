@@ -1,10 +1,8 @@
 import React from "react";
 
-import { ToastProvider } from "@public/components/Toast";
 import { CameraPage } from "@public/dashboards/tuya/component/CameraPage";
-import { ControlsTab } from "@public/dashboards/tuya/component/CameraPage/ControlsTab";
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 
 import { fail, mockTuyaFetch } from "../../../../../helpers/tuya-fetch";
@@ -16,34 +14,21 @@ afterEach(() => {
   m?.restore();
 });
 
-const BASE = "/api/frigate/cameras/cam";
-const state = {
-  ptz: { features: ["pt"], presets: ["1", "100"] },
-  features: { detect: true, recordings: false, snapshots: false, audio: false, ptz_autotracker: false },
-};
-const event = (id: string, label: string, has_clip = true) => ({
-  id,
-  label,
-  start_time: 1700000000,
-  end_time: id === "live" ? null : 1700000005,
-  zones: id === "e0" ? ["porta"] : [],
-  has_clip,
-  has_snapshot: id !== "e0",
-});
-
-// not linked to a camera device: the live tab shows Frigate's presets
-const NOT_LINKED = { "GET /api/cameras/devices/by-frigate/cam": () => new Response(JSON.stringify({ error: "x" }), { status: 404 }) };
+const BY_FRIGATE = "/api/cameras/devices/by-frigate/cam";
+const DEVICE = "/api/cameras/devices/c1";
+const LINKED = { [`GET ${BY_FRIGATE}`]: () => ({ id: "c1" }), [`GET ${DEVICE}/presets`]: () => [] };
+const NOT_LINKED = { [`GET ${BY_FRIGATE}`]: () => new Response(JSON.stringify({ error: "x" }), { status: 404 }) };
 
 function open(routes: Parameters<typeof mockTuyaFetch>[0] = {}) {
-  m = mockTuyaFetch({ [`GET ${BASE}/state`]: () => state, ...NOT_LINKED, ...routes });
+  m = mockTuyaFetch({ ...LINKED, ...routes });
   const onBack = mock(() => {});
   renderTuya(<CameraPage name="cam" onBack={onBack} />);
   return onBack;
 }
 const tab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
 
-test("live tab: back, mute toggle, hold-to-move ptz and presets", async () => {
-  const onBack = open({ [`POST ${BASE}/ptz`]: () => ({ ok: true }) });
+test("live tab: back, mute toggle and hold-to-move ptz", async () => {
+  const onBack = open({ [`POST ${DEVICE}/ptz`]: () => ({ ok: true }) });
   fireEvent.click(screen.getByLabelText("Voltar"));
   expect(onBack).toHaveBeenCalled();
 
@@ -57,67 +42,57 @@ test("live tab: back, mute toggle, hold-to-move ptz and presets", async () => {
   fireEvent.pointerLeave(left, { buttons: 1 });
   fireEvent.pointerLeave(left, { buttons: 0 });
   fireEvent.pointerCancel(left);
-  fireEvent.click(screen.getByText("Posição 100"));
   await waitFor(() =>
-    expect(m.calls.filter((c) => c.path === `${BASE}/ptz`).map((c) => c.body.command)).toEqual([
+    expect(m.calls.filter((c) => c.path === `${DEVICE}/ptz`).map((c) => c.body.command)).toEqual([
       "MOVE_LEFT",
       "STOP",
       "STOP",
       "STOP",
-      "preset_100",
     ]),
   );
 });
 
+test("hides the ptz panel when the camera isn't linked to a device", async () => {
+  m = mockTuyaFetch({ ...NOT_LINKED });
+  renderTuya(<CameraPage name="cam" onBack={() => {}} />);
+  await waitFor(() => expect(m.calls.some((c) => c.path === BY_FRIGATE)).toBe(true));
+  expect(screen.queryByText("Controle PTZ")).toBeNull();
+});
+
+test("live tab reports ptz failures", async () => {
+  open({ [`POST ${DEVICE}/ptz`]: fail });
+  fireEvent.pointerDown(await screen.findByLabelText("Cima"));
+  await screen.findByText("Falha ao enviar comando PTZ");
+});
+
 test("live tab lists the last events, plays one and goes back to live", async () => {
   open({
-    [`GET ${BASE}/events`]: () => [event("a", "person"), event("b", "dog", false)],
+    [`GET ${DEVICE}/events`]: () => [
+      { file: "a.h264", begin: 1700000000 },
+      { file: "b.h264", begin: 1700000005 },
+    ],
   });
-  const clip = await screen.findByAltText("person");
-  expect(m.calls.find((c) => c.path === `${BASE}/events`)!.query.get("limit")).toBe("12");
-  expect((screen.getByAltText("dog").closest("button") as HTMLButtonElement).disabled).toBe(true);
+  const thumbs = await screen.findAllByAltText("Movimento");
+  expect(thumbs).toHaveLength(2);
+  expect(m.calls.find((c) => c.path === `${DEVICE}/events`)!.query.get("limit")).toBe("12");
 
-  fireEvent.click(clip);
-  expect(document.querySelector("video")!.getAttribute("src")).toBe(`${BASE}/events/a/clip.mp4`);
+  fireEvent.click(thumbs[0]!.closest("button")!);
+  expect(document.querySelector("video")!.getAttribute("src")).toBe(`${DEVICE}/recordings/clip.mp4?file=a.h264`);
   expect(screen.queryByLabelText("Ativar áudio")).toBeNull();
   fireEvent.click(screen.getByText("Voltar ao vivo"));
-  expect(document.querySelector("video")!.getAttribute("src")).toBe(`${BASE}/stream?audio=1`);
+  expect(document.querySelector("video")!.getAttribute("src")).toBe(`${DEVICE}/stream`);
 });
 
 test("live tab keeps the last events in the right column, not under the video", async () => {
-  open({
-    [`GET ${BASE}/events`]: () => [event("a", "person")],
-  });
-  const thumbnail = await screen.findByAltText("person");
+  open({ [`GET ${DEVICE}/events`]: () => [{ file: "a.h264", begin: 1700000000 }] });
+  const thumbnail = await screen.findByAltText("Movimento");
   expect(thumbnail.closest("aside")).toBeTruthy();
   expect(screen.getByText("Últimos eventos")).toBeTruthy();
 });
 
 test("live tab shows an empty events panel when the camera has no events", async () => {
-  open({ [`GET ${BASE}/events`]: () => [] });
+  open({ [`GET ${DEVICE}/events`]: () => [] });
   await screen.findByText("Nenhum evento recente.");
-});
-
-test("live tab renders a ptz camera that has no presets", async () => {
-  m = mockTuyaFetch({
-    [`GET ${BASE}/state`]: () => ({ ptz: { features: ["pt"] }, features: {} }),
-  });
-  renderTuya(<CameraPage name="cam" onBack={() => {}} />);
-  await screen.findByText("Controle PTZ");
-  expect(screen.queryByText("Posições salvas")).toBeNull();
-});
-
-test("live tab hides ptz when the state fails", async () => {
-  m = mockTuyaFetch({ [`GET ${BASE}/state`]: fail });
-  renderTuya(<CameraPage name="cam" onBack={() => {}} />);
-  await waitFor(() => expect(m.calls.length).toBe(1));
-  expect(screen.queryByText("PTZ")).toBeNull();
-});
-
-test("live tab reports ptz failures", async () => {
-  open({ [`POST ${BASE}/ptz`]: fail });
-  fireEvent.pointerDown(await screen.findByLabelText("Cima"));
-  await screen.findByText("Falha ao enviar comando PTZ");
 });
 
 test("events and history tabs render (their own behavior is covered in their own test files)", async () => {
@@ -128,57 +103,14 @@ test("events and history tabs render (their own behavior is covered in their own
   await screen.findByText("Carregando...");
 });
 
-test("controls tab: a new state from the server replaces the local toggles", async () => {
-  m = mockTuyaFetch({ [`PUT ${BASE}/features/audio`]: () => ({ ok: true }) });
-  const ui = (features: Record<string, boolean>) => (
-    <ToastProvider>
-      <ControlsTab name="cam" state={{ ...state, features }} />
-    </ToastProvider>
-  );
-  const view = render(ui(state.features));
-  const audio = () => screen.getByRole("switch", { name: "Detecção de áudio" });
-  fireEvent.click(audio());
-  await waitFor(() => expect(audio().getAttribute("aria-checked")).toBe("true"));
-  // The same values in a new object keep the local toggle...
-  view.rerender(ui({ ...state.features }));
-  expect(audio().getAttribute("aria-checked")).toBe("true");
-  // ...but changed values from the server replace it.
-  view.rerender(ui({ ...state.features, audio: false, detect: false }));
-  expect(audio().getAttribute("aria-checked")).toBe("false");
-  // A different set of features also counts as new values.
-  fireEvent.click(audio());
-  await waitFor(() => expect(audio().getAttribute("aria-checked")).toBe("true"));
-  view.rerender(ui({ detect: true }));
-  expect(audio().getAttribute("aria-checked")).toBe("false");
-});
-
-test("controls tab toggles features and rolls back on failure", async () => {
-  open({
-    [`PUT ${BASE}/features/audio`]: () => ({ ok: true }),
-    [`PUT ${BASE}/features/detect`]: fail,
-  });
+test("controls tab explains the feature is gone with the Frigate", async () => {
+  open();
   tab("Controles");
-  const audio = await screen.findByRole("switch", { name: "Detecção de áudio" });
-  expect(audio.getAttribute("aria-checked")).toBe("false");
-  fireEvent.click(audio);
-  await waitFor(() => expect(audio.getAttribute("aria-checked")).toBe("true"));
-  expect(m.calls.find((c) => c.path === `${BASE}/features/audio`)!.body).toEqual({ value: true });
-
-  const detect = screen.getByRole("switch", { name: "Detecção de objetos" });
-  fireEvent.click(detect);
-  await screen.findByText("Falha ao alterar");
-  expect(detect.getAttribute("aria-checked")).toBe("true");
-});
-
-test("controls tab waits for the state", () => {
-  m = mockTuyaFetch({ [`GET ${BASE}/state`]: () => new Promise(() => {}) as never });
-  renderTuya(<CameraPage name="cam" onBack={() => {}} />);
-  tab("Controles");
-  expect(screen.getByText("Carregando...")).toBeTruthy();
+  await screen.findByText("Esses controles dependiam do Frigate e ficaram indisponíveis com ele desligado.");
 });
 
 test("device tab shows the camera device behind the Frigate camera", async () => {
-  open({ "GET /api/cameras/devices/by-frigate/cam": () => fail });
+  open({ [`GET ${BY_FRIGATE}`]: fail });
   tab("Aparelho");
   await screen.findByText("Falha ao buscar a câmera");
 });

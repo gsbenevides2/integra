@@ -6,7 +6,6 @@ import { useToast } from "@public/components/Toast";
 
 import { PencilIcon, TrashIcon, VideoCameraIcon } from "@heroicons/react/24/outline";
 
-import { getFrigateEdenClient } from "../../client";
 import { getCamerasEdenClient } from "./device/client";
 import { errorMessage } from "./device/forms";
 
@@ -45,8 +44,6 @@ export function PresetPanel({
   const [editing, setEditing] = useState<{ id: number; name: string }>();
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
-  // presets changed here: Frigate only reads them again after a restart
-  const [changed, setChanged] = useState(false);
   const { showToast } = useToast();
   const confirm = useConfirm();
 
@@ -98,7 +95,6 @@ export function PresetPanel({
       showToast(errorMessage(error, failure), "error");
       return false;
     }
-    setChanged(true);
     await reload(deviceId!);
     return true;
   };
@@ -125,7 +121,6 @@ export function PresetPanel({
     setBusy(false);
     if (error) return showToast(errorMessage(error, "Falha ao salvar a posição"), "error");
     setNewName("");
-    setChanged(true);
     await reload(deviceId!);
     const created = data.find((p) => !before.some((b) => b.Id === p.Id));
     showToast(
@@ -151,17 +146,6 @@ export function PresetPanel({
     await write(() => presetsApi!({ presetId: preset.Id }).delete(), "Falha ao apagar a posição");
   };
 
-  const restartFrigate = async () => {
-    const ok = await confirm({
-      title: "Reiniciar o Frigate",
-      message: "O Frigate reinicia para ler as posições novas: todas as câmeras param de gravar e detectar por uns 30 segundos. Continuar?",
-    });
-    if (!ok) return;
-    const { error } = await getFrigateEdenClient().api.frigate.restart.post();
-    if (error) return showToast("Falha ao reiniciar o Frigate", "error");
-    setChanged(false);
-    showToast("Frigate reiniciando; volta em uns 30 segundos", "success");
-  };
 
   return (
     <div className="flex flex-col gap-2">
@@ -286,17 +270,6 @@ export function PresetPanel({
             Salvar aqui
           </Button>
         </form>
-      )}
-      {changed && (
-        <div className="
-          flex animate-fade-up items-center justify-between gap-2 rounded-lg
-          bg-gray-700/50 p-2 text-xs
-        ">
-          <span className="text-mist-300">O Frigate só vê as mudanças depois de reiniciar.</span>
-          <Button variant="secondary" onClick={restartFrigate}>
-            Atualizar no Frigate
-          </Button>
-        </div>
       )}
     </div>
   );

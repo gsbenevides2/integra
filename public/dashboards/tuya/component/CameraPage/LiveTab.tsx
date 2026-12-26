@@ -14,7 +14,6 @@ import {
   SpeakerXMarkIcon,
 } from "@heroicons/react/24/outline";
 
-import { getFrigateEdenClient } from "../../client";
 import type { CameraState } from ".";
 import { getCamerasEdenClient } from "./device/client";
 import { LiveVideo } from "./LiveVideo";
@@ -36,15 +35,14 @@ const PAD = [
 const LAST_EVENTS = 12;
 const REFRESH_MS = 30_000;
 
-interface FrigateEvent {
-  id: string;
-  label: string;
-  start_time: number;
-  has_clip: boolean;
+/** Um movimento do catálogo nativo (mesma fonte da EventsTab) — sem rótulo, sem detecção de objeto. */
+interface CatalogEvent {
+  file: string;
+  begin: number;
 }
 
-const when = (event: FrigateEvent) =>
-  new Date(event.start_time * 1000).toLocaleString("pt-BR", {
+const when = (event: CatalogEvent) =>
+  new Date(event.begin * 1000).toLocaleString("pt-BR", {
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
@@ -63,8 +61,8 @@ export function LiveTab({
   // Bumping it remounts the <video>, reconnecting at the live edge (no buffered delay).
   const [syncKey, setSyncKey] = useState(0);
   const live = useRef<HTMLVideoElement>(null);
-  const [events, setEvents] = useState<FrigateEvent[]>([]);
-  const [playing, setPlaying] = useState<FrigateEvent | null>(null);
+  const [events, setEvents] = useState<CatalogEvent[]>([]);
+  const [playing, setPlaying] = useState<CatalogEvent | null>(null);
   // Linked to a device: PTZ goes straight to the camera (DVRIP), not through Frigate/ONVIF.
   const [deviceId, setDeviceId] = useState<string | null>(null);
 
@@ -82,22 +80,25 @@ export function LiveTab({
   }, [muted, playing, syncKey]);
 
   useEffect(() => {
+    if (!deviceId) return;
     const load = () =>
-      fetch(`/api/frigate/cameras/${name}/events?limit=${LAST_EVENTS}`)
-        .then((res) => (res.ok ? (res.json() as Promise<FrigateEvent[]>) : []))
+      fetch(`/api/cameras/devices/${deviceId}/events?limit=${LAST_EVENTS}`)
+        .then((res) => (res.ok ? (res.json() as Promise<CatalogEvent[]>) : []))
         .then(setEvents);
     load();
     const interval = setInterval(load, REFRESH_MS);
     return () => clearInterval(interval);
-  }, [name]);
+  }, [deviceId]);
 
-  const send = (command: string) =>
-    (deviceId
-      ? getCamerasEdenClient().api.cameras.devices({ id: deviceId }).ptz.post({ command: command as PtzCommand })
-      : getFrigateEdenClient().api.frigate.cameras({ name }).ptz.post({ command })
-    ).then(({ error }) => {
-      if (error) showToast("Falha ao enviar comando PTZ", "error");
-    });
+  const send = (command: string) => {
+    if (!deviceId) return Promise.resolve();
+    return getCamerasEdenClient()
+      .api.cameras.devices({ id: deviceId })
+      .ptz.post({ command: command as PtzCommand })
+      .then(({ error }) => {
+        if (error) showToast("Falha ao enviar comando PTZ", "error");
+      });
+  };
 
   // A camera without presets (or an offline one) still has to render: reading
   // `ptz.presets.length` straight from the API threw and blanked the dashboard.
@@ -121,9 +122,9 @@ export function LiveTab({
       >
         {playing ? (
           <video
-            key={playing.id}
-            src={`/api/frigate/cameras/${name}/events/${playing.id}/clip.mp4`}
-            aria-label={`Evento ${playing.label}`}
+            key={playing.file}
+            src={`/api/cameras/devices/${deviceId}/recordings/clip.mp4?file=${encodeURIComponent(playing.file)}`}
+            aria-label="Movimento"
             controls
             autoPlay
             playsInline
@@ -133,8 +134,8 @@ export function LiveTab({
           <LiveVideo
             key={syncKey}
             videoRef={live}
-            src={deviceId ? `/api/cameras/devices/${deviceId}/stream` : `/api/frigate/cameras/${name}/stream?audio=1`}
-            poster={deviceId ? `/api/cameras/devices/${deviceId}/snapshot.jpg` : `/api/frigate/cameras/${name}/latest.jpg`}
+            src={`/api/cameras/devices/${deviceId}/stream`}
+            poster={`/api/cameras/devices/${deviceId}/snapshot.jpg`}
             aria-label={name}
             autoPlay
             muted
@@ -254,22 +255,20 @@ export function LiveTab({
               flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1
             ">
               {events.map((event) => (
-                <li key={event.id} className="min-w-0">
+                <li key={event.file} className="min-w-0">
                   <button
                     type="button"
-                    disabled={!event.has_clip}
                     onClick={() => setPlaying(event)}
                     className={`
                       flex w-full cursor-pointer items-center gap-2
                       overflow-hidden rounded-lg bg-gray-900 p-2 text-left
                       text-xs
-                      disabled:cursor-not-allowed disabled:opacity-60
-                      ${playing?.id === event.id ? "ring-2 ring-blue-500" : ""}
+                      ${playing?.file === event.file ? "ring-2 ring-blue-500" : ""}
                     `}
                   >
                     <img
-                      src={`/api/frigate/cameras/${name}/events/${event.id}/thumbnail.jpg`}
-                      alt={event.label}
+                      src={`/api/cameras/devices/${deviceId}/recordings/thumbnail.jpg?file=${encodeURIComponent(event.file)}`}
+                      alt="Movimento"
                       loading="lazy"
                       className="
                         aspect-video w-20 shrink-0 rounded-sm object-cover
@@ -280,7 +279,7 @@ export function LiveTab({
                         truncate
                         first-letter:uppercase
                       ">
-                        {event.label}
+                        Movimento
                       </span>
                       <span className="text-mist-400">{when(event)}</span>
                     </span>

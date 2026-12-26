@@ -18,7 +18,6 @@ let linked: unknown = { id: "c1", name: "Câmera Frente" };
 let list: unknown = LIST;
 let saved: unknown = [...LIST, { Id: 2, PresetName: "Garagem" }];
 let write: unknown = { ok: true };
-let restart: unknown = { ok: true };
 let thumb: unknown = { ok: true };
 const calls = useApi({
   "GET /api/cameras/devices/by-frigate/:name": () => (typeof linked === "function" ? (linked as () => unknown)() : linked),
@@ -28,7 +27,6 @@ const calls = useApi({
   "POST /api/cameras/devices/:id/presets/:presetId/thumbnail": () => thumb,
   "PUT /api/cameras/devices/:id/presets/:presetId": () => write,
   "DELETE /api/cameras/devices/:id/presets/:presetId": () => write,
-  "POST /api/frigate/restart": () => restart,
 });
 
 afterEach(() => {
@@ -37,7 +35,6 @@ afterEach(() => {
   list = LIST;
   saved = [...LIST, { Id: 2, PresetName: "Garagem" }];
   write = { ok: true };
-  restart = { ok: true };
   thumb = { ok: true };
 });
 
@@ -177,26 +174,12 @@ test("renames in place: Enter saves, Escape or an unchanged name cancels, a fail
   expect(writes("/presets/1").at(-1)).toMatchObject({ method: "PUT", body: { name: "Rua" } });
 });
 
-test("deletes after asking, then offers to restart Frigate", async () => {
+test("deletes after asking", async () => {
   await render();
-  expect(screen.queryByText("Atualizar no Frigate")).toBeNull();
   fireEvent.click(screen.getByLabelText("Apagar Portão"));
   fireEvent.click(await screen.findByText("Cancelar"));
   expect(writes("/presets/3")).toHaveLength(0);
   fireEvent.click(screen.getByLabelText("Apagar Portão"));
   fireEvent.click(await screen.findByText("Confirmar"));
   await waitFor(() => expect(writes("/presets/3").map((c) => c.method)).toEqual(["DELETE"]));
-
-  fireEvent.click(await screen.findByText("Atualizar no Frigate"));
-  fireEvent.click(await screen.findByText("Cancelar"));
-  expect(writes("/restart")).toHaveLength(0);
-  restart = fail(502);
-  fireEvent.click(screen.getByText("Atualizar no Frigate"));
-  fireEvent.click(await screen.findByText("Confirmar"));
-  await screen.findByText("Falha ao reiniciar o Frigate");
-  restart = { ok: true };
-  fireEvent.click(screen.getByText("Atualizar no Frigate"));
-  fireEvent.click(await screen.findByText("Confirmar"));
-  await screen.findByText("Frigate reiniciando; volta em uns 30 segundos");
-  expect(screen.queryByText("Atualizar no Frigate")).toBeNull();
 });

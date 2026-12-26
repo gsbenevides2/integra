@@ -3,10 +3,10 @@ import React, { useEffect, useState } from "react";
 import { IconButton } from "@public/components/IconButton";
 import { SegmentedControl } from "@public/components/SegmentedControl";
 
-import { ArrowLeftIcon, ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
+import { ArrowLeftIcon } from "@heroicons/react/24/outline";
 
-import { getFrigateEdenClient } from "../../client";
 import { ControlsTab } from "./ControlsTab";
+import { getCamerasEdenClient } from "./device/client";
 import { DeviceTab } from "./device/DeviceTab";
 import { EventsTab } from "./EventsTab";
 import { HistoryTab } from "./HistoryTab";
@@ -24,7 +24,6 @@ type Tab = (typeof TABS)[number][0];
 
 export interface CameraState {
   ptz: { features: string[]; presets: string[] } | null;
-  features: Record<string, boolean>;
 }
 
 export function CameraPage({
@@ -37,38 +36,27 @@ export function CameraPage({
   const [tab, setTab] = useState<Tab>("live");
   const [state, setState] = useState<CameraState | null>(null);
 
+  // PTZ aqui é DVRIP puro (sem ONVIF do Frigate): toda câmera ligada a um
+  // dispositivo nativo tem PTZ. As posições de fato vêm do PresetPanel, que
+  // já busca direto no dispositivo.
   useEffect(() => {
-    getFrigateEdenClient()
-      .api.frigate.cameras({ name })
-      .state.get()
-      .then(({ data }) => {
-        if (data) setState(data as CameraState);
-      });
+    getCamerasEdenClient()
+      .api.cameras.devices["by-frigate"]({ name })
+      .get()
+      .then(({ data }) => setState({ ptz: data ? { features: [], presets: [] } : null }))
+      .catch(() => setState({ ptz: null }));
   }, [name]);
 
   return (
     <div className="flex animate-fade-in flex-col gap-4 p-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <IconButton onClick={onBack} aria-label="Voltar">
-            <ArrowLeftIcon className="size-5" />
-          </IconButton>
-          <h1 className="
-            text-xl
-            first-letter:uppercase
-          ">{name}</h1>
-        </div>
-        <a
-          href={`/api/frigate/cameras/${name}/goToFrigate`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="
-            flex items-center gap-1 text-sm text-mist-400
-            hover:text-mist-300
-          "
-        >
-          Frigate <ArrowTopRightOnSquareIcon className="size-4" />
-        </a>
+      <div className="flex items-center gap-2">
+        <IconButton onClick={onBack} aria-label="Voltar">
+          <ArrowLeftIcon className="size-5" />
+        </IconButton>
+        <h1 className="
+          text-xl
+          first-letter:uppercase
+        ">{name}</h1>
       </div>
       <SegmentedControl
         options={TABS}
@@ -85,7 +73,7 @@ export function CameraPage({
         {tab === "live" && <LiveTab name={name} ptz={state?.ptz ?? null} />}
         {tab === "events" && <EventsTab name={name} />}
         {tab === "history" && <HistoryTab name={name} />}
-        {tab === "controls" && <ControlsTab name={name} state={state} />}
+        {tab === "controls" && <ControlsTab />}
         {tab === "device" && <DeviceTab name={name} />}
       </div>
     </div>
