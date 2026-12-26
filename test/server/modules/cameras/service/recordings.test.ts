@@ -1,4 +1,3 @@
-import { CameraDeviceService } from "@server/modules/cameras/service/devices";
 import {
   KEEP_RECORDINGS,
   prepareRecording,
@@ -9,7 +8,14 @@ import {
   toMp4,
 } from "@server/modules/cameras/service/recordings";
 
-import { afterAll, expect, spyOn, test } from "bun:test";
+import { afterAll, expect, mock, spyOn, test } from "bun:test";
+
+// A static import of devices.ts here would resolve (and bind its "@server/db")
+// before any file's own mock.module("@server/db", ...) runs — it's the first
+// thing evaluated in the whole test process. Dynamic + mocked, same as the
+// other cameras test files, to not win that race with an unmocked @server/db.
+mock.module("@server/db", () => ({ db: {} }));
+const { CameraDeviceService } = await import("@server/modules/cameras/service/devices");
 
 const frame = (type: number, header: number[], payload: number[]) => [0, 0, 1, type, ...header, ...payload];
 const u32 = (n: number) => [n & 0xff, (n >> 8) & 0xff, 0, 0];
