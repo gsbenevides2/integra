@@ -12,6 +12,7 @@ const {
   applyCameraSettings,
   captureThumbnail,
   changePreset,
+  continuousPtz,
   formatStorage,
   gotoPreset,
   listPresets,
@@ -193,6 +194,13 @@ test("listRecordings pages through the day until nothing new comes back", async 
   expect((await listRecordings("c1", "2026-12-13"))!.length).toBe(400);
 });
 
+test("listRecordings treats Ret 119 (no file found) as an empty day, not an error", async () => {
+  onCommand = () => {
+    throw new DvripError("OPFileQuery: Ret 119", 119);
+  };
+  expect(await listRecordings("c1", "2026-12-26")).toEqual([]);
+});
+
 test("changePreset stores a thumbnail of a saved preset and drops it with the preset", async () => {
   fake.queue([{ frigate: "frente" }]);
   await changePreset("c1", { action: "save", name: "Garagem" });
@@ -222,6 +230,16 @@ test("listPresets adds when each thumbnail was taken; gotoPreset sends GotoPrese
 
   expect(await gotoPreset("c1", 3)).toEqual({ ok: true });
   expect(commands.at(-1)!.body).toMatchObject({ Command: "GotoPreset", Parameter: { Preset: 3 } });
+});
+
+test("continuousPtz starts a single direction and STOP stops every axis", async () => {
+  expect(await continuousPtz("c1", "MOVE_LEFT")).toEqual({ ok: true });
+  expect(commands.at(-1)!.body).toMatchObject({ Command: "DirectionLeft", Parameter: { Pattern: "Start" } });
+
+  commands = [];
+  expect(await continuousPtz("c1", "STOP")).toEqual({ ok: true });
+  expect(commands.map((c) => c.body.Command)).toEqual(["DirectionUp", "DirectionDown", "DirectionLeft", "DirectionRight", "ZoomTile", "ZoomWide"]);
+  expect(commands.every((c) => c.body.Parameter.Pattern === "Stop")).toBe(true);
 });
 
 test("captureThumbnail and presetThumbnail", async () => {

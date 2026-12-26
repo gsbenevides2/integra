@@ -159,6 +159,14 @@ test("preset list, goto, thumbnails and recording download", async () => {
   for (const m of [list, goto, capture, thumb]) m.mockRestore();
 });
 
+test("continuous PTZ route delegates to the DVRIP service", async () => {
+  const ptz = spyOn(Settings, "continuousPtz").mockResolvedValue({ ok: true });
+  expect(await (await call("POST", "/api/cameras/devices/c1/ptz", { command: "MOVE_LEFT" })).json()).toEqual({ ok: true });
+  expect(ptz.mock.calls[0]).toEqual(["c1", "MOVE_LEFT"]);
+  expect((await call("POST", "/api/cameras/devices/c1/ptz", { command: "SIDEWAYS" })).status).toBe(422);
+  ptz.mockRestore();
+});
+
 test("recording jobs: prepare, poll and fetch the MP4", async () => {
   const Rec = await import("@server/modules/cameras/service/recordings");
   const prepare = spyOn(Rec, "prepareRecording").mockReturnValue({ status: "queued", received: 0, total: 1024 });

@@ -44,6 +44,8 @@ const MSG_NAMES = Object.fromEntries(Object.entries(MSG).map(([name, id]) => [id
 // 603/604: saved, takes full effect after an app restart / reboot
 export const RET_OK = new Set([100, 515, 603, 604]);
 export const RET_WRONG_PASSWORD = 203;
+/** OPFileQuery's answer when the time range has no recordings — not an error. */
+export const RET_NO_FILE = 119;
 
 /** Thrown when the camera answers with a non-OK `Ret`. */
 export class DvripError extends Error {

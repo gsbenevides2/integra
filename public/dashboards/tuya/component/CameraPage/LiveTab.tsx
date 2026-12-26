@@ -16,8 +16,12 @@ import {
 
 import { getFrigateEdenClient } from "../../client";
 import type { CameraState } from ".";
+import { getCamerasEdenClient } from "./device/client";
 import { LiveVideo } from "./LiveVideo";
 import { PresetPanel } from "./PresetPanel";
+
+/** The DVRIP-native PTZ vocabulary (server/modules/cameras/model.ts's ptzBody); "preset_*" is Frigate-only and never reaches it. */
+type PtzCommand = "MOVE_UP" | "MOVE_DOWN" | "MOVE_LEFT" | "MOVE_RIGHT" | "ZOOM_IN" | "ZOOM_OUT" | "STOP";
 
 /** [command, icon, label, grid cell]: a D-pad on the left, zoom on the right. */
 const PAD = [
@@ -61,6 +65,16 @@ export function LiveTab({
   const live = useRef<HTMLVideoElement>(null);
   const [events, setEvents] = useState<FrigateEvent[]>([]);
   const [playing, setPlaying] = useState<FrigateEvent | null>(null);
+  // Linked to a device: PTZ goes straight to the camera (DVRIP), not through Frigate/ONVIF.
+  const [deviceId, setDeviceId] = useState<string | null>(null);
+
+  useEffect(() => {
+    getCamerasEdenClient()
+      .api.cameras.devices["by-frigate"]({ name })
+      .get()
+      .then(({ data }) => setDeviceId(data?.id ?? null))
+      .catch(() => setDeviceId(null));
+  }, [name]);
 
   // React only writes `muted` as an attribute, so unmuting after mount never reached the element.
   useEffect(() => {
@@ -78,12 +92,12 @@ export function LiveTab({
   }, [name]);
 
   const send = (command: string) =>
-    getFrigateEdenClient()
-      .api.frigate.cameras({ name })
-      .ptz.post({ command })
-      .then(({ error }) => {
-        if (error) showToast("Falha ao enviar comando PTZ", "error");
-      });
+    (deviceId
+      ? getCamerasEdenClient().api.cameras.devices({ id: deviceId }).ptz.post({ command: command as PtzCommand })
+      : getFrigateEdenClient().api.frigate.cameras({ name }).ptz.post({ command })
+    ).then(({ error }) => {
+      if (error) showToast("Falha ao enviar comando PTZ", "error");
+    });
 
   // A camera without presets (or an offline one) still has to render: reading
   // `ptz.presets.length` straight from the API threw and blanked the dashboard.

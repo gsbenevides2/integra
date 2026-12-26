@@ -12,6 +12,7 @@ import {
   formatBody,
   networkSettingsBody,
   presetBody,
+  ptzBody,
   recordingFileQuery,
   recordingPrepareBody,
   recordingsQuery,
@@ -23,6 +24,7 @@ import {
   applyCameraSettings,
   captureThumbnail,
   changePreset,
+  continuousPtz,
   formatStorage,
   gotoPreset,
   listPresets,
@@ -173,6 +175,17 @@ export const camerasRoutes = new Elysia({
       detail: {
         summary: "Go to PTZ preset",
         description: "Moves the camera to a preset (OPPTZControl GotoPreset).",
+      },
+    },
+  )
+  .post(
+    "/devices/:id/ptz",
+    ({ params, body }) => cameraCall(continuousPtz(params.id, body.command)),
+    {
+      body: ptzBody,
+      detail: {
+        summary: "Continuous PTZ",
+        description: "WRITES to the camera: moves, zooms or stops it (OPPTZControl Direction*/ZoomTile/ZoomWide, DVRIP-native, no Frigate/ONVIF).",
       },
     },
   )

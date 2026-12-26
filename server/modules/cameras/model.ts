@@ -82,6 +82,13 @@ export const presetBody = z.object({
   name: z.string().trim().min(1).max(32).meta({ title: "Preset name", example: "Portão" }),
 });
 
+export const ptzBody = z.object({
+  command: z.enum(["MOVE_UP", "MOVE_DOWN", "MOVE_LEFT", "MOVE_RIGHT", "ZOOM_IN", "ZOOM_OUT", "STOP"]).meta({
+    title: "PTZ command",
+    description: "Same vocabulary Frigate's ONVIF PTZ used: a MOVE_/ZOOM_ verb starts moving, STOP stops every axis.",
+  }),
+});
+
 export const recordingsQuery = z.object({
   date: z.iso.date().meta({ title: "Day", example: "2026-12-13" }),
 });

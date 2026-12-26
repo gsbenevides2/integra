@@ -6,7 +6,7 @@ import { and, eq } from "drizzle-orm";
 
 import type { CameraSettingsInput } from "../model";
 import { CameraDeviceService, configPatcher } from "./devices";
-import { type DvripClient, DvripError, MSG } from "./dvrip";
+import { type DvripClient, DvripError, MSG, RET_NO_FILE } from "./dvrip";
 
 /** Camera.Param DayNightColor; other values (3+) are firmware-specific modes set by the iCSee app. */
 export const DAY_NIGHT = { color: "0x00000000", auto: "0x00000001", bw: "0x00000002" } as const;
@@ -179,6 +179,41 @@ export async function gotoPreset(id: string, presetId: number, now = Date.now())
   });
 }
 
+/** Same vocabulary the frontend already sends for Frigate's ONVIF-backed continuous PTZ. */
+export type ContinuousPtzCommand = "MOVE_UP" | "MOVE_DOWN" | "MOVE_LEFT" | "MOVE_RIGHT" | "ZOOM_IN" | "ZOOM_OUT" | "STOP";
+
+const DIRECTION_COMMANDS = {
+  MOVE_UP: "DirectionUp",
+  MOVE_DOWN: "DirectionDown",
+  MOVE_LEFT: "DirectionLeft",
+  MOVE_RIGHT: "DirectionRight",
+  ZOOM_IN: "ZoomTile",
+  ZOOM_OUT: "ZoomWide",
+} as const;
+
+const directionPtz = (client: DvripClient, command: string, pattern: "Start" | "Stop") =>
+  client.command(MSG.PTZ, "OPPTZControl", {
+    Command: command,
+    Parameter: { AUX: { Number: 0, Status: "On" }, Channel: 0, MenuOpts: "Enter", Pattern: pattern, Preset: -1, Step: 5, Tour: 0 },
+  });
+
+/**
+ * WRITES to the camera: starts a continuous pan/tilt/zoom move, or stops it.
+ * The UI holds a direction button down (start) and releases it (STOP); since a
+ * STOP doesn't say which direction was moving, it stops every axis — a Stop on
+ * an idle one is a no-op for the camera. Only called from an explicit user action.
+ */
+export async function continuousPtz(id: string, command: ContinuousPtzCommand, now = Date.now()) {
+  return CameraDeviceService.session(id, "cameras.ptz.move", now, async (client) => {
+    if (command === "STOP") {
+      for (const dir of Object.values(DIRECTION_COMMANDS)) await directionPtz(client, dir, "Stop");
+    } else {
+      await directionPtz(client, DIRECTION_COMMANDS[command], "Start");
+    }
+    return { ok: true };
+  });
+}
+
 const THUMBNAIL_HEIGHT = 180;
 
 /** Stores Frigate's current frame of the camera as the preset's thumbnail (the camera must be at the preset). */
@@ -262,14 +297,20 @@ export async function listRecordings(id: string, date: string, now = Date.now())
     const recordings: Recording[] = [];
     let from = `${date} 00:00:00`;
     while (recordings.length < MAX_RECORDINGS) {
-      const reply = await client.command(MSG.FILE_QUERY, "OPFileQuery", {
-        BeginTime: from,
-        EndTime: `${date} 23:59:59`,
-        Channel: 0,
-        DriverTypeMask: "0x0000FFFF",
-        Event: "*",
-        Type: "h264",
-      });
+      let reply;
+      try {
+        reply = await client.command(MSG.FILE_QUERY, "OPFileQuery", {
+          BeginTime: from,
+          EndTime: `${date} 23:59:59`,
+          Channel: 0,
+          DriverTypeMask: "0x0000FFFF",
+          Event: "*",
+          Type: "h264",
+        });
+      } catch (error) {
+        if (error instanceof DvripError && error.ret === RET_NO_FILE) break;
+        throw error;
+      }
       const page = ((reply.OPFileQuery as { BeginTime: string; EndTime: string; FileLength: string; FileName: string }[] | undefined) ?? []).filter(
         (f) => f.BeginTime >= from && !recordings.some((r) => r.begin === f.BeginTime),
       );
