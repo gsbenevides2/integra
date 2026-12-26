@@ -7,8 +7,7 @@ import {
 
 export interface MotionBucket {
   start_time: number;
-  /** 0-100, relative to the peak of its hour (Frigate normalizes it). */
-  motion: number;
+  end_time: number;
 }
 
 export interface ReviewSegment {
@@ -30,8 +29,8 @@ const TICK_SECONDS: Record<number, number> = {
   30: 1800,
   60: 3600,
 };
-/** Width of each motion bucket, the `scale` the motion is fetched with. */
-export const MOTION_SCALE = 30;
+/** Seconds an arrow-key press moves the playhead. */
+const SEEK_STEP_SECONDS = 30;
 
 const clock = (time: number) =>
   new Date(time * 1000).toLocaleTimeString("pt-BR");
@@ -140,8 +139,8 @@ export function Timeline({
         aria-valuetext={current === null ? undefined : clock(current)}
         onKeyDown={(e) => {
           const steps: Record<string, number> = {
-            ArrowUp: MOTION_SCALE,
-            ArrowDown: -MOTION_SCALE,
+            ArrowUp: SEEK_STEP_SECONDS,
+            ArrowDown: -SEEK_STEP_SECONDS,
           };
           const step = steps[e.key];
           if (!step) return;
@@ -227,14 +226,11 @@ export function Timeline({
               aria-hidden
               className="absolute right-1 left-11 flex justify-center"
               style={{
-                top: y(Math.min(end, bucket.start_time + MOTION_SCALE)),
-                height: Math.max(1, MOTION_SCALE / perPx - 0.5),
+                top: y(Math.min(end, bucket.end_time)),
+                height: Math.max(1, (bucket.end_time - bucket.start_time) / perPx - 0.5),
               }}
             >
-              <span
-                className="h-full rounded-full bg-amber-400"
-                style={{ width: `${Math.max(8, bucket.motion)}%` }}
-              />
+              <span className="size-full rounded-full bg-amber-400" />
             </span>
           ))}
           {playhead !== null && (

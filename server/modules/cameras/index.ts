@@ -9,15 +9,29 @@ import {
   cameraSettingsBody,
   cameraUserBody,
   cameraUserUpdateBody,
+  eventsQuery,
   formatBody,
+  motionQuery,
   networkSettingsBody,
   presetBody,
   ptzBody,
+  recordingAfterQuery,
+  recordingAtQuery,
   recordingFileQuery,
   recordingPrepareBody,
   recordingsQuery,
+  recordingsSummaryQuery,
 } from "./model";
 import { CameraDeviceService } from "./service/devices";
+import {
+  listEvents,
+  motionBuckets,
+  nextRecording,
+  recordingAt,
+  recordingPath as catalogRecordingPath,
+  recordingsSummary,
+  recordingThumbnail,
+} from "./service/events";
 import { cameraLiveStream, cameraSnapshot } from "./service/live";
 import { scanCameras } from "./service/network";
 import { prepareRecording, recordingJob, recordingPath, serveFile } from "./service/recordings";
@@ -307,6 +321,93 @@ export const camerasRoutes = new Elysia({
         summary: "List SD recordings",
         description:
           "Recordings on the camera's SD card for one day (begin, end, size in KiB).",
+      },
+    },
+  )
+  .get(
+    "/devices/:id/recordings/summary",
+    ({ params, query }) => recordingsSummary(params.id, query.timezone),
+    {
+      query: recordingsSummaryQuery,
+      detail: {
+        summary: "Catalog Recordings Summary",
+        description: "Every local day (and hour) with a mirrored recording, newest day first. Replaces Frigate's recordings/summary.",
+      },
+    },
+  )
+  .get(
+    "/devices/:id/motion",
+    ({ params, query }) => motionBuckets(params.id, query.after, query.before),
+    {
+      query: motionQuery,
+      detail: {
+        summary: "Catalog Motion Activity",
+        description: "hasMotion recordings overlapping the range, at their real length (no fixed bucket size). Replaces Frigate's motion activity.",
+      },
+    },
+  )
+  .get(
+    "/devices/:id/events",
+    ({ params, query }) => listEvents(params.id, query),
+    {
+      query: eventsQuery,
+      detail: {
+        summary: "Catalog Events",
+        description: "hasMotion recordings, newest first — our events, since there is no object detection. Replaces Frigate's events.",
+      },
+    },
+  )
+  .get(
+    "/devices/:id/recordings/at",
+    async ({ params, query }) => (await recordingAt(params.id, query.time)) ?? status(404, { error: "Sem gravação nesse instante" }),
+    {
+      query: recordingAtQuery,
+      detail: {
+        summary: "Recording At",
+        description: "The mirrored recording (any kind) covering an instant, for the history player.",
+      },
+    },
+  )
+  .get(
+    "/devices/:id/recordings/next",
+    async ({ params, query }) => (await nextRecording(params.id, query.after)) ?? status(404, { error: "Sem próxima gravação" }),
+    {
+      query: recordingAfterQuery,
+      detail: {
+        summary: "Next Recording",
+        description: "The next mirrored recording (any kind) after an instant, chaining playback across gaps.",
+      },
+    },
+  )
+  .get(
+    "/devices/:id/recordings/clip.mp4",
+    async ({ params, query, request }) => {
+      const path = await catalogRecordingPath(params.id, query.file);
+      if (!path) return status(404, { error: "Gravação não encontrada" });
+      return serveFile(path, request.headers.get("range"), { "content-type": "video/mp4" });
+    },
+    {
+      query: recordingFileQuery,
+      detail: {
+        summary: "Catalog Recording MP4",
+        description: "A mirrored recording as MP4, with Range support. Replaces Frigate's events clip.mp4.",
+      },
+    },
+  )
+  .get(
+    "/devices/:id/recordings/thumbnail.jpg",
+    async ({ params, query }) => {
+      const path = await catalogRecordingPath(params.id, query.file);
+      if (!path) return status(404, { error: "Gravação não encontrada" });
+      const jpeg = await recordingThumbnail(path).catch(() => null);
+      if (!jpeg) return status(502, { error: "Falha ao gerar miniatura" });
+      return new Response(new Uint8Array(jpeg), { headers: { "content-type": "image/jpeg" } });
+    },
+    {
+      query: recordingFileQuery,
+      detail: {
+        summary: "Catalog Recording Thumbnail",
+        description: "A single frame of a mirrored recording, for the events grid. Replaces Frigate's events thumbnail.jpg.",
       },
     },
   )

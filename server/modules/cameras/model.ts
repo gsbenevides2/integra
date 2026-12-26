@@ -107,6 +107,29 @@ export const recordingPrepareBody = recordingFileQuery.extend({
   size: z.number().int().positive().meta({ title: "Size (KiB)", description: "From the recordings list; drives the progress bar." }),
 });
 
+export const recordingsSummaryQuery = z.object({
+  timezone: z.string().regex(/^[\w/+-]+$/).meta({ title: "IANA timezone", example: "America/Sao_Paulo" }),
+});
+
+export const motionQuery = z.object({
+  after: z.coerce.number().meta({ title: "After (unix seconds)" }),
+  before: z.coerce.number().meta({ title: "Before (unix seconds)" }),
+});
+
+export const eventsQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+  before: z.coerce.number().optional(),
+  after: z.coerce.number().optional(),
+});
+
+export const recordingAtQuery = z.object({
+  time: z.coerce.number().meta({ title: "Instant (unix seconds)" }),
+});
+
+export const recordingAfterQuery = z.object({
+  after: z.coerce.number().meta({ title: "After (unix seconds)" }),
+});
+
 export const formatBody = z.object({
   confirm: z.literal("FORMATAR").meta({ title: "Confirmation", description: 'Must be "FORMATAR".' }),
 });

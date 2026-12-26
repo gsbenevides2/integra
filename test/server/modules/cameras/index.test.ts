@@ -232,3 +232,71 @@ test("recording jobs: prepare, poll and fetch the MP4", async () => {
   expect((await call("GET", `/api/cameras/devices/c1/recordings/file.mp4?file=${file}`)).status).toBe(404);
   for (const m of [prepare, job, where]) m.mockRestore();
 });
+
+test("catalog summary, motion and events routes delegate to the service", async () => {
+  const Events = await import("@server/modules/cameras/service/events");
+  const summary = spyOn(Events, "recordingsSummary").mockResolvedValue([{ day: "2020-01-05", hours: ["10"] }]);
+  expect(await (await call("GET", "/api/cameras/devices/c1/recordings/summary?timezone=America/Sao_Paulo")).json()).toEqual([
+    { day: "2020-01-05", hours: ["10"] },
+  ]);
+  expect(summary.mock.calls[0]).toEqual(["c1", "America/Sao_Paulo"]);
+  expect((await call("GET", "/api/cameras/devices/c1/recordings/summary")).status).toBe(422);
+  summary.mockRestore();
+
+  const motion = spyOn(Events, "motionBuckets").mockResolvedValue([{ start_time: 1, end_time: 2 }]);
+  expect(await (await call("GET", "/api/cameras/devices/c1/motion?after=1&before=2")).json()).toEqual([{ start_time: 1, end_time: 2 }]);
+  expect(motion.mock.calls[0]).toEqual(["c1", 1, 2]);
+  motion.mockRestore();
+
+  const events = spyOn(Events, "listEvents").mockResolvedValue([{ file: "a", begin: 1, end: 2 }]);
+  expect(await (await call("GET", "/api/cameras/devices/c1/events?limit=5&before=10")).json()).toEqual([{ file: "a", begin: 1, end: 2 }]);
+  expect(events.mock.calls[0]).toEqual(["c1", { limit: 5, before: 10 }]);
+  events.mockRestore();
+});
+
+test("recording-at and recording-next routes 404 when there is nothing there", async () => {
+  const Events = await import("@server/modules/cameras/service/events");
+  const at = spyOn(Events, "recordingAt").mockResolvedValue({ file: "a", begin: 1, end: 2 });
+  expect(await (await call("GET", "/api/cameras/devices/c1/recordings/at?time=1")).json()).toEqual({ file: "a", begin: 1, end: 2 });
+  at.mockResolvedValueOnce(null);
+  expect((await call("GET", "/api/cameras/devices/c1/recordings/at?time=1")).status).toBe(404);
+  at.mockRestore();
+
+  const next = spyOn(Events, "nextRecording").mockResolvedValue({ file: "b", begin: 3, end: 4 });
+  expect(await (await call("GET", "/api/cameras/devices/c1/recordings/next?after=2")).json()).toEqual({ file: "b", begin: 3, end: 4 });
+  next.mockResolvedValueOnce(null);
+  expect((await call("GET", "/api/cameras/devices/c1/recordings/next?after=2")).status).toBe(404);
+  next.mockRestore();
+});
+
+test("catalog clip.mp4 and thumbnail.jpg routes serve the mirrored recording, 404 unknown, 502 on a thumbnail failure", async () => {
+  const Events = await import("@server/modules/cameras/service/events");
+  const Rec = await import("@server/modules/cameras/service/recordings");
+  const path = `${process.env.TMPDIR ?? "/tmp"}/catalog-${crypto.randomUUID()}.mp4`;
+  await Bun.write(path, "0123456789");
+  const where = spyOn(Rec, "recordingPath").mockReturnValue(path);
+  const catalogPath = spyOn(Events, "recordingPath").mockResolvedValue(path);
+  const file = encodeURIComponent("/idea0/2026-12-13/001/00.34.49-00.35.01[M][@198d][0].h264");
+
+  const clip = await call("GET", `/api/cameras/devices/c1/recordings/clip.mp4?file=${file}`);
+  expect(clip.headers.get("content-type")).toBe("video/mp4");
+  expect(await clip.text()).toBe("0123456789");
+
+  catalogPath.mockResolvedValueOnce(null);
+  expect((await call("GET", `/api/cameras/devices/c1/recordings/clip.mp4?file=${file}`)).status).toBe(404);
+
+  const thumb = spyOn(Events, "recordingThumbnail").mockResolvedValue(new Uint8Array([0xff, 0xd8]));
+  const res = await call("GET", `/api/cameras/devices/c1/recordings/thumbnail.jpg?file=${file}`);
+  expect(res.headers.get("content-type")).toBe("image/jpeg");
+  expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([0xff, 0xd8]);
+
+  catalogPath.mockResolvedValueOnce(null);
+  expect((await call("GET", `/api/cameras/devices/c1/recordings/thumbnail.jpg?file=${file}`)).status).toBe(404);
+
+  thumb.mockRejectedValueOnce(new Error("ffmpeg failed"));
+  expect((await call("GET", `/api/cameras/devices/c1/recordings/thumbnail.jpg?file=${file}`)).status).toBe(502);
+
+  where.mockRestore();
+  catalogPath.mockRestore();
+  thumb.mockRestore();
+});

@@ -19,8 +19,8 @@ function setup(props: Partial<React.ComponentProps<typeof Timeline>> = {}) {
       start={START}
       end={END}
       motion={[
-        { start_time: START + 60, motion: 80 },
-        { start_time: END - 30, motion: 0 },
+        { start_time: START + 60, end_time: START + 90 },
+        { start_time: END - 30, end_time: END },
       ]}
       reviews={[
         { id: "a", start_time: START + 100, end_time: START + 200, severity: "alert", data: { objects: ["person", "car"] } },

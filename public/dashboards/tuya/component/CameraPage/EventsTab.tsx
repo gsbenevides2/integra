@@ -2,31 +2,20 @@ import React, { useEffect, useState } from "react";
 
 import { Button } from "@public/components/Button";
 import { Drawer } from "@public/components/Drawer";
-import { SegmentedControl } from "@public/components/SegmentedControl";
-import { Select } from "@public/components/Select";
 
-import {
-  ArrowDownTrayIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-} from "@heroicons/react/24/outline";
+import { ArrowDownTrayIcon, ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
 
 import { SpeedVideo } from "./SpeedVideo";
 
 const PAGE_SIZE = 30;
 
-interface FrigateEvent {
-  id: string;
-  label: string;
-  start_time: number;
-  end_time: number | null;
-  zones: string[];
-  has_clip: boolean;
-  has_snapshot: boolean;
+interface CatalogEvent {
+  file: string;
+  begin: number;
+  end: number;
 }
 
-const when = (seconds: number) =>
-  new Date(seconds * 1000).toLocaleString("pt-BR");
+const when = (seconds: number) => new Date(seconds * 1000).toLocaleString("pt-BR");
 
 function Detail({ term, value }: { term: string; value: string }) {
   return (
@@ -37,21 +26,32 @@ function Detail({ term, value }: { term: string; value: string }) {
   );
 }
 
+/**
+ * Motion clips straight from the camera's own catalog (`hasMotion` recordings,
+ * their real length): replaces Frigate's events. There is no object detection
+ * here, just the firmware's own motion flag — so no label filter, no zones.
+ */
 export function EventsTab({ name }: { name: string }) {
-  const [events, setEvents] = useState<FrigateEvent[]>([]);
+  const [deviceId, setDeviceId] = useState<string | null>(null);
+  const [events, setEvents] = useState<CatalogEvent[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [label, setLabel] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [view, setView] = useState<"clip" | "snapshot">("clip");
+  const [selectedFile, setSelectedFile] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch(`/api/cameras/devices/by-frigate/${name}`)
+      .then((res) => (res.ok ? (res.json() as Promise<{ id: string }>) : null))
+      .then((device) => setDeviceId(device?.id ?? null))
+      .catch(() => setDeviceId(null));
+  }, [name]);
 
   const load = (before?: number) => {
+    if (!deviceId) return Promise.resolve();
     setIsLoading(true);
     const query = new URLSearchParams({ limit: String(PAGE_SIZE) });
-    if (label) query.set("label", label);
     if (before) query.set("before", String(before));
-    return fetch(`/api/frigate/cameras/${name}/events?${query}`)
-      .then((res) => (res.ok ? (res.json() as Promise<FrigateEvent[]>) : []))
+    return fetch(`/api/cameras/devices/${deviceId}/events?${query}`)
+      .then((res) => (res.ok ? (res.json() as Promise<CatalogEvent[]>) : []))
       .then((page) => {
         setEvents((current) => (before ? [...current, ...page] : page));
         setHasMore(page.length === PAGE_SIZE);
@@ -59,46 +59,26 @@ export function EventsTab({ name }: { name: string }) {
       .finally(() => setIsLoading(false));
   };
 
-  // Labels come from what was already loaded, so the filter needs no extra call.
-  const [labels, setLabels] = useState<string[]>([]);
   useEffect(() => {
-    setLabels((current) => [
-      ...new Set([...current, ...events.map((event) => event.label)]),
-    ]);
-  }, [events]);
+    setSelectedFile(null);
+    setEvents([]);
+    if (deviceId) load();
+    else setIsLoading(false);
+  }, [deviceId]);
 
-  useEffect(() => {
-    setSelectedId(null);
-    load();
-  }, [name, label]);
-
-  const index = events.findIndex((event) => event.id === selectedId);
+  const index = events.findIndex((event) => event.file === selectedFile);
   const selected = events[index] ?? null;
-  const open = (event: FrigateEvent) => {
-    setSelectedId(event.id);
-    setView(event.has_clip ? "clip" : "snapshot");
-  };
   // The list is newest first, so "newer" is the previous index.
   const go = (step: number) => {
     const next = events[index + step];
-    if (next) open(next);
+    if (next) setSelectedFile(next.file);
   };
 
-  const media = (event: FrigateEvent, asset: string) =>
-    `/api/frigate/cameras/${name}/events/${event.id}/${asset}`;
+  const media = (event: CatalogEvent, asset: "thumbnail.jpg" | "clip.mp4") =>
+    `/api/cameras/devices/${deviceId}/recordings/${asset}?file=${encodeURIComponent(event.file)}`;
 
   return (
     <div className="flex flex-col gap-3">
-      {labels.length > 0 && (
-        <div className="w-56">
-          <Select
-            aria-label="Filtrar por tipo"
-            value={label}
-            onChange={setLabel}
-            options={[{ label: "Todos os tipos", value: "" }, ...labels.map((item) => ({ label: item, value: item }))]}
-          />
-        </div>
-      )}
       {!isLoading && events.length === 0 && (
         <p className="text-sm text-mist-400">Nenhum evento.</p>
       )}
@@ -109,9 +89,9 @@ export function EventsTab({ name }: { name: string }) {
       >
         {events.map((event) => (
           <button
-            key={event.id}
+            key={event.file}
             type="button"
-            onClick={() => open(event)}
+            onClick={() => setSelectedFile(event.file)}
             className={`
               flex cursor-pointer flex-col overflow-hidden rounded-lg
               bg-gray-800 text-left text-xs transition-transform
@@ -120,16 +100,14 @@ export function EventsTab({ name }: { name: string }) {
           >
             <img
               src={media(event, "thumbnail.jpg")}
-              alt={event.label}
+              alt="Movimento"
               loading="lazy"
               className="aspect-video w-full object-cover"
             />
             <span className="p-2">
-              {event.label}
+              Movimento
               <br />
-              <span className="text-mist-400">
-                {when(event.start_time)}
-              </span>
+              <span className="text-mist-400">{when(event.begin)}</span>
             </span>
           </button>
         ))}
@@ -138,7 +116,7 @@ export function EventsTab({ name }: { name: string }) {
         <Button
           variant="secondary"
           isLoading={isLoading}
-          onClick={() => load(events[events.length - 1]?.start_time)}
+          onClick={() => load(events[events.length - 1]?.begin)}
           className="self-center"
         >
           Carregar mais
@@ -146,67 +124,30 @@ export function EventsTab({ name }: { name: string }) {
       )}
       <Drawer
         isOpen={!!selected}
-        onClose={() => setSelectedId(null)}
+        onClose={() => setSelectedFile(null)}
         enableSwipeClose
         size="large"
-        title={selected ? `${selected.label} · ${when(selected.start_time)}` : ""}
+        title={selected ? `Movimento · ${when(selected.begin)}` : ""}
       >
         {selected && (
           <div className="flex flex-col gap-4">
             <div className="
               relative aspect-video overflow-hidden rounded-lg bg-gray-800
             ">
-              {view === "clip" && selected.has_clip ? (
-                <SpeedVideo
-                  key={selected.id}
-                  src={media(selected, "clip.mp4")}
-                  controls
-                  autoPlay
-                  playsInline
-                  className="size-full animate-fade-up object-contain"
-                />
-              ) : (
-                <img
-                  key={selected.id}
-                  src={media(
-                    selected,
-                    selected.has_snapshot ? "snapshot.jpg" : "thumbnail.jpg",
-                  )}
-                  alt={selected.label}
-                  className="size-full animate-fade-up object-contain"
-                />
-              )}
-            </div>
-            {selected.has_clip && selected.has_snapshot && (
-              <SegmentedControl
-                options={[
-                  ["clip", "Clipe"],
-                  ["snapshot", "Snapshot"],
-                ]}
-                value={view}
-                onChange={setView}
-                className="rounded-lg bg-gray-800 text-sm"
-                pillClassName="rounded-md bg-gray-950"
-                buttonClassName="px-3 py-1.5"
+              <SpeedVideo
+                key={selected.file}
+                src={media(selected, "clip.mp4")}
+                controls
+                autoPlay
+                playsInline
+                className="size-full animate-fade-up object-contain"
               />
-            )}
+            </div>
             <dl className="
               grid grid-cols-2 gap-3 rounded-lg bg-gray-800 p-3 text-sm
             ">
-              <Detail term="Tipo" value={selected.label} />
-              <Detail term="Início" value={when(selected.start_time)} />
-              <Detail
-                term="Duração"
-                value={
-                  selected.end_time
-                    ? `${Math.max(1, Math.round(selected.end_time - selected.start_time))} s`
-                    : "Em andamento"
-                }
-              />
-              <Detail
-                term="Zonas"
-                value={selected.zones.length ? selected.zones.join(", ") : "—"}
-              />
+              <Detail term="Início" value={when(selected.begin)} />
+              <Detail term="Duração" value={`${Math.max(1, selected.end - selected.begin)} s`} />
             </dl>
             <div className="flex items-center justify-between gap-2">
               <Button
@@ -217,19 +158,17 @@ export function EventsTab({ name }: { name: string }) {
               >
                 <ChevronLeftIcon className="size-4" /> Mais recente
               </Button>
-              {selected.has_clip && (
-                <a
-                  href={media(selected, "clip.mp4")}
-                  download={`${name}-${selected.id}.mp4`}
-                  aria-label="Baixar clipe"
-                  className="
-                    rounded-full p-2
-                    hover:bg-gray-800
-                  "
-                >
-                  <ArrowDownTrayIcon className="size-5" />
-                </a>
-              )}
+              <a
+                href={media(selected, "clip.mp4")}
+                download={`camera-${selected.file.split("/").at(-1)}.mp4`}
+                aria-label="Baixar clipe"
+                className="
+                  rounded-full p-2
+                  hover:bg-gray-800
+                "
+              >
+                <ArrowDownTrayIcon className="size-5" />
+              </a>
               <Button
                 variant="secondary"
                 disabled={index >= events.length - 1}
