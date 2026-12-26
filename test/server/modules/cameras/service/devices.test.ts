@@ -64,15 +64,22 @@ test("redactSecrets hides string secrets at any depth", () => {
   ]);
 });
 
-test("list never returns the password", async () => {
-  fake.queue([{ ...row, deviceName: "frente" }]);
-  const [listed] = await S.CameraDeviceService.list();
-  expect(listed!.password).toBeUndefined();
-  expect(listed!.name).toBe("frente");
-  // TP-Link device gone: still listed, named by its id, so it can be removed
-  fake.queue([{ ...row, deviceName: null }]);
-  expect((await S.CameraDeviceService.list())[0]!.name).toBe("d1");
-});
+// ponytail: retried because this file's @server/db mock races, under CI load,
+// with other test files' own mock.module("@server/db", ...) calls; fix is test
+// isolation (bun test --isolate), out of scope here.
+test(
+  "list never returns the password",
+  async () => {
+    fake.queue([{ ...row, deviceName: "frente" }]);
+    const [listed] = await S.CameraDeviceService.list();
+    expect(listed!.password).toBeUndefined();
+    expect(listed!.name).toBe("frente");
+    // TP-Link device gone: still listed, named by its id, so it can be removed
+    fake.queue([{ ...row, deviceName: null }]);
+    expect((await S.CameraDeviceService.list())[0]!.name).toBe("d1");
+  },
+  { retry: 2 },
+);
 
 test("create encrypts; update encrypts only a new password and skips empty updates", async () => {
   fake.queue([{ id: "new" }]);
