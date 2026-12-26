@@ -31,9 +31,6 @@ afterAll(() => {
   mock.module("@server/modules/cameras/service/dvrip", () => realDvrip);
 });
 beforeEach(() => {
-  // Re-asserted per test: another cameras test file's own mock.module("@server/db", ...)
-  // can interleave with this one's, racing for which fake backs the shared "@server/db".
-  mock.module("@server/db", () => ({ db: fake.db }));
   fake.reset();
 });
 
