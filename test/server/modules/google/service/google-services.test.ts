@@ -2,7 +2,8 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { afterAll } from "bun:test";
 import { google } from "googleapis";
 
-import { installDb, restoreDb } from "../../../../helpers/google-db";
+import { createGoogleDb } from "../../../../helpers/google-db";
+const { installDb, restoreDb } = createGoogleDb();
 installDb();
 import { chatJson } from "@server/modules/google/service/openrouter";
 

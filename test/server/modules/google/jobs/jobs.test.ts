@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 
-import { installDb, restoreDb } from "../../../../helpers/google-db";
+import { createGoogleDb } from "../../../../helpers/google-db";
+const { installDb, restoreDb } = createGoogleDb();
 installDb();
 
 const real = {

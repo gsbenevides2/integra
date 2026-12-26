@@ -1,10 +1,8 @@
 import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
-import {
-  fakeDbResults,
-  installFakeDb,
-  resetFakeDb,
-} from "../../../helpers/tuya-db";
+import { createTuyaDb } from "../../../helpers/tuya-db";
+
+const { fakeDbResults, installFakeDb, resetFakeDb } = createTuyaDb();
 
 process.env.FRIGATE_CLIENT_ID = "cid";
 process.env.FRIGATE_ENDPOINT = "http://frigate.local/";

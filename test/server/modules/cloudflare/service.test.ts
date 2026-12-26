@@ -1,11 +1,8 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 
-import {
-  fakeDbCalls,
-  fakeDbResults,
-  installFakeDb,
-  resetFakeDb,
-} from "../../../helpers/tuya-db";
+import { createTuyaDb } from "../../../helpers/tuya-db";
+
+const { fakeDbCalls, fakeDbResults, installFakeDb, resetFakeDb } = createTuyaDb();
 
 process.env.CLOUDFLARE_API_TOKEN = "tok";
 process.env.CLOUDFLARE_RULE_ID = "rule";

@@ -2,7 +2,8 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { afterAll } from "bun:test";
 
 import { installTestAuthz } from "../../../helpers/auth";
-import { installDb, restoreDb } from "../../../helpers/google-db";
+import { createGoogleDb } from "../../../helpers/google-db";
+const { installDb, restoreDb } = createGoogleDb();
 installDb();
 const restoreAuthz = await installTestAuthz();
 import { oauthCallbackQuery } from "@server/modules/google/model";

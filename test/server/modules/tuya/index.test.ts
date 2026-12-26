@@ -4,7 +4,9 @@ import { afterAll, afterEach, beforeAll, expect, spyOn, test } from "bun:test";
 
 import { installTestAuthz } from "../../../helpers/auth";
 import { setTuyaEnv } from "../../../helpers/tuya-cloud";
-import { installFakeDb } from "../../../helpers/tuya-db";
+import { createTuyaDb } from "../../../helpers/tuya-db";
+
+const { installFakeDb } = createTuyaDb();
 
 const restores: (() => void)[] = [];
 let routes: typeof import("@server/modules/tuya/index").tuyaRoutes;

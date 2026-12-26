@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { google } from "googleapis";
 
-import { installDb, restoreDb, state } from "../../../../helpers/google-db";
+import { createGoogleDb } from "../../../../helpers/google-db";
+const { installDb, restoreDb, state } = createGoogleDb();
 installDb();
 const ops = state.ops;
 const { GoogleAccountService } = await import("@server/modules/google/service/accounts");

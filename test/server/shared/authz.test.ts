@@ -1,11 +1,9 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { Elysia, t } from "elysia";
 
-import {
-  fakeDbResults,
-  installFakeDb,
-  resetFakeDb,
-} from "../../helpers/tuya-db";
+import { createTuyaDb } from "../../helpers/tuya-db";
+
+const { fakeDbResults, installFakeDb, resetFakeDb } = createTuyaDb();
 
 const restoreDb = await installFakeDb();
 const authz = await import("@server/shared/authz");

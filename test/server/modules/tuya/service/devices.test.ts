@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 
 import { mockTuyaFetch, setTuyaEnv } from "../../../../helpers/tuya-cloud";
-import { fakeDbResults, installFakeDb, resetFakeDb } from "../../../../helpers/tuya-db";
+import { createTuyaDb } from "../../../../helpers/tuya-db";
+
+const { fakeDbResults, installFakeDb, resetFakeDb } = createTuyaDb();
 
 let restoreDb: () => void;
 let restoreEnv: () => void;

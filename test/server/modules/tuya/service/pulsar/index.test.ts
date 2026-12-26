@@ -3,7 +3,9 @@ import { encrypt } from "@server/modules/tuya/service/pulsar/utils";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
 import { setTuyaEnv } from "../../../../../helpers/tuya-cloud";
-import { installFakeDb } from "../../../../../helpers/tuya-db";
+import { createTuyaDb } from "../../../../../helpers/tuya-db";
+
+const { installFakeDb } = createTuyaDb();
 import { FakeWebSocket, installFakeWs } from "../../../../../helpers/tuya-ws";
 
 const restores: (() => void)[] = [];
