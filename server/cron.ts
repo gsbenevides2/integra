@@ -180,7 +180,7 @@ const jobDefinitions: Array<{
   {
     name: "cameras.catalog",
     label: "Catalogar gravações das câmeras",
-    schedule: "*/5 * * * *",
+    schedule: "* * * * *",
     fn: () => catalogAllSegments(),
   },
   {

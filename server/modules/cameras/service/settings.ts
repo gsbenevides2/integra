@@ -191,27 +191,50 @@ const DIRECTION_COMMANDS = {
   ZOOM_OUT: "ZoomWide",
 } as const;
 
-const directionPtz = (client: DvripClient, command: string, pattern: "Start" | "Stop") =>
+/**
+ * Xiongmai tells start from stop by `Preset` alone (python-dvr's ptz_step):
+ * 65535 moves until told otherwise, -1 stops. `Pattern` is "SetBegin" for both.
+ */
+const directionPtz = (client: DvripClient, command: string, action: "start" | "stop") =>
   client.command(MSG.PTZ, "OPPTZControl", {
     Command: command,
-    Parameter: { AUX: { Number: 0, Status: "On" }, Channel: 0, MenuOpts: "Enter", Pattern: pattern, Preset: -1, Step: 5, Tour: 0 },
+    Parameter: {
+      AUX: { Number: 0, Status: "On" },
+      Channel: 0,
+      MenuOpts: "Enter",
+      POINT: { bottom: 0, left: 0, right: 0, top: 0 },
+      Pattern: "SetBegin",
+      Preset: action === "start" ? 65535 : -1,
+      Step: 5,
+      Tour: 0,
+    },
   });
+
+/** The last PTZ command sent to each camera. */
+const ptzQueues = new Map<string, Promise<unknown>>();
 
 /**
  * WRITES to the camera: starts a continuous pan/tilt/zoom move, or stops it.
  * The UI holds a direction button down (start) and releases it (STOP); since a
  * STOP doesn't say which direction was moving, it stops every axis — a Stop on
- * an idle one is a no-op for the camera. Only called from an explicit user action.
+ * an idle one is a no-op for the camera. Commands of one camera run in order: a
+ * STOP sent while the move is still logging in would be refused (one session
+ * per camera) and the camera would never stop. Only called from an explicit
+ * user action.
  */
-export async function continuousPtz(id: string, command: ContinuousPtzCommand, now = Date.now()) {
-  return CameraDeviceService.session(id, "cameras.ptz.move", now, async (client) => {
-    if (command === "STOP") {
-      for (const dir of Object.values(DIRECTION_COMMANDS)) await directionPtz(client, dir, "Stop");
-    } else {
-      await directionPtz(client, DIRECTION_COMMANDS[command], "Start");
-    }
-    return { ok: true };
-  });
+export function continuousPtz(id: string, command: ContinuousPtzCommand, now = Date.now()) {
+  const send = () =>
+    CameraDeviceService.session(id, "cameras.ptz.move", now, async (client) => {
+      if (command === "STOP") {
+        for (const dir of Object.values(DIRECTION_COMMANDS)) await directionPtz(client, dir, "stop");
+      } else {
+        await directionPtz(client, DIRECTION_COMMANDS[command], "start");
+      }
+      return { ok: true };
+    });
+  const run = (ptzQueues.get(id) ?? Promise.resolve()).then(send, send);
+  ptzQueues.set(id, run);
+  return run;
 }
 
 const THUMBNAIL_HEIGHT = 180;

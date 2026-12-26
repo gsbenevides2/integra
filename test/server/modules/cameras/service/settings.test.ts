@@ -252,12 +252,30 @@ test("listPresets adds when each thumbnail was taken; gotoPreset sends GotoPrese
 
 test("continuousPtz starts a single direction and STOP stops every axis", async () => {
   expect(await continuousPtz("c1", "MOVE_LEFT")).toEqual({ ok: true });
-  expect(commands.at(-1)!.body).toMatchObject({ Command: "DirectionLeft", Parameter: { Pattern: "Start" } });
+  expect(commands.at(-1)!.body).toMatchObject({ Command: "DirectionLeft", Parameter: { Pattern: "SetBegin", Preset: 65535 } });
 
   commands = [];
   expect(await continuousPtz("c1", "STOP")).toEqual({ ok: true });
   expect(commands.map((c) => c.body.Command)).toEqual(["DirectionUp", "DirectionDown", "DirectionLeft", "DirectionRight", "ZoomTile", "ZoomWide"]);
-  expect(commands.every((c) => c.body.Parameter.Pattern === "Stop")).toBe(true);
+  expect(commands.every((c) => c.body.Parameter.Preset === -1)).toBe(true);
+});
+
+test("continuousPtz sends STOP only after the move's own session ended, even a failed one", async () => {
+  const log: string[] = [];
+  session.mockImplementationOnce((async () => {
+    await Bun.sleep(5);
+    log.push("move");
+    throw new Error("timeout");
+  }) as any);
+  session.mockImplementationOnce((async () => {
+    log.push("stop");
+    return { ok: true };
+  }) as any);
+  const move = continuousPtz("c2", "MOVE_UP");
+  const stop = continuousPtz("c2", "STOP");
+  await expect(move).rejects.toThrow("timeout");
+  expect(await stop).toEqual({ ok: true });
+  expect(log).toEqual(["move", "stop"]);
 });
 
 test("captureThumbnail and presetThumbnail", async () => {

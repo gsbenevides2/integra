@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "package.json": {
-    "mtime": 1798291049.8543484,
-    "seen": 1798298154.21972,
-    "ast_hash": "7e27dcc6f9a775605ad8ee9e43a59aba",
+    "mtime": 1798298794.7699292,
+    "seen": 1798301028.783,
+    "ast_hash": "53f2d6aea30e6ee842b2e82c445ee191",
     "semantic_hash": ""
   },
   "public/cloudflareBypass.ts": {
@@ -840,9 +840,9 @@
     "semantic_hash": ""
   },
   "server/cron.ts": {
-    "mtime": 1798285679.0291107,
-    "seen": 1798286169.956038,
-    "ast_hash": "9b036caa83d571c606280d83a4dda712",
+    "mtime": 1798300973.7598295,
+    "seen": 1798301028.785079,
+    "ast_hash": "51b92a1083583e8e3132cf03289332f0",
     "semantic_hash": ""
   },
   "server/db/assistant.ts": {
@@ -1242,9 +1242,9 @@
     "semantic_hash": ""
   },
   "server/modules/cameras/service/settings.ts": {
-    "mtime": 1798243659.2753658,
-    "seen": 1798286169.956893,
-    "ast_hash": "a69a094b7607f678f02e09ce53c6645f",
+    "mtime": 1798300973.7592242,
+    "seen": 1798301028.7859929,
+    "ast_hash": "c3ce0567c6ee968c8e4157b84221713f",
     "semantic_hash": ""
   },
   "server/modules/client-config/index.ts": {
@@ -2586,9 +2586,9 @@
     "semantic_hash": ""
   },
   "test/server/modules/cameras/service/settings.test.ts": {
-    "mtime": 1798255841.8078997,
-    "seen": 1798286169.960088,
-    "ast_hash": "eaba79e2019c13659dc45beab8ca3846",
+    "mtime": 1798300973.760082,
+    "seen": 1798301028.789469,
+    "ast_hash": "1ab9635dcceb992d37aff168a1fc1463",
     "semantic_hash": ""
   },
   "test/server/modules/client-config/index.test.ts": {
@@ -3048,9 +3048,9 @@
     "semantic_hash": ""
   },
   "docs/cameras.md": {
-    "mtime": 1798298562.4938972,
-    "seen": 1798298613.222568,
-    "ast_hash": "9a41361d2fe6cefd2db60177639048fc",
+    "mtime": 1798300977.0138283,
+    "seen": 1798301028.790563,
+    "ast_hash": "da987fde20a65762b5bbaec312260f1a",
     "semantic_hash": ""
   },
   "docs/configuration.md": {
@@ -3480,9 +3480,9 @@
     "semantic_hash": ""
   },
   "server/modules/cameras/service/detect.ts": {
-    "mtime": 1798298559.6979175,
-    "seen": 1798298613.217907,
-    "ast_hash": "b65094b03b27d08ad28c403fc8e1769e",
+    "mtime": 1798298642.4100082,
+    "seen": 1798298693.805393,
+    "ast_hash": "b3eaf14ed421fee77adb66bf06640b7a",
     "semantic_hash": ""
   },
   "server/modules/cameras/service/events.ts": {
@@ -3498,9 +3498,9 @@
     "semantic_hash": ""
   },
   "server/modules/cameras/service/recorder.ts": {
-    "mtime": 1798288749.4536326,
-    "seen": 1798298154.222555,
-    "ast_hash": "3236fe8d94c9884e1e5a2f367f11487b",
+    "mtime": 1798300973.7594852,
+    "seen": 1798301028.7859788,
+    "ast_hash": "858260eb5be87468260da604d6c62a43",
     "semantic_hash": ""
   },
   "server/modules/cameras/service/users.ts": {
@@ -3522,15 +3522,15 @@
     "semantic_hash": ""
   },
   "test/server/modules/cameras/service/catalog.test.ts": {
-    "mtime": 1798289619.2824426,
-    "seen": 1798298154.22584,
-    "ast_hash": "badd0cabb4467f922d53c6da1bfc8098",
+    "mtime": 1798300973.7602906,
+    "seen": 1798301028.789331,
+    "ast_hash": "ca45dc888a0a795968f94f3c7815be13",
     "semantic_hash": ""
   },
   "test/server/modules/cameras/service/detect.test.ts": {
-    "mtime": 1798298559.698024,
-    "seen": 1798298613.221369,
-    "ast_hash": "f96389ad496e910822a9c22c40a92d9b",
+    "mtime": 1798298642.4104931,
+    "seen": 1798298693.808841,
+    "ast_hash": "ea93d8957d1fe5f23b25f2e3f9340ed0",
     "semantic_hash": ""
   },
   "test/server/modules/cameras/service/events.test.ts": {
