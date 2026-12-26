@@ -151,8 +151,6 @@ export const permissionsRoutes = new Elysia({
         return status(400, { error: "Invalid action for resource type" });
       if (result.kind === "unknown_resource")
         return status(400, { error: "Unknown resource" });
-      if (result.kind === "frigate_unavailable")
-        return status(502, { error: "Frigate indisponível" });
       return result.kind === "created"
         ? status(201, result.grant)
         : status(200, result.grant);
@@ -162,7 +160,7 @@ export const permissionsRoutes = new Elysia({
       detail: {
         summary: "Grant Resource",
         description:
-          "Grants a user an action on a Tuya resource, Frigate camera or cron job.",
+          "Grants a user an action on a Tuya resource, camera or cron job.",
       },
     },
   )
@@ -192,6 +190,6 @@ export const permissionsRoutes = new Elysia({
     detail: {
       summary: "List Resources",
       description:
-        "Lists grantable Tuya resources, cron jobs and Frigate cameras.",
+        "Lists grantable Tuya resources, cron jobs and cameras.",
     },
   });

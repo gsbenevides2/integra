@@ -135,6 +135,8 @@ export abstract class CameraDeviceService {
       .insert(cameraDevices)
       .values({ ...body, password: await encryptRouterPassword(body.password) })
       .returning({ id: cameraDevices.id });
+    // go2rtc only reads the camera list at startup: without this the new one has no stream
+    (await import("./live")).stopGo2rtc();
     return { id: row!.id };
   }
 
@@ -166,80 +168,7 @@ export abstract class CameraDeviceService {
   static async delete(id: string): Promise<void> {
     await db.delete(cameraDevices).where(eq(cameraDevices.id, id));
     blockedUntil.delete(id);
-  }
-
-  /** The camera linked to a Frigate camera, without its password; null when none is. */
-  static async byFrigate(frigateCamera: string) {
-    const [row] = await CameraDeviceService.select(eq(cameraDevices.frigateCamera, frigateCamera));
-    return row ? { ...row.camera, password: undefined, name: row.name } : null;
-  }
-
-  /**
-   * Registers (or updates) every camera of Frigate's config.yaml
-   * (FRIGATE_CONFIG_PATH, mounted read-only) that has an `onvif` block: its
-   * host is matched to a TP-Link interface, and user/password are taken from
-   * the block. The password is kept only after one test login works (the
-   * stored "already hashed" flag is reused), so a wrong one never replaces a
-   * good one; the Frigate link is saved either way when the device exists.
-   */
-  static async importFromFrigate(now = Date.now()) {
-    const config = Bun.YAML.parse(await Bun.file(safeEnvGet("FRIGATE_CONFIG_PATH")).text()) as {
-      cameras?: Record<string, { onvif?: { host?: string; user?: string; password?: unknown } }>;
-    };
-    const results: { frigate: string; name?: string; status: string }[] = [];
-    for (const [frigate, camera] of Object.entries(config.cameras ?? {})) {
-      const onvif = camera.onvif;
-      if (!onvif?.host || !onvif.user || onvif.password === undefined) {
-        results.push({ frigate, status: "sem bloco onvif completo no Frigate" });
-        continue;
-      }
-      const [iface] = await db
-        .select({ deviceId: tplinkInterfaces.deviceId })
-        .from(tplinkInterfaces)
-        .where(eq(tplinkInterfaces.ip, onvif.host));
-      if (!iface) {
-        results.push({ frigate, status: `nenhum aparelho do TP-Link com o IP ${onvif.host}` });
-        continue;
-      }
-      const [existing] = await CameraDeviceService.select(eq(cameraDevices.tplinkDeviceId, iface.deviceId));
-      const id = existing?.camera.id;
-      const name = existing?.name;
-      if (id && (blockedUntil.get(id) ?? 0) > now) {
-        results.push({ frigate, name, status: "login bloqueado após senha incorreta; tente mais tarde" });
-        continue;
-      }
-      const creds = {
-        port: existing?.camera.port ?? 34567,
-        username: onvif.user,
-        password: String(onvif.password),
-        passwordHashed: existing?.camera.passwordHashed ?? false,
-      };
-      const interfaces = await db
-        .select({ ip: tplinkInterfaces.ip })
-        .from(tplinkInterfaces)
-        .where(eq(tplinkInterfaces.deviceId, iface.deviceId));
-      const login = await connect(creds, interfaces.map((i) => i.ip), async () => true).catch((error: Error) => error);
-      if (login instanceof Error) {
-        if (id) await db.update(cameraDevices).set({ frigateCamera: frigate }).where(eq(cameraDevices.id, id));
-        const wrong = login instanceof DvripError && login.ret === RET_WRONG_PASSWORD;
-        if (wrong && id) blockedUntil.set(id, now + LOGIN_BLOCK_MS);
-        results.push({
-          frigate,
-          name,
-          status: wrong ? "a câmera recusou a senha do Frigate; credenciais mantidas" : `a câmera não respondeu: ${login.message}`,
-        });
-        continue;
-      }
-      const values = { ...creds, password: await encryptRouterPassword(creds.password), frigateCamera: frigate };
-      if (id) {
-        await db.update(cameraDevices).set(values).where(eq(cameraDevices.id, id));
-        blockedUntil.delete(id);
-      } else {
-        await db.insert(cameraDevices).values({ ...values, tplinkDeviceId: iface.deviceId });
-      }
-      results.push({ frigate, name, status: id ? "atualizada" : "cadastrada" });
-    }
-    return results;
+    (await import("./live")).stopGo2rtc(); // drop its stream
   }
 
   /**
@@ -361,8 +290,7 @@ export abstract class CameraDeviceService {
 
   /**
    * RTSP URLs for the camera's main stream, one per known interface (go2rtc
-   * tries them in order). Same path format Frigate's own config uses for this
-   * firmware family. Null when not registered.
+   * tries them in order). The path format of this firmware family. Null when not registered.
    */
   static async rtspSources(id: string): Promise<{ name: string; urls: string[] } | null> {
     const [row] = await CameraDeviceService.select(eq(cameraDevices.id, id));

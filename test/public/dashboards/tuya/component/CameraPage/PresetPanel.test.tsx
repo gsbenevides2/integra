@@ -3,7 +3,7 @@ import "@public/components/GlobalDrawerContext"; // load order: avoids dashboard
 import React from "react";
 
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 
 import { fail, useApi } from "../../../../../helpers/dash-api";
 import { renderWithProviders } from "../../../../../helpers/public-render";
@@ -14,13 +14,11 @@ const LIST = [
   { Id: 1, PresetName: "Frente", thumbnailAt: 5000 },
   { Id: 3, PresetName: "Portão", thumbnailAt: null },
 ];
-let linked: unknown = { id: "c1", name: "Câmera Frente" };
 let list: unknown = LIST;
 let saved: unknown = [...LIST, { Id: 2, PresetName: "Garagem" }];
 let write: unknown = { ok: true };
 let thumb: unknown = { ok: true };
 const calls = useApi({
-  "GET /api/cameras/devices/by-frigate/:name": () => (typeof linked === "function" ? (linked as () => unknown)() : linked),
   "GET /api/cameras/devices/:id/presets": () => list,
   "POST /api/cameras/devices/:id/presets": () => saved,
   "POST /api/cameras/devices/:id/presets/:presetId/goto": () => write,
@@ -31,48 +29,21 @@ const calls = useApi({
 
 afterEach(() => {
   cleanup();
-  linked = { id: "c1", name: "Câmera Frente" };
   list = LIST;
   saved = [...LIST, { Id: 2, PresetName: "Garagem" }];
   write = { ok: true };
   thumb = { ok: true };
 });
 
-const send = mock((_command: string) => {});
 const writes = (suffix: string) => calls.filter((c) => c.method !== "GET" && c.path.endsWith(suffix));
 const reads = () => calls.filter((c) => c.method === "GET" && c.path.endsWith("/presets")).length;
-const render = async (frigatePresets: string[] = []) => {
-  renderWithProviders(<PresetPanel name="frente" frigatePresets={frigatePresets} send={send} />);
+const render = async () => {
+  renderWithProviders(<PresetPanel deviceId="c1" />);
   await screen.findByText("Frente");
 };
 
-test("a camera not linked to a device falls back to Frigate's presets", async () => {
-  linked = fail(404, { error: "Câmera não ligada ao Frigate" });
-  renderWithProviders(<PresetPanel name="frente" frigatePresets={["1"]} send={send} />);
-  fireEvent.click(await screen.findByText("Posição 1"));
-  expect(send).toHaveBeenCalledWith("preset_1");
-  cleanup();
-  const { container } = renderWithProviders(<PresetPanel name="frente" frigatePresets={[]} send={send} />);
-  await waitFor(() => expect(calls.some((c) => c.path.includes("by-frigate"))).toBe(true));
-  await Bun.sleep(10);
-  expect(container.textContent).not.toContain("Posição");
-});
-
-test("a failure looking the camera up is shown instead of the fallback", async () => {
-  linked = fail(500, { error: "banco fora do ar" });
-  renderWithProviders(<PresetPanel name="frente" frigatePresets={["1"]} send={send} />);
-  await screen.findByText("banco fora do ar");
-  expect(screen.queryByText("Posição 1")).toBeNull();
-  cleanup();
-  linked = () => {
-    throw new Error("rede");
-  };
-  renderWithProviders(<PresetPanel name="frente" frigatePresets={["1"]} send={send} />);
-  await screen.findByText("Falha ao buscar a câmera");
-});
-
 test("lists the camera's presets with thumbnails, after placeholder rows", async () => {
-  renderWithProviders(<PresetPanel name="frente" frigatePresets={[]} send={send} />);
+  renderWithProviders(<PresetPanel deviceId="c1" />);
   expect(screen.getByLabelText("Carregando posições")).toBeDefined();
   await screen.findByText("Frente");
   const img = screen.getByTitle("Ir para Frente").querySelector("img")!;
@@ -82,11 +53,11 @@ test("lists the camera's presets with thumbnails, after placeholder rows", async
 
 test("an empty list invites to save; a read failure is shown", async () => {
   list = [];
-  renderWithProviders(<PresetPanel name="frente" frigatePresets={[]} send={send} />);
+  renderWithProviders(<PresetPanel deviceId="c1" />);
   await screen.findByText(/Nenhuma posição salva/);
   cleanup();
   list = fail(503, { error: "Usuário ou senha incorretos" });
-  renderWithProviders(<PresetPanel name="frente" frigatePresets={[]} send={send} />);
+  renderWithProviders(<PresetPanel deviceId="c1" />);
   await screen.findByText("Usuário ou senha incorretos");
 });
 
@@ -110,7 +81,7 @@ test("clicking a preset moves there; one without thumbnail gets it once the came
     await until(() => writes("/presets/3/thumbnail").length === 1 && reads() === 2);
 
     // a failed thumbnail does not reload
-    thumb = fail(503, { error: "Câmera sem ligação com o Frigate" });
+    thumb = fail(503, { error: "Câmera indisponível" });
     fireEvent.click(screen.getByText("Portão"));
     await until(() => writes("/presets/3/thumbnail").length === 2);
     await Bun.sleep(20);

@@ -24,20 +24,9 @@ const cameras = () => getCamerasEdenClient().api.cameras;
 /**
  * The PTZ presets, read from the camera itself (names and thumbnails), next to
  * the live video: click to go there, save the current position, rename in
- * place, delete. A camera not linked to a device falls back to Frigate's own
- * preset list.
+ * place, delete.
  */
-export function PresetPanel({
-  name,
-  frigatePresets,
-  send,
-}: {
-  name: string;
-  frigatePresets: string[];
-  send: (command: string) => void;
-}) {
-  // undefined: loading; null: not linked to a device
-  const [deviceId, setDeviceId] = useState<string | null>();
+export function PresetPanel({ deviceId }: { deviceId: string }) {
   const [presets, setPresets] = useState<Preset[]>();
   const [loadError, setLoadError] = useState<string>();
   const [active, setActive] = useState<number>();
@@ -55,36 +44,10 @@ export function PresetPanel({
   }, []);
 
   useEffect(() => {
-    cameras()
-      .devices["by-frigate"]({ name })
-      .get()
-      .then(({ data, error }) => {
-        // only "not linked" falls back to Frigate's presets; other failures are shown
-        if (error && error.status !== 404) return setLoadError(errorMessage(error, "Falha ao buscar a câmera"));
-        setDeviceId(data?.id ?? null);
-        if (data) reload(data.id);
-      })
-      .catch(() => setLoadError("Falha ao buscar a câmera"));
-  }, [name, reload]);
+    reload(deviceId).catch(() => setLoadError("Falha ao ler as posições"));
+  }, [deviceId, reload]);
 
-  if (deviceId === null) {
-    return frigatePresets.length > 0 ? (
-      <div className="flex flex-col gap-2">
-        <h3 className="text-xs text-mist-400">Posições salvas</h3>
-        <div className="flex flex-wrap gap-2">
-          {frigatePresets.map((preset) => (
-            <Button key={preset} variant="secondary" className="
-              border border-gray-600
-            " onClick={() => send(`preset_${preset}`)}>
-              Posição {preset}
-            </Button>
-          ))}
-        </div>
-      </div>
-    ) : null;
-  }
-
-  const presetsApi = deviceId ? cameras().devices({ id: deviceId }).presets : undefined;
+  const presetsApi = cameras().devices({ id: deviceId }).presets;
 
   /** Runs a write, then reloads the list; false when it failed (already reported). */
   const write = async (run: () => Promise<{ error: { value: unknown } | null }>, failure: string) => {
@@ -95,19 +58,19 @@ export function PresetPanel({
       showToast(errorMessage(error, failure), "error");
       return false;
     }
-    await reload(deviceId!);
+    await reload(deviceId);
     return true;
   };
 
   const goTo = async (preset: Preset) => {
     setActive(preset.Id);
-    const { error } = await presetsApi!({ presetId: preset.Id }).goto.post();
+    const { error } = await presetsApi({ presetId: preset.Id }).goto.post();
     if (error) return showToast(errorMessage(error, "Falha ao mover a câmera"), "error");
     // presets saved before thumbnails existed get theirs on the first visit
     if (preset.thumbnailAt === null) {
       setTimeout(async () => {
-        const { error: thumbError } = await presetsApi!({ presetId: preset.Id }).thumbnail.post();
-        if (!thumbError) reload(deviceId!);
+        const { error: thumbError } = await presetsApi({ presetId: preset.Id }).thumbnail.post();
+        if (!thumbError) reload(deviceId);
       }, THUMBNAIL_DELAY_MS);
     }
   };
@@ -117,18 +80,18 @@ export function PresetPanel({
     const label = newName.trim();
     const before = presets ?? [];
     setBusy(true);
-    const { data, error } = await presetsApi!.post({ name: label });
+    const { data, error } = await presetsApi.post({ name: label });
     setBusy(false);
     if (error) return showToast(errorMessage(error, "Falha ao salvar a posição"), "error");
     setNewName("");
-    await reload(deviceId!);
+    await reload(deviceId);
     const created = data.find((p) => !before.some((b) => b.Id === p.Id));
     showToast(
       `Posição "${label}" salva`,
       "success",
       created && {
         label: "Desfazer",
-        onClick: () => write(() => presetsApi!({ presetId: created.Id }).delete(), "Falha ao desfazer"),
+        onClick: () => write(() => presetsApi({ presetId: created.Id }).delete(), "Falha ao desfazer"),
       },
     );
   };
@@ -138,12 +101,12 @@ export function PresetPanel({
     const { id, name: label } = editing!;
     const current = presets?.find((p) => p.Id === id);
     if (!label.trim() || label.trim() === current?.PresetName) return setEditing(undefined);
-    if (await write(() => presetsApi!({ presetId: id }).put({ name: label.trim() }), "Falha ao renomear")) setEditing(undefined);
+    if (await write(() => presetsApi({ presetId: id }).put({ name: label.trim() }), "Falha ao renomear")) setEditing(undefined);
   };
 
   const remove = async (preset: Preset) => {
     if (!(await confirm({ title: "Apagar posição", message: `Apagar a posição "${preset.PresetName}" da câmera?` }))) return;
-    await write(() => presetsApi!({ presetId: preset.Id }).delete(), "Falha ao apagar a posição");
+    await write(() => presetsApi({ presetId: preset.Id }).delete(), "Falha ao apagar a posição");
   };
 
 

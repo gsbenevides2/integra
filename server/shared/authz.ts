@@ -58,7 +58,7 @@ export type ResourceType =
   | "tuya_device"
   | "tuya_sensor"
   | "tuya_preset"
-  | "frigate_camera"
+  | "camera"
   | "cron_job";
 
 export type ResourceAction = "read" | "write" | "apply" | "execute";
@@ -75,7 +75,7 @@ export const VALID_ACTIONS: Record<ResourceType, ResourceAction[]> = {
   tuya_device: ["read", "write"],
   tuya_sensor: ["read", "write"],
   tuya_preset: ["read", "write", "apply"],
-  frigate_camera: ["read", "write"],
+  camera: ["read", "write"],
   cron_job: ["read", "execute"],
 };
 
@@ -433,40 +433,6 @@ const RESOURCE_RULES: Record<string, (ctx: GuardContext) => Requirement[]> = {
     { type: "tuya_preset", id: param(ctx, "id"), action: "apply" },
     { type: "tuya_device", id: bodyField(ctx, "deviceId"), action: "write" },
   ],
-  "GET /api/frigate/cameras/:name/stream": (ctx) => [
-    { type: "frigate_camera", id: param(ctx, "name"), action: "read" },
-  ],
-  "GET /api/frigate/cameras/:name/goToFrigate": (ctx) => [
-    { type: "frigate_camera", id: param(ctx, "name"), action: "read" },
-  ],
-  ...Object.fromEntries(
-    [
-      "GET /api/frigate/cameras/:name/state",
-      "GET /api/frigate/cameras/:name/events",
-      "GET /api/frigate/cameras/:name/events/:id/:asset",
-      "GET /api/frigate/cameras/:name/recordings/summary",
-      "GET /api/frigate/cameras/:name/motion",
-      "GET /api/frigate/cameras/:name/review",
-      "GET /api/frigate/cameras/:name/clip.mp4",
-      "GET /api/frigate/cameras/:name/latest.jpg",
-    ].map((key) => [
-      key,
-      (ctx: GuardContext): Requirement[] => [
-        { type: "frigate_camera", id: param(ctx, "name"), action: "read" },
-      ],
-    ]),
-  ),
-  ...Object.fromEntries(
-    [
-      "POST /api/frigate/cameras/:name/ptz",
-      "PUT /api/frigate/cameras/:name/features/:feature",
-    ].map((key) => [
-      key,
-      (ctx: GuardContext): Requirement[] => [
-        { type: "frigate_camera", id: param(ctx, "name"), action: "write" },
-      ],
-    ]),
-  ),
   ...Object.fromEntries(
     ["POST /api/crons/run/:jobName", "PUT /api/crons/:jobName/enabled"].map((key) => [
       key,

@@ -10,15 +10,6 @@ export interface MotionBucket {
   end_time: number;
 }
 
-export interface ReviewSegment {
-  id: string;
-  start_time: number;
-  /** Null while the segment is still open. */
-  end_time: number | null;
-  severity: "alert" | "detection";
-  data?: { objects?: string[] };
-}
-
 /** Seconds per pixel, from the most zoomed in to the most zoomed out. */
 const ZOOM_LEVELS = [4, 8, 15, 30, 60] as const;
 /** Time between ruler ticks at each zoom level, so they stay ~60-75px apart. */
@@ -41,15 +32,14 @@ const shortClock = (time: number) =>
   });
 
 /**
- * Frigate-style vertical timeline of one day, newest at the top: motion bars,
- * alert/detection bands and a playhead. Click, drag (mouse) or tap (touch) to
+ * Vertical timeline of one day, newest at the top: motion bars,
+ * and a playhead. Click, drag (mouse) or tap (touch) to
  * seek; on touch, swiping scrolls instead of scrubbing.
  */
 export function Timeline({
   start,
   end,
   motion,
-  reviews,
   recorded,
   current,
   onSeek,
@@ -57,7 +47,6 @@ export function Timeline({
   start: number;
   end: number;
   motion: MotionBucket[];
-  reviews: ReviewSegment[];
   /** Start of each hour that has recordings. */
   recorded: Set<number>;
   current: number | null;
@@ -185,27 +174,6 @@ export function Timeline({
                 }}
               />
             ))}
-          {reviews.map((review) => {
-            const until = Math.min(end, review.end_time ?? end);
-            const from = Math.max(start, review.start_time);
-            return (
-              <div
-                key={review.id}
-                data-testid={`review-${review.severity}`}
-                title={review.data?.objects?.join(", ")}
-                className={`
-                  absolute right-0 left-10 rounded-sm
-                  ${review.severity === "alert" ? "bg-red-900/50" : `
-                    bg-orange-900/40
-                  `}
-                `}
-                style={{
-                  top: y(until),
-                  height: Math.max(2, (until - from) / perPx),
-                }}
-              />
-            );
-          })}
           {ticks.map((time) => (
             <div
               key={time}

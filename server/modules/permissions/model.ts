@@ -14,14 +14,14 @@ export const resourceGrantBody = z.object({
       "tuya_device",
       "tuya_sensor",
       "tuya_preset",
-      "frigate_camera",
+      "camera",
       "cron_job",
     ])
     .meta({ title: "Resource Type" }),
   resourceId: z.string().min(1).meta({
     title: "Resource ID",
     description:
-      "Tuya UUID, Frigate camera name or jobRegistry cron name.",
+      "Tuya UUID, camera id or jobRegistry cron name.",
   }),
   action: z
     .enum(["read", "write", "apply", "execute"])

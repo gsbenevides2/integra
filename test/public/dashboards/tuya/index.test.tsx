@@ -47,7 +47,7 @@ function boot(data: Data = full, extra: Record<string, any> = {}) {
     "GET /api/tuya/devices": () => data.devices ?? [],
     "GET /api/tuya/sensors": () => data.sensors ?? [],
     "GET /api/tuya/presets": () => data.presets ?? [],
-    "GET /api/cameras/devices": () => (data.cameras ?? []).map((name) => ({ id: name, frigateCamera: name })),
+    "GET /api/cameras/devices": () => (data.cameras ?? []).map((name) => ({ id: name, name, tplinkDeviceId: `tp-${name}` })),
     "GET /api/tuya/devices/d1/history": () => ({ snapshots: [] }),
     "GET /api/tuya/sensors/s1/history": () => ({ readings: [] }),
     ...extra,
@@ -93,7 +93,7 @@ test("empty states", async () => {
   expect(screen.getByText(/Nenhum modo ainda/)).toBeTruthy();
   expect(screen.getByText(/Nenhum sensor ainda/)).toBeTruthy();
   expect(screen.getByText(/Nenhum interruptor ainda/)).toBeTruthy();
-  expect(screen.queryByText(/Câmeras/)).toBeNull();
+  expect(screen.queryByText(/Câmeras \(/)).toBeNull();
 });
 
 test("everything hidden", async () => {
@@ -113,7 +113,7 @@ test("failed loads leave state empty", async () => {
     "GET /api/cameras/devices": fail,
   });
   await screen.findByText(/Nenhuma lâmpada ainda/);
-  expect(screen.queryByText(/Câmeras/)).toBeNull();
+  expect(screen.queryByText(/Câmeras \(/)).toBeNull();
 });
 
 test("command: optimistic, applied from server, and poll does not clobber in-flight", async () => {
@@ -285,11 +285,55 @@ test("switch card opens its drawer", async () => {
 });
 
 test("opening a camera shows its page and back returns to the dashboard", async () => {
-  boot(full, {
-    "GET /api/frigate/cameras/garagem/state": () => ({ ptz: null, features: {} }),
-  });
+  boot(full);
   fireEvent.click(await screen.findByLabelText("garagem"));
   expect(await screen.findByRole("heading", { name: "garagem" })).toBeTruthy();
   fireEvent.click(screen.getByLabelText("Voltar"));
   await screen.findByText("Câmeras (1)");
+});
+
+test("the cameras modal registers and removes cameras", async () => {
+  let fail503 = false;
+  const reply = () => (fail503 ? new Response(JSON.stringify({ error: "duplicada" }), { status: 503 }) : { id: "c9" });
+  boot(full, {
+    "GET /api/tplink/devices": () => [{ id: "tp-garagem", name: "Já cadastrada" }, { id: "tp-novo", name: "Quintal" }],
+    "POST /api/cameras/devices": reply,
+    "DELETE /api/cameras/devices/garagem": reply,
+  });
+  fireEvent.click(await screen.findByLabelText("Câmeras"));
+  await screen.findByRole("option", { name: "Quintal" });
+  expect(screen.queryByRole("option", { name: "Já cadastrada" })).toBeNull();
+
+  const fill = () => {
+    fireEvent.change(screen.getByLabelText("Aparelho do TP-Link"), { target: { value: "tp-novo" } });
+    fireEvent.change(screen.getByLabelText("Usuário"), { target: { value: "admin" } });
+    fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "x" } });
+    fireEvent.click(screen.getByLabelText("Senha já está em hash"));
+    fireEvent.submit(screen.getByLabelText("Usuário").closest("form")!);
+  };
+  fill();
+  await screen.findByText("Câmera cadastrada");
+  expect(m.calls.find((c) => c.method === "POST")!.body).toEqual({ tplinkDeviceId: "tp-novo", username: "admin", password: "x", passwordHashed: true });
+
+  fireEvent.click(screen.getByLabelText("Remover garagem"));
+  fireEvent.click(confirmBtn("Cancelar"));
+  expect(m.calls.some((c) => c.method === "DELETE")).toBe(false);
+  fireEvent.click(screen.getByLabelText("Remover garagem"));
+  fireEvent.click(confirmBtn("Confirmar"));
+  await screen.findByText("Câmera removida");
+
+  fail503 = true;
+  fill();
+  await screen.findByText("duplicada");
+  fireEvent.click(screen.getByLabelText("Remover garagem"));
+  fireEvent.click(confirmBtn("Confirmar"));
+  await waitFor(() => expect(screen.getAllByText("duplicada").length).toBeGreaterThan(1));
+  fireEvent.click(screen.getAllByLabelText("Fechar")[0]!);
+});
+
+test("the cameras modal reports a TP-Link listing failure and an empty list", async () => {
+  boot({ ...full, cameras: [] }, { "GET /api/tplink/devices": fail });
+  fireEvent.click(await screen.findByLabelText("Câmeras"));
+  await screen.findByText("Falha ao listar os aparelhos do TP-Link");
+  expect(screen.getByText("Nenhuma câmera cadastrada.")).toBeTruthy();
 });

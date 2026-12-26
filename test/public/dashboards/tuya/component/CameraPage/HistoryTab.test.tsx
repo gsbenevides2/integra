@@ -14,13 +14,12 @@ afterEach(() => {
 });
 
 const BASE = "/api/cameras/devices/d1";
-const LINKED = { "GET /api/cameras/devices/by-frigate/cam": () => ({ id: "d1" }) };
 const unix = (iso: string) => new Date(iso).getTime() / 1000;
 const clock = (time: number) => new Date(time * 1000).toLocaleTimeString("pt-BR");
 
 function open(routes: Parameters<typeof mockTuyaFetch>[0] = {}) {
-  m = mockTuyaFetch({ ...LINKED, ...routes });
-  return render(<HistoryTab name="cam" />);
+  m = mockTuyaFetch(routes);
+  return render(<HistoryTab deviceId="d1" />);
 }
 
 /** Taps the timeline at `time` (8 s/px, newest at the top of the day). */
@@ -31,12 +30,6 @@ function tapTimeline(time: number, dayEnd: number) {
   fireEvent.pointerDown(track, { clientY });
   fireEvent.pointerUp(track, { clientY });
 }
-
-test("no device linked: stays on the loading state", async () => {
-  m = mockTuyaFetch({ "GET /api/cameras/devices/by-frigate/cam": fail });
-  render(<HistoryTab name="cam" />);
-  await screen.findByText("Carregando...");
-});
 
 test("no recordings, whether the day list is empty or the request fails", async () => {
   open({ [`GET ${BASE}/recordings/summary`]: () => [] });
@@ -141,7 +134,6 @@ test("the next recording past the end of the day does not play", async () => {
 test("drops a late answer for the day it left, and the previous camera's playback on switch", async () => {
   let answer!: (value: unknown) => void;
   m = mockTuyaFetch({
-    ...LINKED,
     [`GET ${BASE}/recordings/summary`]: () => [
       { day: "2020-01-05", hours: ["10"] },
       { day: "2020-01-04", hours: ["10"] },
@@ -149,7 +141,7 @@ test("drops a late answer for the day it left, and the previous camera's playbac
     [`GET ${BASE}/motion`]: (call) =>
       call.query.get("after") === String(unix("2020-01-05T00:00:00")) ? new Promise((resolve) => (answer = resolve)) : [],
   });
-  const view = render(<HistoryTab name="cam" />);
+  const view = render(<HistoryTab deviceId="d1" />);
   await screen.findByText("Escolha um momento na linha do tempo");
   fireEvent.click(screen.getByRole("option", { name: /04\/01/ }));
   await waitFor(() => expect(m.calls.filter((c) => c.path === `${BASE}/motion`)).toHaveLength(2));
@@ -157,6 +149,6 @@ test("drops a late answer for the day it left, and the previous camera's playbac
   await new Promise((resolve) => setTimeout(resolve, 10));
   expect(screen.queryAllByTestId("motion-bar")).toHaveLength(0);
 
-  view.rerender(<HistoryTab name="old" />);
+  view.rerender(<HistoryTab deviceId="old" />);
   expect(await screen.findByText("Carregando...")).toBeTruthy();
 });

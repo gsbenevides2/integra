@@ -1,18 +1,11 @@
-import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
 import { createTuyaDb } from "../../../helpers/tuya-db";
 
 const { fakeDbResults, installFakeDb, resetFakeDb } = createTuyaDb();
 
-process.env.FRIGATE_CLIENT_ID = "cid";
-process.env.FRIGATE_ENDPOINT = "http://frigate.local/";
 
 const restoreDb = await installFakeDb();
-const realAuth = { ...(await import("@server/shared/authentik")) };
-mock.module("@server/shared/authentik", () => ({
-  ...realAuth,
-  loginInAuthentik: async () => ({ access_token: "T" }),
-}));
 const service = await import("@server/modules/permissions/service");
 const authz = await import("@server/shared/authz");
 const { MANAGER_ROUTE_KEY } = await import(
@@ -20,7 +13,6 @@ const { MANAGER_ROUTE_KEY } = await import(
 );
 afterAll(() => {
   restoreDb();
-  mock.module("@server/shared/authentik", () => realAuth);
 });
 
 const user = {
@@ -31,49 +23,30 @@ const user = {
   updatedAt: new Date(),
 };
 
-let fetchSpy: ReturnType<typeof spyOn> | undefined;
-function mockFrigate(response: Response | Error) {
-  fetchSpy?.mockRestore();
-  fetchSpy = spyOn(globalThis, "fetch").mockImplementation((() =>
-    response instanceof Error
-      ? Promise.reject(response)
-      : Promise.resolve(response)) as never);
-}
 function queueCatalog(
   devices: { id: string; name: string; kind?: string }[] = [],
   sensors: { id: string; name: string; kind?: string }[] = [],
   presets: { id: string; name: string }[] = [],
+  cameras: { id: string; deviceName: string }[] = [],
 ) {
-  fakeDbResults.push(devices, sensors, presets);
+  // cameras first: CameraDeviceService.list() awaits before Promise.all subscribes
+  fakeDbResults.push(cameras, devices, sensors, presets);
 }
 
 beforeEach(() => {
   resetFakeDb();
   authz.registerGuardedRoutes({ routes: [] });
-  mockFrigate(new Response(JSON.stringify({ cameras: {} }), { status: 200 }));
 });
 
 describe("catalog", () => {
-  test("reads tuya tables, crons and frigate cameras", async () => {
-    queueCatalog([{ id: "d1", name: "Lamp" }], [{ id: "s1", name: "Door" }], [{ id: "p1", name: "Read" }]);
-    mockFrigate(
-      new Response(JSON.stringify({ cameras: { cam1: {}, off: { enabled: false } } }), { status: 200 }),
-    );
+  test("reads tuya tables, crons and cameras", async () => {
+    queueCatalog([{ id: "d1", name: "Lamp" }], [{ id: "s1", name: "Door" }], [{ id: "p1", name: "Read" }], [{ id: "cam1", deviceName: "Frente" }]);
     const catalog = await service.loadCatalog();
     expect(catalog.labels.tuya_device.get("d1")).toBe("Lamp");
     expect(catalog.labels.tuya_sensor.get("s1")).toBe("Door");
     expect(catalog.labels.tuya_preset.get("p1")).toBe("Read");
-    expect(catalog.cameras?.has("off")).toBe(true);
+    expect(catalog.labels.camera.get("cam1")).toBe("Frente");
     expect(catalog.labels.cron_job.size).toBeGreaterThan(0);
-  });
-
-  test("frigate failure leaves cameras unavailable", async () => {
-    queueCatalog();
-    mockFrigate(new Response("x", { status: 500 }));
-    expect((await service.loadCatalog()).cameras).toBeNull();
-    queueCatalog();
-    mockFrigate(new Error("network"));
-    expect((await service.loadCatalog()).cameras).toBeNull();
   });
 });
 
@@ -129,12 +102,11 @@ describe("grants listing", () => {
     fakeDbResults.push([
       { id: "r1", resourceType: "tuya_device", resourceId: "d1", action: "read", createdAt: new Date() },
       { id: "r2", resourceType: "tuya_device", resourceId: "missing", action: "read", createdAt: new Date() },
-      { id: "r3", resourceType: "frigate_camera", resourceId: "cam1", action: "read", createdAt: new Date() },
-      { id: "r4", resourceType: "frigate_camera", resourceId: "cam2", action: "read", createdAt: new Date() },
+      { id: "r3", resourceType: "camera", resourceId: "cam1", action: "read", createdAt: new Date() },
+      { id: "r4", resourceType: "camera", resourceId: "cam2", action: "read", createdAt: new Date() },
       { id: "r5", resourceType: "cron_job", resourceId: "tuya.history.prune", action: "read", createdAt: new Date() },
     ]);
-    queueCatalog([{ id: "d1", name: "Lamp" }]);
-    mockFrigate(new Response(JSON.stringify({ cameras: { cam1: {} } }), { status: 200 }));
+    queueCatalog([{ id: "d1", name: "Lamp" }], [], [], [{ id: "cam1", deviceName: "Frente" }]);
     const grants = await service.listUserGrants("u1");
     expect(grants.routes.map((g) => g.status)).toEqual(["orphaned", "ok"]);
     expect(grants.resources.map((g) => g.status)).toEqual([
@@ -147,16 +119,6 @@ describe("grants listing", () => {
     expect(grants.resources[0]!.label).toBe("Lamp");
   });
 
-  test("camera grants are unverified when frigate is down", async () => {
-    fakeDbResults.push([]); // routes
-    fakeDbResults.push([
-      { id: "r1", resourceType: "frigate_camera", resourceId: "cam1", action: "read", createdAt: new Date() },
-    ]);
-    queueCatalog();
-    mockFrigate(new Error("down"));
-    const grants = await service.listUserGrants("u1");
-    expect(grants.resources[0]).toMatchObject({ status: "unverified", label: null });
-  });
 });
 
 describe("grant creation and deletion", () => {
@@ -208,22 +170,15 @@ describe("grant creation and deletion", () => {
     expect(await service.deleteRouteGrant("g")).toBe("ok");
   });
 
-  test("createResourceGrant: user, action, frigate and unknown checks", async () => {
+  test("createResourceGrant: user, action and unknown checks", async () => {
     fakeDbResults.push([]);
     expect(await service.createResourceGrant("x", "tuya_device", "d", "read")).toEqual({
       kind: "user_not_found",
     });
 
     fakeDbResults.push([user]);
-    expect(await service.createResourceGrant("u1", "frigate_camera", "cam", "execute")).toEqual({
+    expect(await service.createResourceGrant("u1", "camera", "cam", "execute")).toEqual({
       kind: "invalid_action",
-    });
-
-    fakeDbResults.push([user]);
-    queueCatalog();
-    mockFrigate(new Error("down"));
-    expect(await service.createResourceGrant("u1", "frigate_camera", "cam", "read")).toEqual({
-      kind: "frigate_unavailable",
     });
 
     fakeDbResults.push([user]);
@@ -256,16 +211,6 @@ describe("grant creation and deletion", () => {
     });
   });
 
-  test("camera create reports unverified when frigate is down", async () => {
-    fakeDbResults.push([user]);
-    queueCatalog();
-    mockFrigate(new Error("down"));
-    // frigate down means the source is null, so it short-circuits before the DB check
-    expect(await service.createResourceGrant("u1", "frigate_camera", "cam", "read")).toEqual({
-      kind: "frigate_unavailable",
-    });
-  });
-
   test("deleteResourceGrant: not found and ok", async () => {
     fakeDbResults.push([]);
     expect(await service.deleteResourceGrant("r")).toBe("not_found");
@@ -295,24 +240,17 @@ describe("pickers", () => {
       [{ id: "d1", name: "L", kind: "lamp" }],
       [{ id: "s1", name: "S", kind: "door" }, { id: "s2", name: "Old" }],
       [{ id: "p1", name: "P" }],
+      [{ id: "cam1", deviceName: "Frente" }],
     );
-    mockFrigate(new Response(JSON.stringify({ cameras: { cam1: {} } }), { status: 200 }));
     const result = await service.listResources();
-    expect(result.frigateAvailable).toBe(true);
     const kindOf = (id: string) => result.resources.find((r) => r.resourceId === id)?.kind;
     expect(kindOf("d1")).toBe("lamp");
     expect(kindOf("s1")).toBe("door");
     expect(kindOf("s2")).toBeUndefined();
     expect(kindOf("p1")).toBeUndefined();
     expect(result.resources.map((r) => r.resourceType)).toEqual(
-      expect.arrayContaining(["tuya_device", "tuya_sensor", "tuya_preset", "cron_job", "frigate_camera"]),
+      expect.arrayContaining(["tuya_device", "tuya_sensor", "tuya_preset", "cron_job", "camera"]),
     );
-
-    queueCatalog();
-    mockFrigate(new Error("down"));
-    const offline = await service.listResources();
-    expect(offline.frigateAvailable).toBe(false);
-    expect(offline.resources.some((r) => r.resourceType === "frigate_camera")).toBe(false);
   });
 });
 

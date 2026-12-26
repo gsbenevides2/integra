@@ -13,7 +13,7 @@ export const authResourceType = auth.enum("resource_type", [
   "tuya_device",
   "tuya_sensor",
   "tuya_preset",
-  "frigate_camera",
+  "camera",
   "cron_job",
 ]);
 

@@ -4,8 +4,7 @@ import { cameraRecordings } from "@server/db/schema";
 import { and, asc, desc, eq, gt, gte, lt, lte } from "drizzle-orm";
 
 /**
- * Read side of the recordings catalog (`cameras.recordings`), replacing
- * Frigate's events/recordings-summary/motion APIs: "events" are the catalog's
+ * Read side of the recordings catalog (`cameras.recordings`): "events" are the catalog's
  * own `hasMotion` recordings (the firmware's own event tag), at their real
  * length — no fixed segment size, no object detection, just what the camera
  * already flagged.
@@ -66,7 +65,7 @@ export async function motionBuckets(deviceId: string, after: number, before: num
   return rows.map((r) => ({ start_time: toUnix(r.begin), end_time: toUnix(r.end) }));
 }
 
-/** hasMotion recordings, newest first; `before`/`after` page through them like Frigate's events did. */
+/** hasMotion recordings, newest first; `before`/`after` page through them. */
 export async function listEvents(
   deviceId: string,
   { limit, before, after }: { limit: number; before?: number; after?: number },

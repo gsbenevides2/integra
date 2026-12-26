@@ -14,12 +14,11 @@ afterEach(() => {
 });
 
 const BASE = "/api/cameras/devices/d1";
-const LINKED = { "GET /api/cameras/devices/by-frigate/cam": () => ({ id: "d1" }) };
 const event = (file: string, begin: number, end = begin + 5) => ({ file, begin, end });
 
 function open(routes: Parameters<typeof mockTuyaFetch>[0] = {}) {
-  m = mockTuyaFetch({ ...LINKED, ...routes });
-  return render(<EventsTab name="cam" />);
+  m = mockTuyaFetch(routes);
+  return render(<EventsTab deviceId="d1" />);
 }
 
 test("lists motion clips from the device's own catalog", async () => {
@@ -31,12 +30,7 @@ test("lists motion clips from the device's own catalog", async () => {
   );
 });
 
-test("no device linked, or the request fails: no events", async () => {
-  m = mockTuyaFetch({ "GET /api/cameras/devices/by-frigate/cam": fail });
-  render(<EventsTab name="cam" />);
-  await screen.findByText("Nenhum evento.");
-
-  cleanup();
+test("the request fails: no events", async () => {
   open({ [`GET ${BASE}/events`]: fail });
   await screen.findByText("Nenhum evento.");
 });

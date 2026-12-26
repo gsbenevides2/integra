@@ -24,7 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certi
     rm -rf /var/lib/apt/lists/*
 
 # go2rtc sidecar: pulls each camera's RTSP and re-serves it as fMP4/MSE for live view
-# (replaces Frigate's own go2rtc for this). Pinned static binary, no Python/ML.
+# Pinned static binary, no Python/ML.
 ARG GO2RTC_VERSION=v1.11.0
 RUN curl -fsSL "https://github.com/AlexxIT/go2rtc/releases/download/${GO2RTC_VERSION}/go2rtc_linux_amd64.tar.gz" | tar -xzO go2rtc_linux_amd64 > /usr/local/bin/go2rtc && \
     chmod +x /usr/local/bin/go2rtc
@@ -48,7 +48,7 @@ RUN bun run assistant:model
 
 # YOLOv8n ONNX for camera object detection (~13 MB, not committed), run through
 # OpenVINO (openvino-node, installed above by bun install) — person/car/animal
-# on motion clips, replacing Frigate's own detection.
+# on motion clips.
 COPY scripts/download-detection-model.ts ./scripts/
 RUN bun run camera:model
 

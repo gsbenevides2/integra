@@ -22,10 +22,6 @@ function setup(props: Partial<React.ComponentProps<typeof Timeline>> = {}) {
         { start_time: START + 60, end_time: START + 90 },
         { start_time: END - 30, end_time: END },
       ]}
-      reviews={[
-        { id: "a", start_time: START + 100, end_time: START + 200, severity: "alert", data: { objects: ["person", "car"] } },
-        { id: "d", start_time: END - 50, end_time: null, severity: "detection" },
-      ]}
       recorded={new Set([START])}
       current={null}
       onSeek={onSeek}
@@ -37,13 +33,10 @@ function setup(props: Partial<React.ComponentProps<typeof Timeline>> = {}) {
   return { onSeek, track, slider: screen.getByRole("slider"), ...view };
 }
 
-test("draws motion bars, review bands, unrecorded hours and no playhead", () => {
+test("draws motion bars, unrecorded hours and no playhead", () => {
   const { track, slider } = setup();
   expect(track.style.height).toBe("900px");
   expect(screen.getAllByTestId("motion-bar")).toHaveLength(2);
-  expect(screen.getByTestId("review-alert").title).toBe("person, car");
-  // The open detection runs up to the end of the day.
-  expect(screen.getByTestId("review-detection").style.top).toBe("0px");
   // Only the second hour has no recording.
   expect(screen.getAllByTestId("timeline-gap")).toHaveLength(1);
   expect(slider.getAttribute("aria-valuenow")).toBe(String(END));
@@ -83,7 +76,7 @@ test("arrow keys step one motion bucket, clamped to the day", () => {
   fireEvent.keyDown(slider, { key: "Enter" });
   expect(onSeek).toHaveBeenCalledTimes(1);
   rerender(
-    <Timeline start={START} end={END} motion={[]} reviews={[]} recorded={new Set()} current={START + 600} onSeek={onSeek} />,
+    <Timeline start={START} end={END} motion={[]} recorded={new Set()} current={START + 600} onSeek={onSeek} />,
   );
   fireEvent.keyDown(slider, { key: "ArrowDown" });
   expect(onSeek).toHaveBeenLastCalledWith(START + 570);

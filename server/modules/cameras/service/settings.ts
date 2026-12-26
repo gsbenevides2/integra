@@ -1,12 +1,12 @@
 import { db } from "@server/db";
-import { cameraDevices, presetThumbnails } from "@server/db/schema";
-import { cameraSnapshot } from "@server/modules/frigate/service/frigate";
+import { presetThumbnails } from "@server/db/schema";
 
 import { and, eq } from "drizzle-orm";
 
 import type { CameraSettingsInput } from "../model";
 import { CameraDeviceService, configPatcher } from "./devices";
 import { type DvripClient, DvripError, MSG, RET_NO_FILE } from "./dvrip";
+import { cameraSnapshot } from "./live";
 
 /** Camera.Param DayNightColor; other values (3+) are firmware-specific modes set by the iCSee app. */
 export const DAY_NIGHT = { color: "0x00000000", auto: "0x00000001", bw: "0x00000002" } as const;
@@ -179,7 +179,7 @@ export async function gotoPreset(id: string, presetId: number, now = Date.now())
   });
 }
 
-/** Same vocabulary the frontend already sends for Frigate's ONVIF-backed continuous PTZ. */
+/** The frontend's PTZ vocabulary. */
 export type ContinuousPtzCommand = "MOVE_UP" | "MOVE_DOWN" | "MOVE_LEFT" | "MOVE_RIGHT" | "ZOOM_IN" | "ZOOM_OUT" | "STOP";
 
 const DIRECTION_COMMANDS = {
@@ -237,14 +237,12 @@ export function continuousPtz(id: string, command: ContinuousPtzCommand, now = D
   return run;
 }
 
-const THUMBNAIL_HEIGHT = 180;
-
-/** Stores Frigate's current frame of the camera as the preset's thumbnail (the camera must be at the preset). */
+/** Stores the camera's current frame as the preset's thumbnail (the camera must be at the preset). */
 export async function captureThumbnail(id: string, presetId: number) {
-  const [camera] = await db.select({ frigate: cameraDevices.frigateCamera }).from(cameraDevices).where(eq(cameraDevices.id, id));
+  const camera = (await CameraDeviceService.list()).find((c) => c.id === id);
   if (!camera) return null;
-  if (!camera.frigate) throw new Error("Câmera sem ligação com o Frigate");
-  const jpeg = Buffer.from(await cameraSnapshot(camera.frigate, THUMBNAIL_HEIGHT));
+  // ponytail: full-size frame; scale it if the preset list ever gets heavy
+  const jpeg = Buffer.from(await cameraSnapshot(camera.name));
   await db
     .insert(presetThumbnails)
     .values({ deviceId: id, presetId, jpeg, takenAt: new Date() })
@@ -288,7 +286,7 @@ export async function formatStorage(id: string, now = Date.now()) {
 /**
  * WRITES to the camera: reboots it (OPMachine "Reboot"). Only called from an
  * explicit user action, behind a confirmation; causes a brief outage (SD
- * recording and Frigate's view of the camera stop until it comes back). Not
+ * recording and live view stop until it comes back). Not
  * exercised against a real camera yet.
  */
 export async function rebootCamera(id: string, now = Date.now()) {

@@ -24,7 +24,7 @@ export const networkSettingsBody = z.object({
   }),
   onvifPassword: z.boolean().optional().meta({
     title: "Require password on ONVIF (true) or not (false)",
-    description: "NetWork.OnvifPwdCheckout. Off: the ONVIF service (port 8899, used by e.g. Frigate) accepts any credentials.",
+    description: "NetWork.OnvifPwdCheckout. Off: the ONVIF service (port 8899) accepts any credentials.",
   }),
   ntpServer: z
     .string()
@@ -85,7 +85,7 @@ export const presetBody = z.object({
 export const ptzBody = z.object({
   command: z.enum(["MOVE_UP", "MOVE_DOWN", "MOVE_LEFT", "MOVE_RIGHT", "ZOOM_IN", "ZOOM_OUT", "STOP"]).meta({
     title: "PTZ command",
-    description: "Same vocabulary Frigate's ONVIF PTZ used: a MOVE_/ZOOM_ verb starts moving, STOP stops every axis.",
+    description: "A MOVE_/ZOOM_ verb starts moving, STOP stops every axis.",
   }),
 });
 

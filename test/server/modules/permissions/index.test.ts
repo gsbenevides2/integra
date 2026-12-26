@@ -15,7 +15,7 @@ const service = {
   createResourceGrant: mock(async (): Promise<{ kind: string; grant?: unknown }> => ({ kind: "created", grant: { id: "r" } })),
   deleteResourceGrant: mock(async () => "ok"),
   listRoutes: mock(() => []),
-  listResources: mock(async () => ({ resources: [], frigateAvailable: true })),
+  listResources: mock(async () => ({ resources: [] })),
   runAuthzStartupChecks: mock(async () => {}),
 };
 mock.module("@server/modules/permissions/service", () => service);
@@ -134,8 +134,6 @@ describe("resource grants", () => {
     expect((await post()).status).toBe(400);
     service.createResourceGrant.mockImplementation(async () => ({ kind: "unknown_resource" }));
     expect((await post()).status).toBe(400);
-    service.createResourceGrant.mockImplementation(async () => ({ kind: "frigate_unavailable" }));
-    expect((await post()).status).toBe(502);
     service.createResourceGrant.mockImplementation(async () => ({ kind: "created", grant: { id: "r" } }));
     expect((await post()).status).toBe(201);
     service.createResourceGrant.mockImplementation(async () => ({ kind: "exists", grant: { id: "r" } }));
@@ -154,6 +152,6 @@ describe("pickers", () => {
   test("routes and resources", async () => {
     expect((await call(permissionsRoutes, "GET", "/api/permissions/routes")).status).toBe(200);
     const res = await call(permissionsRoutes, "GET", "/api/permissions/resources");
-    expect(await res.json()).toEqual({ resources: [], frigateAvailable: true });
+    expect(await res.json()).toEqual({ resources: [] });
   });
 });

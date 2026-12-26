@@ -27,26 +27,16 @@ function Detail({ term, value }: { term: string; value: string }) {
 }
 
 /**
- * Motion clips straight from the camera's own catalog (`hasMotion` recordings,
- * their real length): replaces Frigate's events. There is no object detection
- * here, just the firmware's own motion flag — so no label filter, no zones.
+ * Motion clips from the recordings catalog (`hasMotion` recordings, their real
+ * length). No label filter yet.
  */
-export function EventsTab({ name }: { name: string }) {
-  const [deviceId, setDeviceId] = useState<string | null>(null);
+export function EventsTab({ deviceId }: { deviceId: string }) {
   const [events, setEvents] = useState<CatalogEvent[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetch(`/api/cameras/devices/by-frigate/${name}`)
-      .then((res) => (res.ok ? (res.json() as Promise<{ id: string }>) : null))
-      .then((device) => setDeviceId(device?.id ?? null))
-      .catch(() => setDeviceId(null));
-  }, [name]);
-
   const load = (before?: number) => {
-    if (!deviceId) return Promise.resolve();
     setIsLoading(true);
     const query = new URLSearchParams({ limit: String(PAGE_SIZE) });
     if (before) query.set("before", String(before));
@@ -62,8 +52,7 @@ export function EventsTab({ name }: { name: string }) {
   useEffect(() => {
     setSelectedFile(null);
     setEvents([]);
-    if (deviceId) load();
-    else setIsLoading(false);
+    load();
   }, [deviceId]);
 
   const index = events.findIndex((event) => event.file === selectedFile);

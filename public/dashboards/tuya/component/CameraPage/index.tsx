@@ -1,12 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 
 import { IconButton } from "@public/components/IconButton";
 import { SegmentedControl } from "@public/components/SegmentedControl";
 
 import { ArrowLeftIcon } from "@heroicons/react/24/outline";
 
-import { getCamerasEdenClient } from "./device/client";
 import { DeviceTab } from "./device/DeviceTab";
+import type { Camera } from "./device/forms";
 import { EventsTab } from "./EventsTab";
 import { HistoryTab } from "./HistoryTab";
 import { LiveTab } from "./LiveTab";
@@ -20,30 +20,14 @@ const TABS = [
 
 type Tab = (typeof TABS)[number][0];
 
-export interface CameraState {
-  ptz: { features: string[]; presets: string[] } | null;
-}
-
 export function CameraPage({
-  name,
+  camera,
   onBack,
 }: {
-  name: string;
+  camera: Camera;
   onBack: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("live");
-  const [state, setState] = useState<CameraState | null>(null);
-
-  // PTZ aqui é DVRIP puro (sem ONVIF do Frigate): toda câmera ligada a um
-  // dispositivo nativo tem PTZ. As posições de fato vêm do PresetPanel, que
-  // já busca direto no dispositivo.
-  useEffect(() => {
-    getCamerasEdenClient()
-      .api.cameras.devices["by-frigate"]({ name })
-      .get()
-      .then(({ data }) => setState({ ptz: data ? { features: [], presets: [] } : null }))
-      .catch(() => setState({ ptz: null }));
-  }, [name]);
 
   return (
     <div className="flex animate-fade-in flex-col gap-4 p-3">
@@ -54,7 +38,7 @@ export function CameraPage({
         <h1 className="
           text-xl
           first-letter:uppercase
-        ">{name}</h1>
+        ">{camera.name}</h1>
       </div>
       <SegmentedControl
         options={TABS}
@@ -68,10 +52,10 @@ export function CameraPage({
         buttonClassName="px-3 py-1.5"
       />
       <div key={tab} className="animate-fade-in">
-        {tab === "live" && <LiveTab name={name} ptz={state?.ptz ?? null} />}
-        {tab === "events" && <EventsTab name={name} />}
-        {tab === "history" && <HistoryTab name={name} />}
-        {tab === "device" && <DeviceTab name={name} />}
+        {tab === "live" && <LiveTab name={camera.name} deviceId={camera.id} />}
+        {tab === "events" && <EventsTab deviceId={camera.id} />}
+        {tab === "history" && <HistoryTab deviceId={camera.id} />}
+        {tab === "device" && <DeviceTab camera={camera} />}
       </div>
     </div>
   );
