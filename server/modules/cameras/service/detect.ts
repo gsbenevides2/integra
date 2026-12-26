@@ -39,31 +39,43 @@ async function compile() {
  * Pulls RGB24 frames, already resized to the model's input, straight out of
  * ffmpeg (no image library needed) — one at a time as they arrive, instead of
  * buffering the whole segment (~150 frames, ~184 MB for a 300s segment) at
- * once: the container this runs in has a 768 MB memory limit.
+ * once: the container this runs in has a 768 MB memory limit. Every yield is
+ * the same buffer, overwritten by the next frame. Only keyframes are decoded
+ * (~86% less CPU), so a camera whose keyframe interval is longer than
+ * FRAME_INTERVAL_SECONDS is effectively sampled at that interval.
  */
 async function* extractFrames(path: string): AsyncGenerator<Uint8Array> {
   const proc = Bun.spawn(
-    ["ffmpeg", "-v", "error", "-i", path, "-vf", `fps=1/${FRAME_INTERVAL_SECONDS},scale=${INPUT_SIZE}:${INPUT_SIZE}`, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+    ["ffmpeg", "-v", "error", "-skip_frame", "nokey", "-i", path, "-vf", `fps=1/${FRAME_INTERVAL_SECONDS},scale=${INPUT_SIZE}:${INPUT_SIZE}`, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
     { stdout: "pipe", stderr: "pipe" },
   );
-  const reader = proc.stdout.getReader();
-  let pending = new Uint8Array(0);
-  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-    const combined = new Uint8Array(pending.length + chunk.value.length);
-    combined.set(pending);
-    combined.set(chunk.value, pending.length);
-    let offset = 0;
-    for (; offset + FRAME_BYTES <= combined.length; offset += FRAME_BYTES) yield combined.subarray(offset, offset + FRAME_BYTES);
-    pending = combined.subarray(offset);
+  try {
+    const reader = proc.stdout.getReader();
+    const frame = new Uint8Array(FRAME_BYTES);
+    let filled = 0;
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+      for (let offset = 0; offset < chunk.value.length; ) {
+        const part = chunk.value.subarray(offset, offset + FRAME_BYTES - filled);
+        frame.set(part, filled);
+        filled += part.length;
+        offset += part.length;
+        if (filled === FRAME_BYTES) {
+          yield frame;
+          filled = 0;
+        }
+      }
+    }
+    const code = await proc.exited;
+    if (code !== 0) throw new Error(`Falha ao extrair frames: ${(await new Response(proc.stderr).text()).trim()}`);
+  } finally {
+    // a consumer that throws mid-segment would leave ffmpeg blocked on a full pipe forever
+    proc.kill();
   }
-  const code = await proc.exited;
-  if (code !== 0) throw new Error(`Falha ao extrair frames: ${(await new Response(proc.stderr).text()).trim()}`);
 }
 
 /** Interleaved HWC uint8 RGB -> planar CHW float32 in [0, 1], the layout YOLOv8's ONNX export expects. */
-function toTensorData(frame: Uint8Array): Float32Array {
+function toTensorData(frame: Uint8Array, data: Float32Array): Float32Array {
   const plane = INPUT_SIZE * INPUT_SIZE;
-  const data = new Float32Array(3 * plane);
   for (let i = 0; i < plane; i++) {
     data[i] = frame[i * 3]! / 255;
     data[plane + i] = frame[i * 3 + 1]! / 255;
@@ -106,6 +118,7 @@ export async function detectObjects(path: string): Promise<string[]> {
     const threshold = Number(process.env.CAMERA_DETECTION_CONFIDENCE ?? "0.4");
     const labels = new Set<string>();
     let request: ReturnType<Awaited<ReturnType<typeof compile>>["createInferRequest"]> | undefined;
+    const input = new Float32Array(FRAME_BYTES); // reused: infer() is synchronous
     for await (const frame of extractFrames(path)) {
       if (!request) {
         compiledModel ??= compile();
@@ -118,7 +131,7 @@ export async function detectObjects(path: string): Promise<string[]> {
         });
         request = model.createInferRequest();
       }
-      const tensor = new ov.Tensor(ov.element.f32, [1, 3, INPUT_SIZE, INPUT_SIZE], toTensorData(frame));
+      const tensor = new ov.Tensor(ov.element.f32, [1, 3, INPUT_SIZE, INPUT_SIZE], toTensorData(frame, input));
       const output = Object.values(request.infer([tensor]))[0]!.getData() as Float32Array;
       for (const label of labelsAbove(output, threshold)) labels.add(label);
     }

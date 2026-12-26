@@ -49,16 +49,23 @@ export function splitMediaFrames(data: Uint8Array) {
       i++;
     }
   }
-  return { video: Buffer.concat(video), audio: Buffer.concat(audio), format: codec === 2 ? "h264" : "hevc", fps: fps || 15 };
+  // views into `data`, not concatenated: a second copy of the recording would double its memory
+  return { video, audio, format: codec === 2 ? "h264" : "hevc", fps: fps || 15 };
+}
+
+async function writeParts(path: string, parts: Uint8Array[]) {
+  const sink = Bun.file(path).writer();
+  for (const part of parts) sink.write(part);
+  await sink.end();
 }
 
 /** Remuxes the split streams into `out`, an MP4 a browser plays (video copied, audio to AAC). */
 export async function toMp4({ video, audio, format, fps }: ReturnType<typeof splitMediaFrames>, out: string) {
   const dir = await mkdtemp(join(tmpdir(), "camera-rec-"));
   try {
-    await Bun.write(join(dir, "video"), video);
+    await writeParts(join(dir, "video"), video);
     const withAudio = audio.length > 0;
-    if (withAudio) await Bun.write(join(dir, "audio"), audio);
+    if (withAudio) await writeParts(join(dir, "audio"), audio);
     const proc = Bun.spawn(
       [
         "ffmpeg", "-v", "error", "-y",
