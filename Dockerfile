@@ -15,6 +15,14 @@ ENV NODE_ENV=production
 # Converts the cameras' SD recordings (raw H.265 + G.711) to MP4.
 RUN apk add --no-cache ffmpeg
 
+# go2rtc sidecar: pulls each camera's RTSP and re-serves it as fMP4/MSE for live view
+# (replaces Frigate's own go2rtc for this). Pinned static binary, no Python/ML.
+ARG GO2RTC_VERSION=v1.11.0
+RUN apk add --no-cache curl && \
+    curl -fsSL "https://github.com/AlexxIT/go2rtc/releases/download/${GO2RTC_VERSION}/go2rtc_linux_amd64.tar.gz" | tar -xzO go2rtc_linux_amd64 > /usr/local/bin/go2rtc && \
+    chmod +x /usr/local/bin/go2rtc && \
+    apk del curl
+
 COPY --from=manifest /app/package.json ./
 COPY bun.lock bunfig.toml ./
 COPY patches ./patches

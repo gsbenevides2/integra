@@ -133,7 +133,7 @@ export function LiveTab({
           <LiveVideo
             key={syncKey}
             videoRef={live}
-            src={`/api/frigate/cameras/${name}/stream?audio=1`}
+            src={deviceId ? `/api/cameras/devices/${deviceId}/stream` : `/api/frigate/cameras/${name}/stream?audio=1`}
             poster={`/api/frigate/cameras/${name}/latest.jpg`}
             aria-label={name}
             autoPlay

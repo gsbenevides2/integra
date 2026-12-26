@@ -1,0 +1,124 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { SpanKind, trace } from "@opentelemetry/api";
+
+import { withSpan } from "../../../instrumentation/withSpan";
+import { CameraDeviceService } from "./devices";
+
+const tracer = trace.getTracer("cameras.live");
+
+const GO2RTC_BIN = process.env.GO2RTC_BIN ?? "go2rtc";
+/** Not Frigate's own go2rtc ports (1984/8554): both run on the same host network. */
+const API_PORT = process.env.GO2RTC_API_PORT ?? "11984";
+const API_BASE = `http://127.0.0.1:${API_PORT}`;
+
+let proc: ReturnType<typeof Bun.spawn> | undefined;
+let starting: Promise<void> | undefined;
+
+/**
+ * Writes go2rtc's config (one stream per registered camera, its DVRIP
+ * credentials turned into an RTSP URL) and (re)starts it, bound to localhost
+ * only — JSON is valid YAML, so no extra parser/dependency is needed.
+ */
+async function writeConfig(): Promise<string> {
+  const streams: Record<string, string[]> = {};
+  for (const { id } of await CameraDeviceService.list()) {
+    const source = await CameraDeviceService.rtspSources(id);
+    if (source && source.urls.length > 0) streams[source.name] = source.urls;
+  }
+  const dir = await mkdtemp(join(tmpdir(), "go2rtc-"));
+  const path = join(dir, "go2rtc.yaml");
+  await writeFile(
+    path,
+    JSON.stringify({
+      api: { listen: `127.0.0.1:${API_PORT}` },
+      rtsp: { listen: "" }, // client support (pulling from cameras) stays on; only the server socket is off
+      streams,
+    }),
+  );
+  return path;
+}
+
+/** Starts go2rtc once, lazily, on first live-view request. Exported for tests only. */
+export async function ensureGo2rtc(): Promise<void> {
+  if (proc && !proc.killed) return;
+  if (!starting) {
+    starting = (async () => {
+      const config = await writeConfig();
+      proc = Bun.spawn([GO2RTC_BIN, "-config", config], { stdout: "ignore", stderr: "ignore" });
+    })().finally(() => (starting = undefined));
+  }
+  await starting;
+}
+
+/** Stops the sidecar (tests only; it otherwise runs for the life of the process). */
+export function stopGo2rtc(): void {
+  proc?.kill();
+  proc = undefined;
+}
+
+const MAX_QUEUED_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Live fragmented MP4 straight from our own go2rtc (no Frigate/ONVIF): same
+ * MSE-over-websocket handshake `frigateLiveStream` uses, since go2rtc is the
+ * thing Frigate was proxying all along.
+ */
+export async function cameraLiveStream(name: string, signal: AbortSignal) {
+  await ensureGo2rtc();
+  return withSpan(tracer, "cameras.live.stream", { kind: SpanKind.CLIENT, attributes: { "camera.name": name } }, async () => {
+    const url = new URL("/api/ws", API_BASE);
+    url.protocol = "ws:";
+    url.searchParams.set("src", name);
+    const ws = new WebSocket(url.href);
+    ws.binaryType = "arraybuffer";
+
+    let mime: string | undefined;
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    let done = false;
+    const close = () => ws.close();
+    signal.addEventListener("abort", close);
+    const body = new ReadableStream<Uint8Array>(
+      {
+        start: (c) => void (controller = c),
+        cancel: () => {
+          done = true;
+          close();
+        },
+      },
+      { highWaterMark: MAX_QUEUED_BYTES, size: (chunk) => chunk?.byteLength ?? 0 },
+    );
+    const ready = new Promise<string>((resolve, reject) => {
+      ws.onopen = () =>
+        ws.send(JSON.stringify({ type: "mse", value: "avc1.640029,avc1.64002a,avc1.640033,hvc1.1.6.L153.B0,mp4a.40.2,mp4a.40.5,flac,opus" }));
+      ws.onmessage = ({ data }) => {
+        if (typeof data === "string") {
+          const msg = JSON.parse(data) as { type: string; value: string };
+          if (msg.type === "mse") {
+            mime = msg.value;
+            resolve(msg.value);
+          } else if (msg.type === "error") reject(new Error(msg.value));
+        } else if (!done) {
+          if ((controller.desiredSize ?? 0) < 0) {
+            done = true;
+            controller.close();
+            close();
+          } else controller.enqueue(new Uint8Array(data as ArrayBuffer));
+        }
+      };
+      ws.onerror = () => reject(new Error("go2rtc ws error"));
+      ws.onclose = () => {
+        signal.removeEventListener("abort", close);
+        reject(new Error("go2rtc ws closed"));
+        if (!done) {
+          done = true;
+          controller.close();
+        }
+      };
+    });
+    await ready;
+    return { mime: mime!, body };
+  });
+}

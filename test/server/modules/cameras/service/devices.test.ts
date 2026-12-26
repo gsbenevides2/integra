@@ -390,6 +390,18 @@ test("byFrigate returns the linked camera without its password, or null", async 
   expect(await S.CameraDeviceService.byFrigate("nada")).toBeNull();
 });
 
+test("rtspSources builds one RTSP URL per known interface, decrypted; null for an unknown camera", async () => {
+  fake.queue([{ ...row, deviceName: "frente" }], [{ ip: "192.168.0.10" }, { ip: "192.168.0.13" }]);
+  expect(await S.CameraDeviceService.rtspSources("c1")).toEqual({
+    name: "frente",
+    urls: [
+      "rtsp://admin:abcdEFGH@192.168.0.10:554/user=admin_password=abcdEFGH_channel=0_stream=0&onvif=0.sdp?real_stream",
+      "rtsp://admin:abcdEFGH@192.168.0.13:554/user=admin_password=abcdEFGH_channel=0_stream=0&onvif=0.sdp?real_stream",
+    ],
+  });
+  expect(await S.CameraDeviceService.rtspSources("nope")).toBeNull();
+});
+
 test("importFromFrigate registers, updates and never keeps a password the camera refused", async () => {
   const path = `${require("node:os").tmpdir()}/integra-frigate-${Date.now()}.yaml`;
   await Bun.write(

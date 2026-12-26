@@ -18,6 +18,7 @@ import {
   recordingsQuery,
 } from "./model";
 import { CameraDeviceService } from "./service/devices";
+import { cameraLiveStream } from "./service/live";
 import { scanCameras } from "./service/network";
 import { prepareRecording, recordingJob, recordingPath, serveFile } from "./service/recordings";
 import {
@@ -175,6 +176,23 @@ export const camerasRoutes = new Elysia({
       detail: {
         summary: "Go to PTZ preset",
         description: "Moves the camera to a preset (OPPTZControl GotoPreset).",
+      },
+    },
+  )
+  .get(
+    "/devices/:id/stream",
+    async ({ params, request }) => {
+      const source = await CameraDeviceService.rtspSources(params.id);
+      if (!source) return status(404, { error: "Câmera não encontrada" });
+      const live = await cameraLiveStream(source.name, request.signal).catch(() => {
+        throw status(502, { error: "Stream falhou" });
+      });
+      return new Response(live.body, { headers: { "content-type": live.mime, "cache-control": "no-store" } });
+    },
+    {
+      detail: {
+        summary: "Camera Live Stream",
+        description: "Fragmented MP4 straight from our own go2rtc sidecar (MSE over websocket), no Frigate/ONVIF.",
       },
     },
   )

@@ -159,6 +159,23 @@ test("preset list, goto, thumbnails and recording download", async () => {
   for (const m of [list, goto, capture, thumb]) m.mockRestore();
 });
 
+test("live stream route delegates to go2rtc, 404 when the camera is unknown, 502 when the stream fails", async () => {
+  const Live = await import("@server/modules/cameras/service/live");
+  const rtsp = spyOn(S.CameraDeviceService, "rtspSources").mockResolvedValue({ name: "frente", urls: ["rtsp://x"] });
+  const stream = spyOn(Live, "cameraLiveStream").mockResolvedValue({ mime: "video/mp4", body: new ReadableStream() } as any);
+  const res = await call("GET", "/api/cameras/devices/c1/stream");
+  expect(res.headers.get("content-type")).toBe("video/mp4");
+  expect(stream.mock.calls[0]![0]).toBe("frente");
+
+  rtsp.mockResolvedValueOnce(null);
+  expect((await call("GET", "/api/cameras/devices/nope/stream")).status).toBe(404);
+
+  stream.mockRejectedValueOnce(new Error("go2rtc down"));
+  expect((await call("GET", "/api/cameras/devices/c1/stream")).status).toBe(502);
+  rtsp.mockRestore();
+  stream.mockRestore();
+});
+
 test("continuous PTZ route delegates to the DVRIP service", async () => {
   const ptz = spyOn(Settings, "continuousPtz").mockResolvedValue({ ok: true });
   expect(await (await call("POST", "/api/cameras/devices/c1/ptz", { command: "MOVE_LEFT" })).json()).toEqual({ ok: true });

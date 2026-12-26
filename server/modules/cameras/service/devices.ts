@@ -355,7 +355,27 @@ export abstract class CameraDeviceService {
     });
   }
 
-  /** Logs in to a registered camera and runs `fn`; null when the camera does not exist. */
+  /**
+   * RTSP URLs for the camera's main stream, one per known interface (go2rtc
+   * tries them in order). Same path format Frigate's own config uses for this
+   * firmware family. Null when not registered.
+   */
+  static async rtspSources(id: string): Promise<{ name: string; urls: string[] } | null> {
+    const [row] = await CameraDeviceService.select(eq(cameraDevices.id, id));
+    if (!row) return null;
+    const { camera, name } = row;
+    const password = await decryptRouterPassword(camera.password);
+    const interfaces = await db
+      .select({ ip: tplinkInterfaces.ip })
+      .from(tplinkInterfaces)
+      .where(eq(tplinkInterfaces.deviceId, camera.tplinkDeviceId));
+    const urls = interfaces.map(
+      ({ ip }) =>
+        `rtsp://${camera.username}:${password}@${ip}:554/user=${camera.username}_password=${password}_channel=0_stream=0&onvif=0.sdp?real_stream`,
+    );
+    return { name, urls };
+  }
+
   /**
    * Runs `fn` in a DVRIP session with the camera: one session per camera at a
    * time, refused while a wrong-password block holds. Null when not registered.
