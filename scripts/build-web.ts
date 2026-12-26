@@ -82,10 +82,18 @@ const server = await Bun.build({
   outdir: "dist/server",
   target: "bun",
   minify: true,
-  // Loaded once at startup, from node_modules: bundling drizzle-kit (the only
-  // thing `server/db/sync.ts` needs from it) would add megabytes to the bundle
-  // for one call.
-  external: ["drizzle-kit/*"],
+  external: [
+    // Loaded once at startup, from node_modules: bundling drizzle-kit (the only
+    // thing `server/db/sync.ts` needs from it) would add megabytes to the bundle
+    // for one call.
+    "drizzle-kit/*",
+    // ssh2's optional native accelerator; its own code already try/catches the
+    // require and falls back to software crypto (its binary is never built
+    // here — a deliberately untrusted postinstall, see AGENTS.md). Bundling it
+    // defeats that fallback: Bun resolves the require eagerly at build time
+    // and fails outright instead of at runtime where the try/catch lives.
+    "cpu-features",
+  ],
 });
 if (!server.success) {
   console.error(server.logs.join("\n"));
