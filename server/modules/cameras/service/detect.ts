@@ -35,18 +35,29 @@ async function compile() {
   return core.compileModel(model, "AUTO");
 }
 
-/** Pulls RGB24 frames, already resized to the model's input, straight out of ffmpeg (no image library needed). */
-async function extractFrames(path: string): Promise<Uint8Array[]> {
+/**
+ * Pulls RGB24 frames, already resized to the model's input, straight out of
+ * ffmpeg (no image library needed) — one at a time as they arrive, instead of
+ * buffering the whole segment (~150 frames, ~184 MB for a 300s segment) at
+ * once: the container this runs in has a 768 MB memory limit.
+ */
+async function* extractFrames(path: string): AsyncGenerator<Uint8Array> {
   const proc = Bun.spawn(
     ["ffmpeg", "-v", "error", "-i", path, "-vf", `fps=1/${FRAME_INTERVAL_SECONDS},scale=${INPUT_SIZE}:${INPUT_SIZE}`, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
     { stdout: "pipe", stderr: "pipe" },
   );
-  const [out, code] = await Promise.all([new Response(proc.stdout).arrayBuffer(), proc.exited]);
+  const reader = proc.stdout.getReader();
+  let pending = new Uint8Array(0);
+  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+    const combined = new Uint8Array(pending.length + chunk.value.length);
+    combined.set(pending);
+    combined.set(chunk.value, pending.length);
+    let offset = 0;
+    for (; offset + FRAME_BYTES <= combined.length; offset += FRAME_BYTES) yield combined.subarray(offset, offset + FRAME_BYTES);
+    pending = combined.subarray(offset);
+  }
+  const code = await proc.exited;
   if (code !== 0) throw new Error(`Falha ao extrair frames: ${(await new Response(proc.stderr).text()).trim()}`);
-  const bytes = new Uint8Array(out);
-  const frames: Uint8Array[] = [];
-  for (let i = 0; i + FRAME_BYTES <= bytes.length; i += FRAME_BYTES) frames.push(bytes.subarray(i, i + FRAME_BYTES));
-  return frames;
 }
 
 /** Interleaved HWC uint8 RGB -> planar CHW float32 in [0, 1], the layout YOLOv8's ONNX export expects. */
@@ -92,20 +103,21 @@ function labelsAbove(output: Float32Array, threshold: number): Set<string> {
  */
 export async function detectObjects(path: string): Promise<string[]> {
   return withSpan(tracer, "cameras.detectObjects", { kind: SpanKind.INTERNAL, attributes: { "camera.recording.path": path } }, async () => {
-    const frames = await extractFrames(path);
-    if (frames.length === 0) return [];
     const threshold = Number(process.env.CAMERA_DETECTION_CONFIDENCE ?? "0.4");
-    compiledModel ??= compile();
-    // A failed compile (model missing, bad LD_LIBRARY_PATH) must not poison every
-    // later call with the same rejected promise forever — clear it so the next
-    // segment retries from scratch instead of failing immediately forever after.
-    const model = await compiledModel.catch((error) => {
-      compiledModel = undefined;
-      throw error;
-    });
-    const request = model.createInferRequest();
     const labels = new Set<string>();
-    for (const frame of frames) {
+    let request: ReturnType<Awaited<ReturnType<typeof compile>>["createInferRequest"]> | undefined;
+    for await (const frame of extractFrames(path)) {
+      if (!request) {
+        compiledModel ??= compile();
+        // A failed compile (model missing, bad LD_LIBRARY_PATH) must not poison every
+        // later call with the same rejected promise forever — clear it so the next
+        // segment retries from scratch instead of failing immediately forever after.
+        const model = await compiledModel.catch((error) => {
+          compiledModel = undefined;
+          throw error;
+        });
+        request = model.createInferRequest();
+      }
       const tensor = new ov.Tensor(ov.element.f32, [1, 3, INPUT_SIZE, INPUT_SIZE], toTensorData(frame));
       const output = Object.values(request.infer([tensor]))[0]!.getData() as Float32Array;
       for (const label of labelsAbove(output, threshold)) labels.add(label);
