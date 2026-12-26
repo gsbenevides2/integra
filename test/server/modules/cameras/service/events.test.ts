@@ -51,13 +51,13 @@ test("recordingsSummary groups recordings into local days and hours, newest day 
   ]);
 });
 
-test("motionBuckets returns hasMotion recordings overlapping the range, oldest first", async () => {
+test("motionBuckets returns event recordings overlapping the range, oldest first", async () => {
   fake.queue([{ begin: new Date(1000 * 1000), end: new Date(1010 * 1000) }]);
   const buckets = await S.motionBuckets("d1", 500, 2000);
   expect(buckets).toEqual([{ start_time: 1000, end_time: 1010 }]);
 });
 
-test("listEvents pages the hasMotion recordings newest first", async () => {
+test("listEvents pages the event recordings newest first", async () => {
   fake.queue([row("b", 200, 210), row("a", 100, 110)]);
   const events = await S.listEvents("d1", { limit: 30, before: 300, after: 50 });
   expect(events).toEqual([

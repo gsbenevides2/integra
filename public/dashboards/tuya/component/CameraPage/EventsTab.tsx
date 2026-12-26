@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 
+import { eventName } from "@server/modules/cameras/eventKinds";
 import { Button } from "@public/components/Button";
 import { Drawer } from "@public/components/Drawer";
 
@@ -13,6 +14,7 @@ interface CatalogEvent {
   file: string;
   begin: number;
   end: number;
+  labels: string[];
 }
 
 const when = (seconds: number) => new Date(seconds * 1000).toLocaleString("pt-BR");
@@ -27,8 +29,7 @@ function Detail({ term, value }: { term: string; value: string }) {
 }
 
 /**
- * Motion clips from the recordings catalog (`hasMotion` recordings, their real
- * length). No label filter yet.
+ * Clips with a person, vehicle or animal, from the recordings catalog.
  */
 export function EventsTab({ deviceId }: { deviceId: string }) {
   const [events, setEvents] = useState<CatalogEvent[]>([]);
@@ -89,12 +90,12 @@ export function EventsTab({ deviceId }: { deviceId: string }) {
           >
             <img
               src={media(event, "thumbnail.jpg")}
-              alt="Movimento"
+              alt={eventName(event.labels)}
               loading="lazy"
               className="aspect-video w-full object-cover"
             />
             <span className="p-2">
-              Movimento
+              {eventName(event.labels)}
               <br />
               <span className="text-mist-400">{when(event.begin)}</span>
             </span>
@@ -116,7 +117,7 @@ export function EventsTab({ deviceId }: { deviceId: string }) {
         onClose={() => setSelectedFile(null)}
         enableSwipeClose
         size="large"
-        title={selected ? `Movimento · ${when(selected.begin)}` : ""}
+        title={selected ? `${eventName(selected.labels)} · ${when(selected.begin)}` : ""}
       >
         {selected && (
           <div className="flex flex-col gap-4">

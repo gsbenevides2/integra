@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 
+import { eventName } from "@server/modules/cameras/eventKinds";
+
 import { PlayCircleIcon } from "@heroicons/react/24/outline";
 
 import { SpeedVideo } from "./SpeedVideo";
@@ -15,6 +17,7 @@ interface CatalogEvent {
   file: string;
   begin: number;
   end: number;
+  labels: string[];
 }
 
 /** The recording currently loaded in the player. */
@@ -22,6 +25,7 @@ interface Clip {
   file: string;
   begin: number;
   end: number;
+  labels: string[];
 }
 
 const unix = (date: Date) => Math.floor(date.getTime() / 1000);
@@ -61,7 +65,7 @@ const getJson = <T,>(url: string, fallback: T) =>
 
 /**
  * Day-by-day playback from the recordings catalog; the timeline shows the
- * motion bars.
+ * event bars.
  */
 export function HistoryTab({ deviceId }: { deviceId: string }) {
   const base = `/api/cameras/devices/${deviceId}`;
@@ -229,7 +233,7 @@ export function HistoryTab({ deviceId }: { deviceId: string }) {
 
         {events.length > 0 && (
           <section className="flex shrink-0 flex-col gap-2">
-            <h2 className="text-xs text-mist-400">Movimento nesta hora</h2>
+            <h2 className="text-xs text-mist-400">Eventos nesta hora</h2>
             <div className="flex stagger-in gap-2 overflow-x-auto pb-1">
               {events.map((event) => (
                 <button
@@ -247,7 +251,7 @@ export function HistoryTab({ deviceId }: { deviceId: string }) {
                 >
                   <img
                     src={`${base}/recordings/thumbnail.jpg?file=${encodeURIComponent(event.file)}`}
-                    alt="Movimento"
+                    alt={eventName(event.labels)}
                     loading="lazy"
                     className="aspect-video w-28 rounded-sm object-cover"
                   />
