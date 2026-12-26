@@ -1,27 +1,48 @@
-import { CameraDeviceService } from "@server/modules/cameras/service/devices";
 import { DvripError, MSG } from "@server/modules/cameras/service/dvrip";
 import * as frigate from "@server/modules/frigate/service/frigate";
 
-import { afterAll, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
 import { createFakeDb } from "../../../../helpers/tplink-db";
 
 const fake = createFakeDb();
-mock.module("@server/db", () => ({ db: fake.db }));
-const {
-  applyCameraSettings,
-  captureThumbnail,
-  changePreset,
-  continuousPtz,
-  formatStorage,
-  gotoPreset,
-  listPresets,
-  listRecordings,
-  presetThumbnail,
-  rebootCamera,
-} = await import("@server/modules/cameras/service/settings");
+let CameraDeviceService: typeof import("@server/modules/cameras/service/devices").CameraDeviceService;
+let applyCameraSettings: typeof import("@server/modules/cameras/service/settings").applyCameraSettings;
+let captureThumbnail: typeof import("@server/modules/cameras/service/settings").captureThumbnail;
+let changePreset: typeof import("@server/modules/cameras/service/settings").changePreset;
+let continuousPtz: typeof import("@server/modules/cameras/service/settings").continuousPtz;
+let formatStorage: typeof import("@server/modules/cameras/service/settings").formatStorage;
+let gotoPreset: typeof import("@server/modules/cameras/service/settings").gotoPreset;
+let listPresets: typeof import("@server/modules/cameras/service/settings").listPresets;
+let listRecordings: typeof import("@server/modules/cameras/service/settings").listRecordings;
+let presetThumbnail: typeof import("@server/modules/cameras/service/settings").presetThumbnail;
+let rebootCamera: typeof import("@server/modules/cameras/service/settings").rebootCamera;
+let session: ReturnType<typeof spyOn>;
 const snapshot = spyOn(frigate, "cameraSnapshot").mockResolvedValue(new Uint8Array([0xff, 0xd8]));
 afterAll(() => snapshot.mockRestore());
+
+// Deferred to beforeAll, after mock.module("@server/db", ...): a static top-level
+// import of devices.ts here would resolve (and bind its @server/db) before that
+// mock existed, racing with other cameras test files' own mock of the same module.
+beforeAll(async () => {
+  mock.module("@server/db", () => ({ db: fake.db }));
+  ({ CameraDeviceService } = await import("@server/modules/cameras/service/devices"));
+  ({
+    applyCameraSettings,
+    captureThumbnail,
+    changePreset,
+    continuousPtz,
+    formatStorage,
+    gotoPreset,
+    listPresets,
+    listRecordings,
+    presetThumbnail,
+    rebootCamera,
+  } = await import("@server/modules/cameras/service/settings"));
+  session = spyOn(CameraDeviceService, "session").mockImplementation((async (_id: string, _span: string, _now: number, fn: any) =>
+    fn(client, { name: "frente", host: "h" })) as any);
+});
+afterAll(() => session.mockRestore());
 
 // a camera in memory: getConfig/setConfig on `configs`, commands recorded
 let configs: Record<string, unknown>;
@@ -42,9 +63,6 @@ const client = {
   download: async () => Buffer.alloc(0),
   reboot: async () => void rebootCalls++,
 };
-const session = spyOn(CameraDeviceService, "session").mockImplementation((async (_id: string, _span: string, _now: number, fn: any) =>
-  fn(client, { name: "frente", host: "h" })) as any);
-afterAll(() => session.mockRestore());
 
 const record = () => ({
   RecordMode: "ConfigRecord",
