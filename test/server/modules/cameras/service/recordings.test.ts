@@ -32,23 +32,31 @@ test("splitMediaFrames keeps video and A-law audio, skipping headers, info and j
     ...frame(0xfc, [3, 25, 0, 0, 0, 0, 0, 0, ...u32(1)], [0xf]), // later key frame: fps kept
   ]);
   const { video, audio, format, fps } = splitMediaFrames(data);
-  expect([...video]).toEqual([0xa, 0xb, 0xc, 0xd, 0xe, 0xf]);
-  expect([...audio]).toEqual([0x55, 0x56]);
+  expect([...Buffer.concat(video)]).toEqual([0xa, 0xb, 0xc, 0xd, 0xe, 0xf]);
+  expect([...Buffer.concat(audio)]).toEqual([0x55, 0x56]);
   expect({ format, fps }).toEqual({ format: "hevc", fps: 12 });
 
   // a key frame cut off at the end keeps what came before
   const cut = splitMediaFrames(new Uint8Array([...frame(0xfd, u32(1), [0xd]), 0, 0, 1, 0xfc, 3, 12, 0, 0, 0, 0]));
-  expect([...cut.video]).toEqual([0xd]);
+  expect([...Buffer.concat(cut.video)]).toEqual([0xd]);
 
   const h264 = splitMediaFrames(new Uint8Array(frame(0xfe, [2, 0, 0, 0, 0, 0, 0, 0, ...u32(1)], [1])));
   expect({ format: h264.format, fps: h264.fps }).toEqual({ format: "h264", fps: 15 });
 });
 
 let ffmpegExit = 0;
-const spawn = spyOn(Bun, "spawn").mockImplementation(((cmd: string[]) => ({
-  exited: ffmpegExit ? Promise.resolve(ffmpegExit) : Bun.write(cmd.at(-1)!, "mp4-bytes!").then(() => 0),
-  stderr: new Response("bad input").body,
-})) as any);
+/** What the first `-i` file held when ffmpeg was called (the dir is removed afterwards). */
+let videoInput: number[] = [];
+const spawn = spyOn(Bun, "spawn").mockImplementation(((cmd: string[]) => {
+  const input = Bun.file(cmd[cmd.indexOf("-i") + 1]!);
+  const done = async () => {
+    videoInput = [...new Uint8Array(await input.arrayBuffer())];
+    if (ffmpegExit) return ffmpegExit;
+    await Bun.write(cmd.at(-1)!, "mp4-bytes!");
+    return 0;
+  };
+  return { exited: done(), stderr: new Response("bad input").body };
+}) as any);
 afterAll(() => spawn.mockRestore());
 
 const tmp = (name: string) => `${process.env.TMPDIR ?? "/tmp"}/rec-test-${crypto.randomUUID()}-${name}`;
@@ -56,18 +64,19 @@ const tmp = (name: string) => `${process.env.TMPDIR ?? "/tmp"}/rec-test-${crypto
 test("toMp4 runs ffmpeg with the audio when there is some, and reports its failure", async () => {
   spawn.mockClear();
   const out = tmp("a.mp4");
-  await toMp4({ video: Buffer.from([1]), audio: Buffer.from([2]), format: "hevc", fps: 12 }, out);
+  await toMp4({ video: [Buffer.from([1]), Buffer.from([3])], audio: [Buffer.from([2])], format: "hevc", fps: 12 }, out);
+  expect(videoInput).toEqual([1, 3]);
   expect(await Bun.file(out).text()).toBe("mp4-bytes!");
   let args = spawn.mock.calls[0]![0] as unknown as string[];
   expect(args).toEqual(expect.arrayContaining(["-framerate", "12", "-f", "hevc", "alaw", "aac", "hvc1", "+faststart", out]));
 
-  await toMp4({ video: Buffer.from([1]), audio: Buffer.alloc(0), format: "h264", fps: 15 }, tmp("b.mp4"));
+  await toMp4({ video: [Buffer.from([1])], audio: [], format: "h264", fps: 15 }, tmp("b.mp4"));
   args = spawn.mock.calls[1]![0] as unknown as string[];
   expect(args).not.toContain("alaw");
   expect(args).not.toContain("hvc1");
 
   ffmpegExit = 1;
-  await expect(toMp4({ video: Buffer.from([1]), audio: Buffer.alloc(0), format: "hevc", fps: 12 }, tmp("c.mp4"))).rejects.toThrow(
+  await expect(toMp4({ video: [Buffer.from([1])], audio: [], format: "hevc", fps: 12 }, tmp("c.mp4"))).rejects.toThrow(
     "Falha ao converter a gravação: bad input",
   );
   ffmpegExit = 0;
