@@ -312,7 +312,7 @@ export const camerasRoutes = new Elysia({
       query: motionQuery,
       detail: {
         summary: "Catalog Motion Activity",
-        description: "hasMotion recordings overlapping the range, at their real length (no fixed bucket size).",
+        description: "Recordings with a person, vehicle or animal overlapping the range.",
       },
     },
   )
@@ -323,7 +323,7 @@ export const camerasRoutes = new Elysia({
       query: eventsQuery,
       detail: {
         summary: "Catalog Events",
-        description: "hasMotion recordings, newest first — our events.",
+        description: "Recordings with a person, vehicle or animal, newest first.",
       },
     },
   )

@@ -1,13 +1,13 @@
 import { db } from "@server/db";
 import { cameraRecordings } from "@server/db/schema";
 
-import { and, asc, desc, eq, gt, gte, lt, lte } from "drizzle-orm";
+import { and, arrayOverlaps, asc, desc, eq, gt, gte, lt, lte } from "drizzle-orm";
+
+import { EVENT_LABELS } from "../eventKinds";
 
 /**
- * Read side of the recordings catalog (`cameras.recordings`): "events" are the catalog's
- * own `hasMotion` recordings (the firmware's own event tag), at their real
- * length — no fixed segment size, no object detection, just what the camera
- * already flagged.
+ *  Read side of the recordings catalog (`cameras.recordings`): "events" are the
+ * recordings where the detector saw a person, vehicle or animal (eventKinds.ts).
  */
 
 export interface CatalogRecording {
@@ -48,7 +48,7 @@ export async function recordingsSummary(deviceId: string, timezone: string): Pro
   return [...days].sort((a, b) => b[0].localeCompare(a[0])).map(([day, hours]) => ({ day, hours: [...hours].sort() }));
 }
 
-/** hasMotion recordings overlapping [after, before), for the timeline's motion bars. */
+/** Event recordings overlapping [after, before), for the timeline's bars. */
 export async function motionBuckets(deviceId: string, after: number, before: number): Promise<{ start_time: number; end_time: number }[]> {
   const rows = await db
     .select({ begin: cameraRecordings.begin, end: cameraRecordings.end })
@@ -56,7 +56,7 @@ export async function motionBuckets(deviceId: string, after: number, before: num
     .where(
       and(
         eq(cameraRecordings.deviceId, deviceId),
-        eq(cameraRecordings.hasMotion, true),
+        arrayOverlaps(cameraRecordings.labels, EVENT_LABELS),
         gt(cameraRecordings.end, new Date(after * 1000)),
         lt(cameraRecordings.begin, new Date(before * 1000)),
       ),
@@ -65,12 +65,12 @@ export async function motionBuckets(deviceId: string, after: number, before: num
   return rows.map((r) => ({ start_time: toUnix(r.begin), end_time: toUnix(r.end) }));
 }
 
-/** hasMotion recordings, newest first; `before`/`after` page through them. */
+/** Event recordings, newest first; `before`/`after` page through them. */
 export async function listEvents(
   deviceId: string,
   { limit, before, after }: { limit: number; before?: number; after?: number },
 ): Promise<CatalogRecording[]> {
-  const conditions = [eq(cameraRecordings.deviceId, deviceId), eq(cameraRecordings.hasMotion, true)];
+  const conditions = [eq(cameraRecordings.deviceId, deviceId), arrayOverlaps(cameraRecordings.labels, EVENT_LABELS)];
   if (before !== undefined) conditions.push(lt(cameraRecordings.begin, new Date(before * 1000)));
   if (after !== undefined) conditions.push(gte(cameraRecordings.begin, new Date(after * 1000)));
   const rows = await db

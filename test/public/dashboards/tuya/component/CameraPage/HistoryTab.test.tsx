@@ -51,8 +51,8 @@ test("asks for the summary in the viewer's timezone", async () => {
 test("seeks on the timeline, plays hour after hour and chains into the next recording", async () => {
   const nine = unix("2020-01-05T09:00:00");
   const dayEnd = unix("2020-01-06T00:00:00");
-  const clipA = { file: "a", begin: nine + 600, end: nine + 900 };
-  const clipB = { file: "b", begin: nine + 1000, end: nine + 1300 };
+  const clipA = { file: "a", begin: nine + 600, labels: ["person"], end: nine + 900 };
+  const clipB = { file: "b", begin: nine + 1000, labels: ["person"], end: nine + 1300 };
   const today = new Date().toLocaleDateString("sv");
   open({
     [`GET ${BASE}/recordings/summary`]: () => [
@@ -63,7 +63,7 @@ test("seeks on the timeline, plays hour after hour and chains into the next reco
     [`GET ${BASE}/recordings/at`]: (call) => (call.query.get("time") === String(nine + 600) ? clipA : fail()),
     [`GET ${BASE}/recordings/next`]: (call) => (call.query.get("after") === String(clipA.begin) ? clipB : fail()),
     [`GET ${BASE}/events`]: (call) =>
-      call.query.get("after") === String(nine) ? [{ file: "a", begin: nine + 700, end: nine + 705 }] : [],
+      call.query.get("after") === String(nine) ? [{ file: "a", begin: nine + 700, labels: ["person"], end: nine + 705 }] : [],
   });
   expect(await screen.findByText("Escolha um momento na linha do tempo")).toBeTruthy();
   expect(screen.getByRole("option", { name: "Hoje" })).toBeTruthy();
@@ -79,10 +79,10 @@ test("seeks on the timeline, plays hour after hour and chains into the next reco
   fireEvent.timeUpdate(player);
   expect(screen.getByText(`dom., 05/01, ${clock(clipA.begin + 100)}`)).toBeTruthy();
 
-  await screen.findByText("Movimento nesta hora");
+  await screen.findByText("Eventos nesta hora");
   const events = m.calls.find((c) => c.path === `${BASE}/events` && c.query.has("after"))!.query;
   expect([events.get("after"), events.get("before")]).toEqual([String(nine), String(nine + 3600)]);
-  expect(screen.getByAltText("Movimento").closest("button")!.getAttribute("aria-current")).toBe("true");
+  expect(screen.getByAltText("Pessoa").closest("button")!.getAttribute("aria-current")).toBe("true");
 
   // The clip ends: chains into the next recording, wherever it starts.
   fireEvent.ended(document.querySelector("video")!);
@@ -114,12 +114,12 @@ test("an hour the summary lists but with no recording right at that instant: say
 test("the next recording past the end of the day does not play", async () => {
   const nine = unix("2020-01-05T09:00:00");
   const dayEnd = unix("2020-01-06T00:00:00");
-  const clipA = { file: "a", begin: nine, end: nine + 300 };
+  const clipA = { file: "a", begin: nine, labels: ["person"], end: nine + 300 };
   open({
     [`GET ${BASE}/recordings/summary`]: () => [{ day: "2020-01-05", hours: ["09"] }],
     [`GET ${BASE}/motion`]: () => [],
     [`GET ${BASE}/recordings/at`]: () => clipA,
-    [`GET ${BASE}/recordings/next`]: () => ({ file: "tomorrow", begin: dayEnd + 10, end: dayEnd + 40 }),
+    [`GET ${BASE}/recordings/next`]: () => ({ file: "tomorrow", begin: dayEnd + 10, labels: ["person"], end: dayEnd + 40 }),
   });
   await screen.findByText("Escolha um momento na linha do tempo");
   tapTimeline(nine, dayEnd);

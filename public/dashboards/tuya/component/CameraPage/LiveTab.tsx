@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 
+import { eventName } from "@server/modules/cameras/eventKinds";
 import { useToast } from "@public/components/Toast";
 
 import {
@@ -34,10 +35,11 @@ const PAD = [
 const LAST_EVENTS = 12;
 const REFRESH_MS = 30_000;
 
-/** Um movimento do catálogo nativo (mesma fonte da EventsTab) — sem rótulo, sem detecção de objeto. */
+/** A catalog event (same source as EventsTab). */
 interface CatalogEvent {
   file: string;
   begin: number;
+  labels: string[];
 }
 
 const when = (event: CatalogEvent) =>
@@ -99,7 +101,7 @@ export function LiveTab({ name, deviceId }: { name: string; deviceId: string }) 
           <video
             key={playing.file}
             src={`/api/cameras/devices/${deviceId}/recordings/clip.mp4?file=${encodeURIComponent(playing.file)}`}
-            aria-label="Movimento"
+            aria-label={eventName(playing.labels)}
             controls
             autoPlay
             playsInline
@@ -241,7 +243,7 @@ export function LiveTab({ name, deviceId }: { name: string; deviceId: string }) 
                   >
                     <img
                       src={`/api/cameras/devices/${deviceId}/recordings/thumbnail.jpg?file=${encodeURIComponent(event.file)}`}
-                      alt="Movimento"
+                      alt={eventName(event.labels)}
                       loading="lazy"
                       className="
                         aspect-video w-20 shrink-0 rounded-sm object-cover
@@ -252,7 +254,7 @@ export function LiveTab({ name, deviceId }: { name: string; deviceId: string }) 
                         truncate
                         first-letter:uppercase
                       ">
-                        Movimento
+                        {eventName(event.labels)}
                       </span>
                       <span className="text-mist-400">{when(event)}</span>
                     </span>

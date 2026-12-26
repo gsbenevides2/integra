@@ -60,11 +60,11 @@ test("live tab reports ptz failures", async () => {
 test("live tab lists the last events, plays one and goes back to live", async () => {
   open({
     [`GET ${DEVICE}/events`]: () => [
-      { file: "a.h264", begin: 1700000000 },
-      { file: "b.h264", begin: 1700000005 },
+      { file: "a.h264", begin: 1700000000, labels: ["person"] },
+      { file: "b.h264", begin: 1700000005, labels: ["person"] },
     ],
   });
-  const thumbs = await screen.findAllByAltText("Movimento");
+  const thumbs = await screen.findAllByAltText("Pessoa");
   expect(thumbs).toHaveLength(2);
   expect(m.calls.find((c) => c.path === `${DEVICE}/events`)!.query.get("limit")).toBe("12");
 
@@ -76,8 +76,8 @@ test("live tab lists the last events, plays one and goes back to live", async ()
 });
 
 test("live tab keeps the last events in the right column, not under the video", async () => {
-  open({ [`GET ${DEVICE}/events`]: () => [{ file: "a.h264", begin: 1700000000 }] });
-  const thumbnail = await screen.findByAltText("Movimento");
+  open({ [`GET ${DEVICE}/events`]: () => [{ file: "a.h264", begin: 1700000000, labels: ["person"] }] });
+  const thumbnail = await screen.findByAltText("Pessoa");
   expect(thumbnail.closest("aside")).toBeTruthy();
   expect(screen.getByText("Últimos eventos")).toBeTruthy();
 });
