@@ -73,9 +73,6 @@
       },
     },
   },
-  "trustedDependencies": [
-    "openvino-node",
-  ],
   "patchedDependencies": {
     "@tuya/tuya-connector-nodejs@2.1.2": "patches/@tuya%2Ftuya-connector-nodejs@2.1.2.patch",
   },

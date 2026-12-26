@@ -1,7 +1,7 @@
 {
   "name": "@gsbenevides2/integra",
   "displayName": "Integra",
-  "description": "Personal home-automation and monitoring server (Bun + Elysia + React) integrating Tuya smart-home devices, a TP-Link router, Google accounts, server/network health, train and platform status, and Discord/Authentik notifications — fully traced end-to-end with OpenTelemetry.",
+  "description": "Personal home-automation and monitoring server (Bun + Elysia + React) integrating Tuya smart-home devices, a TP-Link router, Google accounts, server/network health, train and platform status, and Discord/Authentik notifications \u2014 fully traced end-to-end with OpenTelemetry.",
   "type": "module",
   "version": "2.6.21",
   "private": true,
@@ -98,8 +98,5 @@
   "module": "src/index.js",
   "patchedDependencies": {
     "@tuya/tuya-connector-nodejs@2.1.2": "patches/@tuya%2Ftuya-connector-nodejs@2.1.2.patch"
-  },
-  "trustedDependencies": [
-    "openvino-node"
-  ]
+  }
 }

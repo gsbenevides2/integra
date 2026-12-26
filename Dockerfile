@@ -30,7 +30,13 @@ RUN curl -fsSL "https://github.com/AlexxIT/go2rtc/releases/download/${GO2RTC_VER
 COPY --from=manifest /app/package.json ./
 COPY bun.lock bunfig.toml ./
 COPY patches ./patches
-RUN bun install --frozen-lockfile
+# --ignore-scripts, then run openvino-node's postinstall by hand: `bun run`
+# itself needs the "bun" npm package's own binary installed first (an internal
+# Bun quirk unrelated to openvino-node), and there's no way to order that
+# against openvino-node's postinstall within a single `bun install`.
+RUN bun install --frozen-lockfile --ignore-scripts && \
+    (cd node_modules/bun && node install.js) && \
+    (cd node_modules/openvino-node && bun run install_runtime -- --ignore-if-exists)
 
 # Offline Portuguese model for the assistant's "Hey Integra" wake word (~32 MB,
 # not committed). Fetched before the source is copied so the layer stays cached
