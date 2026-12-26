@@ -45,6 +45,8 @@ async function writeConfig(): Promise<string> {
     const source = await CameraDeviceService.rtspSources(id);
     if (source && source.urls.length > 0) streams[source.name] = source.urls;
   }
+  // mkdtemp's directory is already 0700 (owner-only), but the config has every
+  // camera's RTSP credentials in it — restrict the file itself too, defense in depth.
   const dir = await mkdtemp(join(tmpdir(), "go2rtc-"));
   const path = join(dir, "go2rtc.yaml");
   await writeFile(
@@ -54,6 +56,7 @@ async function writeConfig(): Promise<string> {
       rtsp: { listen: `127.0.0.1:${RTSP_PORT}` }, // loopback relay for recorder.ts's ffmpeg, one connection per camera
       streams,
     }),
+    { mode: 0o600 },
   );
   return path;
 }

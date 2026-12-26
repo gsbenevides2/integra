@@ -95,7 +95,15 @@ export async function detectObjects(path: string): Promise<string[]> {
     const frames = await extractFrames(path);
     if (frames.length === 0) return [];
     const threshold = Number(process.env.CAMERA_DETECTION_CONFIDENCE ?? "0.4");
-    const request = (await (compiledModel ??= compile())).createInferRequest();
+    compiledModel ??= compile();
+    // A failed compile (model missing, bad LD_LIBRARY_PATH) must not poison every
+    // later call with the same rejected promise forever — clear it so the next
+    // segment retries from scratch instead of failing immediately forever after.
+    const model = await compiledModel.catch((error) => {
+      compiledModel = undefined;
+      throw error;
+    });
+    const request = model.createInferRequest();
     const labels = new Set<string>();
     for (const frame of frames) {
       const tensor = new ov.Tensor(ov.element.f32, [1, 3, INPUT_SIZE, INPUT_SIZE], toTensorData(frame));

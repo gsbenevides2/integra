@@ -14,6 +14,7 @@ function output(scores: { anchor: number; classIndex: number; score: number }[])
 let S: typeof import("@server/modules/cameras/service/detect");
 let readModelCalls = 0;
 let compileModelCalls = 0;
+let compileShouldFail = false;
 let inferOutputs: Float32Array[];
 let inferCalls: unknown[][];
 
@@ -35,6 +36,7 @@ beforeAll(async () => {
         }
         async compileModel() {
           compileModelCalls++;
+          if (compileShouldFail) throw new Error("GPU indisponível");
           return {
             createInferRequest: () => ({
               infer: (inputs: unknown[]) => {
@@ -60,6 +62,16 @@ const mockFfmpeg = (frames: number, exitCode = 0, stderr = "") =>
     stderr: new Response(stderr).body,
     exited: Promise.resolve(exitCode),
   })) as any);
+
+test("detectObjects retries compiling the model after a failed attempt instead of staying stuck", async () => {
+  compileShouldFail = true;
+  const spawn = mockFfmpeg(1);
+  inferOutputs = [output([])];
+  await expect(S.detectObjects("/data/a.mp4")).rejects.toThrow("GPU indisponível");
+  compileShouldFail = false;
+  expect(await S.detectObjects("/data/b.mp4")).toEqual([]);
+  spawn.mockRestore();
+});
 
 test("detectObjects runs one inference per sampled frame and unions the labels found", async () => {
   const spawn = mockFfmpeg(2);
@@ -99,8 +111,9 @@ test("detectObjects compiles the model once and reuses it across calls", async (
   const spawn = mockFfmpeg(1);
   inferOutputs = [output([]), output([])];
   await S.detectObjects("/data/a.mp4");
+  const [readBefore, compileBefore] = [readModelCalls, compileModelCalls];
   await S.detectObjects("/data/b.mp4");
-  expect(readModelCalls).toBe(1);
-  expect(compileModelCalls).toBe(1);
+  expect(readModelCalls).toBe(readBefore);
+  expect(compileModelCalls).toBe(compileBefore);
   spawn.mockRestore();
 });
