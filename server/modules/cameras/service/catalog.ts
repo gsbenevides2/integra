@@ -78,8 +78,19 @@ async function catalogOne(id: string, file: string, path: string) {
     const begin = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}`);
     const end = new Date(begin.getTime() + SEGMENT_SECONDS * 1000);
     const { size } = await stat(path);
-    const hasMotion = await detectMotion(path);
-    const labels = hasMotion ? await detectObjects(path) : [];
+    // Detection failing (model missing, OpenVINO/ffprobe broken) must not keep
+    // the segment out of the catalog forever — it'd never be retried sanely
+    // (the cron just fails the same way every 5 min) and, worse, never be
+    // counted by enforceRetention, so the disk fills up unbounded. Catalog it
+    // with no motion/labels instead and let the next successful run catch up.
+    let hasMotion = false;
+    let labels: string[] = [];
+    try {
+      hasMotion = await detectMotion(path);
+      labels = hasMotion ? await detectObjects(path) : [];
+    } catch (error) {
+      logError(log, `Falha ao detectar movimento/objetos em ${file} da câmera ${id}`, error);
+    }
     await db
       .insert(cameraRecordings)
       .values({ deviceId: id, file, begin, end, sizeKiB: Math.round(size / 1024), hasMotion, labels, path })

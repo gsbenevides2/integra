@@ -79,13 +79,23 @@ test("catalogDeviceSegments skips files already catalogued and files without mot
   expect(insert).toMatchObject({ file: "20260101_000500.mp4", hasMotion: false, labels: [] });
 });
 
-test("catalogDeviceSegments counts a failure (bad ffprobe exit) as skipped and keeps going", async () => {
+test("catalogDeviceSegments counts a failure (bad db insert) as skipped and keeps going", async () => {
+  await writeSegment("c7", "20260101_000000.mp4");
+  await writeSegment("c7", "20260101_000500.mp4");
+  fake.queue([], new Error("db down")); // "already catalogued" select ok, then the insert itself fails
+  const result = await S.catalogDeviceSegments("c7");
+  expect(result).toEqual({ cataloged: 0, skipped: 1 });
+});
+
+test("catalogDeviceSegments still catalogs a segment whose detection failed (bad ffprobe exit), with no motion/labels", async () => {
   ffprobeFails = true;
   await writeSegment("c3", "20260101_000000.mp4");
   await writeSegment("c3", "20260101_000500.mp4");
   fake.queue([]);
   const result = await S.catalogDeviceSegments("c3");
-  expect(result).toEqual({ cataloged: 0, skipped: 1 });
+  expect(result).toEqual({ cataloged: 1, skipped: 0 });
+  const [insert] = fake.calls.filter((c) => c.method === "values").map((c) => c.args[0] as any);
+  expect(insert).toMatchObject({ file: "20260101_000000.mp4", hasMotion: false, labels: [] });
 });
 
 test("catalogDeviceSegments returns zero when no recorder has written anything for the camera yet", async () => {
