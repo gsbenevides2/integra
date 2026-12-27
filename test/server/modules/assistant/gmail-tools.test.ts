@@ -78,7 +78,8 @@ describe("gmail tools", () => {
     // a new message, with no account named, goes out from the first one
     await runTool(tools, "enviar_email", { para: ["c@x"], assunto: "s", corpo: "c" });
     expect(send.mock.calls[1][0]).toBe("a@x");
-    expect(await runTool(tools, "ler_email", { id: "nenhuma" })).toHaveProperty("error");
+    // the real reason of each account is kept, not just "not found"
+    expect((await runTool(tools, "ler_email", { id: "nenhuma" }) as { error: string }).error).toContain("a@x: not found");
   });
 
   test("buscar_emails errors when no account or scope is missing", async () => {

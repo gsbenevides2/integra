@@ -146,7 +146,9 @@ describe("files", () => {
     request.headers.set("content-length", String(60 * 1024 * 1024));
     expect((await documentsRoutes.handle(request)).status).toBe(413);
     remote.state.fail.add("sftp");
-    expect((await call("GET", "/browse?path=/srv")).status).toBe(503);
+    const down = await call("GET", "/browse?path=/srv");
+    expect(down.status).toBe(503);
+    expect(down.body).toEqual({ error: "Falha ao acessar os documentos" });
   });
 });
 

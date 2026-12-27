@@ -4,10 +4,13 @@ import "@public/components/GlobalDrawerContext";
 import React from "react";
 
 import { cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 
 import { fail, malformed, useApi } from "../../../helpers/dash-api";
 import { renderWithMe } from "../../../helpers/me";
+
+// role queries over this large page pass the default 5s on a slow CI runner
+setDefaultTimeout(20_000);
 
 // Every wait here follows an async fetch; the default 1s is too tight on a
 // loaded CI runner, where a mock round-trip can take longer.
@@ -257,8 +260,7 @@ test("switches the selected user", async () => {
   await waitFor(() =>
     expect(calls.some((c) => c.path === "/api/permissions/users/u2/grants")).toBe(true),
   );
-  // the role queries over this large page pass the default 5s on a slow CI runner
-}, 20_000);
+});
 
 test("toggles a resource grant on and off", async () => {
   await renderLoaded();

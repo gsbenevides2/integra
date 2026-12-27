@@ -27,10 +27,16 @@ export async function messageAccount(messageId: string, email?: string): Promise
   if (email) return email;
   const accounts = await GoogleAccountService.listAccounts();
   if (accounts.length <= 1) return accounts[0] ?? NO_ACCOUNT;
+  const failures: string[] = [];
   for (const account of accounts) {
-    if (await GmailService.getFull(account, messageId).then(() => true, () => false)) return account;
+    try {
+      await GmailService.getFull(account, messageId);
+      return account;
+    } catch (error) {
+      failures.push(`${account}: ${(error as Error).message}`);
+    }
   }
-  return { error: `Nenhuma conta tem a mensagem ${messageId}.` };
+  return { error: `Nenhuma conta abriu a mensagem ${messageId}. ${failures.join(" ")}` };
 }
 
 /** Refuses a Gmail action when the account never granted its scope. */

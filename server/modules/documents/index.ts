@@ -1,3 +1,4 @@
+import { getLogger, logError } from "@server/instrumentation/instrumentLogger";
 import { authz } from "@server/shared/authz";
 
 import Elysia, { status } from "elysia";
@@ -26,13 +27,19 @@ import { browse, listEntry, serveDocument, writeDocument } from "./service/files
 import { DocumentsError } from "./service/paths";
 import { search } from "./service/search";
 
-/** A known failure keeps its status; anything else (SSH down) is a 503. */
+const log = getLogger("documents");
+
+/**
+ * A known failure keeps its status and message; anything else (SSH or database down)
+ * is logged and answered without its internals.
+ */
 async function answer<T>(work: () => Promise<T>) {
   try {
     return await work();
   } catch (error) {
-    const code = error instanceof DocumentsError ? error.status : 503;
-    return status(code, { error: (error as Error).message });
+    if (error instanceof DocumentsError) return status(error.status, { error: error.message });
+    logError(log, "Falha no módulo de documentos.", error);
+    return status(503, { error: "Falha ao acessar os documentos" });
   }
 }
 
