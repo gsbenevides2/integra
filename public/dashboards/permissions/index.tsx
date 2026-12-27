@@ -316,8 +316,10 @@ export function PermissionsDashboard() {
   }, [fetchAll]);
 
   useEffect(() => {
-    if (!selectedUserId && users[0]) setSelectedUserId(users[0].id);
-  }, [users, selectedUserId]);
+    // the first user by default, never over a choice already made
+    const first = users[0]?.id;
+    if (first) setSelectedUserId((current) => current || first);
+  }, [users]);
 
   useEffect(() => {
     void fetchGrants(selectedUserId);
