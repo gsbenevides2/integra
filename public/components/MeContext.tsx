@@ -7,6 +7,8 @@ import React, {
   useState,
 } from "react";
 
+import { LoginScreen } from "./LoginScreen";
+
 export interface ResourceGrant {
   resourceType: string;
   resourceId: string;
@@ -40,7 +42,7 @@ export function initialsOf(name: string): string {
   return (parts[0]![0]! + parts[parts.length - 1]![0]!).toUpperCase();
 }
 
-type MeStatus = "loading" | "ready" | "error";
+type MeStatus = "loading" | "ready" | "anonymous" | "error";
 
 export function MeProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
@@ -50,6 +52,10 @@ export function MeProvider({ children }: { children: ReactNode }) {
     setStatus("loading");
     try {
       const response = await fetch("/api/me");
+      if (response.status === 401) {
+        setStatus("anonymous");
+        return;
+      }
       if (!response.ok) {
         setStatus("error");
         return;
@@ -74,6 +80,8 @@ export function MeProvider({ children }: { children: ReactNode }) {
       </div>
     );
   }
+
+  if (status === "anonymous") return <LoginScreen />;
 
   if (status === "error") {
     return (

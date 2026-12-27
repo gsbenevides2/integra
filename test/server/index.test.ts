@@ -2,7 +2,7 @@ import { MANAGER_ROUTE_KEY } from "@server/modules/permissions/constants";
 
 import { afterAll, expect, mock, spyOn, test } from "bun:test";
 
-const envKeys = ["DATABASE_URL", "TUYA_ACCESS_ID", "TUYA_ACCESS_SECRET", "NODE_ENV", "ENABLE_CRONS", "USER_UID", "USER_NAME"];
+const envKeys = ["DATABASE_URL", "TUYA_ACCESS_ID", "TUYA_ACCESS_SECRET", "NODE_ENV", "ENABLE_CRONS", "ENABLE_TUYA_PULSAR", "USER_UID", "USER_NAME"];
 const saved = Object.fromEntries(envKeys.map((k) => [k, process.env[k]]));
 const realFetch = globalThis.fetch;
 
@@ -12,6 +12,7 @@ process.env.TUYA_ACCESS_SECRET ??= "secret";
 process.env.USE_DEV_HTTP_SERVER ??= "true"
 process.env.NODE_ENV = "development"; // registerCrons becomes a no-op
 delete process.env.ENABLE_CRONS;
+process.env.ENABLE_TUYA_PULSAR = "true";
 // Half-configured dev override: startup must warn about the missing USER_NAME.
 process.env.USER_UID = "dev-uid";
 delete process.env.USER_NAME;

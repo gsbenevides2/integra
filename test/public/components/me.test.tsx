@@ -97,3 +97,28 @@ test("MeProvider shows the identity error on a network failure", async () => {
   spy.mockRestore();
   await waitFor(() => expect(screen.queryByText("app ready")).toBeNull());
 });
+
+test("MeProvider shows the login screen without a session", async () => {
+  const spy = spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response("no", { status: 401 }),
+  );
+  render(
+    <MeProvider>
+      <span>app ready</span>
+    </MeProvider>,
+  );
+  const link = await screen.findByText("Entrar com Login Único");
+  expect(link.getAttribute("href")).toBe("/auth/login");
+  expect(screen.queryByRole("alert")).toBeNull();
+  cleanup();
+
+  window.history.replaceState(null, "", "/?erro=sso");
+  render(
+    <MeProvider>
+      <span>app ready</span>
+    </MeProvider>,
+  );
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  window.history.replaceState(null, "", "/");
+  spy.mockRestore();
+});

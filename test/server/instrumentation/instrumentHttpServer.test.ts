@@ -1,6 +1,8 @@
 import { afterAll, afterEach, beforeAll, expect, spyOn, test } from "bun:test";
 import { Elysia } from "elysia";
 
+import { fakeRedis, withHeaders } from "../../helpers/session";
+
 const saved = {
   e: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
   h: process.env.OTEL_EXPORTER_OTLP_HEADERS,
@@ -49,9 +51,29 @@ test("errors still surface as 500", async () => {
   expect((await get("/boom")).status).toBe(500);
 });
 
+const signedIn = async (request: Request) => {
+  const redis = fakeRedis();
+  const { createSession, SESSION_COOKIE } = await import("@server/shared/session");
+  const token = await createSession({ uid: "u", username: "a" });
+  const res = await app.handle(
+    withHeaders(request, { cookie: `${SESSION_COOKIE}=${token}` }),
+  );
+  redis.restore();
+  return res;
+};
+
+test("/v1/traces refuses anonymous spans", async () => {
+  const f = spyOn(globalThis, "fetch");
+  const res = await app.handle(
+    new Request("http://localhost/v1/traces", { method: "POST" }),
+  );
+  expect(res.status).toBe(401);
+  expect(f).not.toHaveBeenCalled();
+});
+
 test("/v1/traces proxies to the collector and returns its status", async () => {
   const f = spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 202 }));
-  const res = await app.handle(
+  const res = await signedIn(
     new Request("http://localhost/v1/traces", {
       method: "POST",
       body: new Uint8Array([1, 2, 3]),
@@ -66,7 +88,7 @@ test("/v1/traces proxies to the collector and returns its status", async () => {
 
 test("/v1/traces returns 502 when collector is unreachable; keeps content-type", async () => {
   const f = spyOn(globalThis, "fetch").mockRejectedValue(new Error("down"));
-  const res = await app.handle(
+  const res = await signedIn(
     new Request("http://localhost/v1/traces", {
       method: "POST",
       headers: { "content-type": "application/json" },

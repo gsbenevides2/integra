@@ -2,7 +2,7 @@ import { version } from "@server/utils/getProjectInfo";
 
 import { Elysia } from "elysia";
 
-/** What a native client (the Android app) needs before it knows the user. */
+/** What the frontend needs before it knows the user. */
 export interface ClientConfig {
   version: string;
   /** OpenObserve RUM. Null when the server has no RUM configured. */
@@ -33,16 +33,16 @@ export function getClientConfig(env: NodeJS.ProcessEnv = process.env): ClientCon
 }
 
 /**
- * Public (outside `/api/`, so outside the authz guard): the Android app reads
- * it to start RUM before it has signed in. It only carries the RUM client
- * token, which the web bundle already exposes.
+ * Public (outside `/api/`, so outside the authz guard): the web app reads it to
+ * start RUM, including on the login screen. It only carries the RUM client
+ * token, which is meant for browsers.
  */
 export const clientConfigRoutes = new Elysia({
   detail: { tags: ["Client"] },
 }).get("/client-config", () => getClientConfig(), {
   detail: {
-    summary: "Native client configuration",
+    summary: "Client configuration",
     description:
-      "Public settings for native clients: the app version and the OpenObserve RUM client token, site and organization.",
+      "Public frontend settings: the app version and the OpenObserve RUM client token, site and organization.",
   },
 });

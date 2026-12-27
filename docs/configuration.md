@@ -10,29 +10,32 @@ There is no CLI argument parser (no `--only-run`, `--debug`, `--only`) — the o
 |----------|---------|---------|
 | `NODE_ENV` | `production` enables cron jobs and disables Bun's dev/HMR mode | unset |
 | `ENABLE_CRONS` | `true` runs cron jobs even when `NODE_ENV !== "production"` — use to test one job locally | unset |
+| `ENABLE_TUYA_PULSAR` | `true` connects to Tuya's real-time push when `NODE_ENV !== "production"`. Leave unset in dev: it shares production's subscription and would take its messages | unset |
 | `ENABLE_DB_SYNC` | `true` pushes the schema at startup even when `NODE_ENV !== "production"` — in production it always runs, before the first request | unset |
-| `USER_UID` | Development-only identity override: the Authentik UID to act as. Both this and `USER_NAME` must be set; only honored when `NODE_ENV` is `development` or `test` (Bun reports an unset `NODE_ENV` as `development`), and ignored whenever a request carries `x-authentik-uid` | unset |
+| `USER_UID` | Development-only identity override: the Authentik UID to act as. Both this and `USER_NAME` must be set; only honored when `NODE_ENV` is `development` or `test` (Bun reports an unset `NODE_ENV` as `development`), and ignored whenever a request carries a session | unset |
 | `USER_NAME` | Development-only identity override: the username paired with `USER_UID` | unset |
 
-## Authentication (Authentik forwardAuth)
+## Authentication (SSO)
 
-Every `/api/*` route, plus `GET /openapi` and `GET /openapi/json`, is deny-all: a request is only allowed when it carries an identity and the user holds the matching **route grant**. Access comes exclusively from explicit grants; there is no admin bypass.
+The app signs users in itself, with OpenID Connect (authorization code + PKCE) against Authentik. No proxy authentication is involved, and proxy identity headers are ignored.
 
-The app trusts the headers the Authentik proxy outpost injects. It never validates a JWT itself:
+| Variable | Purpose |
+|----------|---------|
+| `APP_URL` | Public base URL of the app (`https://integra.gui.dev.br`, `http://localhost:3000` in dev). Builds the redirect URI, decides the cookie's `Secure` flag and is the only `Origin` accepted on writes |
+| `OIDC_ISSUER` | Provider issuer, e.g. `https://sso.gui.dev.br/application/o/integra-sso/` |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Credentials of the provider (confidential client) |
 
-- `x-authentik-uid` — required; becomes `auth.users.uid`.
-- `x-authentik-username` — required; stored in `auth.users.username`.
-- `x-authentik-name` — optional; shown in the drawer and `/api/me`, never stored, falls back to the username.
+- `GET /auth/login` → provider → `GET /auth/callback` opens the session; `POST /auth/logout` ends it here and at the provider, which sends the browser back to `<APP_URL>/`.
+- The session is a random `integra_session` cookie (`HttpOnly`, `SameSite=Lax`) whose hash keys a Redis entry, valid for 7 days. Removing a user's access in Authentik only takes effect when the session ends.
+- Every `/api/*` route, plus `GET /openapi` and `GET /openapi/json`, is deny-all: without a session it answers `401` (the web app then shows the login screen), and without the matching **route grant** `403`. Access comes exclusively from explicit grants; there is no admin bypass. `POST /v1/traces` requires a session but no grant.
+- The ID token's `sub` becomes `auth.users.uid` and `preferred_username` the username. Set the provider's subject mode to *hashed user ID* to keep the uid the previous proxy sent, and with it the existing grants.
+- Who may sign in is decided by the policy bindings of the Authentik application.
 
-**Deployment requirements** (infrastructure, not this repository):
+**Authentik setup.** An OAuth2/OpenID provider: client type *confidential*, grant type *authorization code*, a signing key, scopes `openid` and `profile`, and the strict redirect URI `<APP_URL>/auth/callback` plus `<APP_URL>/` as a *logout* URI; then an application using it.
 
-1. forwardAuth must cover the whole host, on every path.
-2. The outpost response must overwrite the identity headers (in Traefik, list `X-authentik-uid`, `X-authentik-username`, `X-authentik-name` in `authResponseHeaders`), so a client cannot forge them.
-3. The app port must not be published directly; the app is reachable only through the proxy.
+**Development override.** Only when `NODE_ENV` is explicitly `development` or `test` (any other value, such as `staging`, disables it), when both `USER_UID` and `USER_NAME` are set and a request has no session, those values are used. If only one variable is set, the server logs a warning and the override is ignored. `test/setup.ts` never sets them. The production `Dockerfile` sets `NODE_ENV=production`, so the override cannot activate in the deployed image.
 
-**Development override.** Only when `NODE_ENV` is explicitly `development` or `test` (any other value, such as `staging`, disables it), when both `USER_UID` and `USER_NAME` are set and a request has no `x-authentik-uid`, those values are used. The header always wins. If only one variable is set, the server logs a warning and the override is ignored. `test/setup.ts` never sets them. The production `Dockerfile` sets `NODE_ENV=production`, so the override cannot activate in the deployed image.
-
-**Bootstrap.** The first permission manager must be seeded manually, because a brand-new user has zero grants. Run the idempotent `server/db/sql/auth-bootstrap.sql` with your own UID and username (and optionally the `login_failed` service account) as described in the file header. It grants the owner every guarded route plus every existing Tuya resource and cron job. Grant each camera through the **Permissões** dashboard afterwards. A service account omitted from the bootstrap is auto-created with zero grants on its first webhook call (which returns `403`); grant it `POST /api/authentik/login-failed` through the dashboard.
+**Bootstrap.** The first permission manager must be seeded manually, because a brand-new user has zero grants. Run the idempotent `server/db/sql/auth-bootstrap.sql` with your own UID and username (and optionally the `login_failed` service account) as described in the file header. It grants the owner every guarded route plus every existing Tuya resource and cron job. Grant each camera through the **Permissões** dashboard afterwards. Machine callers cannot open a session, so `POST /api/authentik/login-failed` is only reachable from a signed-in browser.
 
 ## Core
 
@@ -47,7 +50,7 @@ The app trusts the headers the Authentik proxy outpost injects. It never validat
 | `ROUTER_OTEL_EXPORTER_OTLP_HEADERS` | Auth headers for the router organization above, `key=value` pairs |
 | `OTEL_SERVICE_NAME` | Service name shared by traces, logs and metrics (`server/instrumentation/resource.ts`); defaults to `integra` |
 | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | Standard SDK sampling vars, read by the SDK. (`OTEL_SAMPLE_RATE` is **not** a real OTel var and is not read.) Unset = 100% sampling |
-| `PUBLIC_RUM_TOKEN`, `PUBLIC_RUM_SITE`, `PUBLIC_OTEL_ORGANIZATION` | Frontend OpenObserve RUM/logs config (`public/instrumentFrontend.ts`). Also served to the Android app by the public `GET /client-config` (`server/modules/client-config`), so they must be set at runtime too, not only at build time. That route is outside `/api/`, so the authz guard skips it; bypass it in Authentik and Cloudflare as well. |
+| `PUBLIC_RUM_TOKEN`, `PUBLIC_RUM_SITE`, `PUBLIC_OTEL_ORGANIZATION` | Frontend OpenObserve RUM/logs config (`public/instrumentFrontend.ts`). Served to the browser by the public `GET /client-config` (`server/modules/client-config`), so they must be set at runtime too, not only at build time. That route is outside `/api/`, so the authz guard skips it. |
 | `TZ` | Process timezone |
 
 The HTTP port is hardcoded to `3000` in `server/index.ts` — unlike the old repo, there is no `PORT` env var override.
