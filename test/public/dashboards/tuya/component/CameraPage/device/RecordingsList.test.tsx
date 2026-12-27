@@ -30,7 +30,7 @@ const calls = useApi({
   "POST /api/cameras/devices/:id/recordings/prepare": (c) => prepare(c.body.file),
   "GET /api/cameras/devices/:id/recordings/job": (c) => {
     const queue = states.get(c.query.file!);
-    if (!queue) return fail(404);
+    if (!queue?.length) return fail(404);
     return queue.length > 1 ? queue.shift() : queue[0];
   },
 });
