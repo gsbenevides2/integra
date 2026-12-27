@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "package.json": {
-    "mtime": 1798331030.8370461,
-    "seen": 1798331035.886219,
-    "ast_hash": "67d4db30a8692f4fb3b17cb65aa7d625",
+    "mtime": 1798340626.1740854,
+    "seen": 1798340680.206437,
+    "ast_hash": "fa9980652fd0235a2c9064d4be9c0396",
     "semantic_hash": ""
   },
   "public/cloudflareBypass.ts": {
@@ -3558,9 +3558,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/documents/index.tsx": {
-    "mtime": 1798331002.9487052,
-    "seen": 1798331035.886863,
-    "ast_hash": "2e44dc8b910aa3f8ffc7549a4210dd0e",
+    "mtime": 1798340626.173448,
+    "seen": 1798340680.207061,
+    "ast_hash": "3f5c64cd9d6a87f27f18edee70633cf3",
     "semantic_hash": ""
   },
   "public/dashboards/documents/tree.ts": {
@@ -3624,9 +3624,9 @@
     "semantic_hash": ""
   },
   "test/public/dashboards/documents/index.test.tsx": {
-    "mtime": 1798331000.1824424,
-    "seen": 1798331035.891249,
-    "ast_hash": "84ac10ecd45f4c40fe7ebf3853aa5516",
+    "mtime": 1798340626.1738873,
+    "seen": 1798340680.211326,
+    "ast_hash": "bd196c8066bdfd3f4e3fa3bfc85885a8",
     "semantic_hash": ""
   },
   "test/server/db/documents.test.ts": {
