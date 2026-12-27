@@ -7,6 +7,23 @@ import { withSpan } from "../instrumentation/withSpan";
 
 const tracer = trace.getTracer("shared");
 
+/** A connected session to the default SSH host; the caller must `dispose()` it. */
+export async function openSsh(): Promise<NodeSSH> {
+  const ssh = new NodeSSH();
+  try {
+    await ssh.connect({
+      host: safeEnvGet("SSH_DEFAULT_HOST"),
+      port: Number(process.env.SSH_DEFAULT_PORT ?? "22"),
+      username: safeEnvGet("SSH_DEFAULT_USERNAME"),
+      privateKey: safeEnvGet("SSH_DEFAULT_PRIVATE_KEY"),
+    });
+  } catch (error) {
+    ssh.dispose();
+    throw error;
+  }
+  return ssh;
+}
+
 export async function runSshCommand(
   command: string,
   attributes: Record<string, string> = {},
@@ -22,14 +39,8 @@ export async function runSshCommand(
       },
     },
     async (span) => {
-      const ssh = new NodeSSH();
+      const ssh = await openSsh();
       try {
-        await ssh.connect({
-          host: safeEnvGet("SSH_DEFAULT_HOST"),
-          port: Number(process.env.SSH_DEFAULT_PORT ?? "22"),
-          username: safeEnvGet("SSH_DEFAULT_USERNAME"),
-          privateKey: safeEnvGet("SSH_DEFAULT_PRIVATE_KEY"),
-        });
         const result = await ssh.execCommand(command);
         span.setAttribute("ssh.command", command);
         span.setAttribute("ssh.stdout", result.stdout);
@@ -67,14 +78,8 @@ export async function writeSshFile(
       },
     },
     async () => {
-      const ssh = new NodeSSH();
+      const ssh = await openSsh();
       try {
-        await ssh.connect({
-          host: safeEnvGet("SSH_DEFAULT_HOST"),
-          port: Number(process.env.SSH_DEFAULT_PORT ?? "22"),
-          username: safeEnvGet("SSH_DEFAULT_USERNAME"),
-          privateKey: safeEnvGet("SSH_DEFAULT_PRIVATE_KEY"),
-        });
         await ssh.withSFTP(
           (sftp) =>
             new Promise<void>((resolve, reject) =>

@@ -133,6 +133,29 @@ describe("GmailService", () => {
     setup({ messages: { get: async () => ({ data: {} }) } });
     expect(await GmailService.listPdfAttachments("a", "1")).toEqual({ subject: "Sem Assunto", attachmentIds: [] });
   });
+  test("listAttachments walks nested parts", async () => {
+    setup({
+      messages: {
+        get: async () => ({
+          data: {
+            internalDate: String(Date.UTC(2026, 11, 21)),
+            payload: {
+              headers: [{ name: "Subject", value: "Sub" }],
+              parts: [{ parts: [{ filename: "a.pdf", body: { attachmentId: "A", size: 3 } }] }, { filename: "b", body: { attachmentId: "B" } }, { filename: "inline", body: {} }],
+            },
+          },
+        }),
+      },
+    });
+    expect(await GmailService.listAttachments("a", "1")).toEqual({
+      subject: "Sub",
+      date: "2026-12-21",
+      attachments: [{ attachmentId: "A", filename: "a.pdf", size: 3 }, { attachmentId: "B", filename: "b", size: 0 }],
+    });
+    setup({ messages: { get: async () => ({ data: {} }) } });
+    expect(await GmailService.listAttachments("a", "1")).toEqual({ subject: "Sem Assunto", date: "", attachments: [] });
+  });
+
   test("trash, batchDelete, getAttachment", async () => {
     const calls: string[] = [];
     let data: any = { data: Buffer.from("pdf").toString("base64url") };

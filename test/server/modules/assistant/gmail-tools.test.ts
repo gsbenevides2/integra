@@ -30,19 +30,56 @@ beforeEach(() => spy(authz, "hasRouteGrant").mockResolvedValue(true));
 afterEach(() => spies.splice(0).forEach((s) => s.mockRestore()));
 
 describe("gmail tools", () => {
-  test("buscar_emails uses the first account and maps results", async () => {
-    spy(GoogleAccountService, "listAccounts").mockResolvedValue(["a@x"]);
+  test("buscar_emails searches every account and says which has each message", async () => {
+    spy(GoogleAccountService, "listAccounts").mockResolvedValue(["a@x", "b@x"]);
     spy(GoogleAccountService, "hasScopeGroup").mockResolvedValue(true);
     const search = spy(GmailService, "search").mockResolvedValue([
       { id: "1", from: "f", subject: "s", isUnread: true },
     ]);
     const ctx = makeContext();
     expect(await runTool(gmailTools(ctx), "buscar_emails", { consulta: "is:unread" })).toEqual({
-      conta: "a@x",
-      emails: [{ id: "1", de: "f", assunto: "s", naoLido: true }],
+      emails: [
+        { id: "1", conta: "a@x", de: "f", assunto: "s", naoLido: true },
+        { id: "1", conta: "b@x", de: "f", assunto: "s", naoLido: true },
+      ],
     });
     expect(search).toHaveBeenCalledWith("a@x", "is:unread", 20);
-    expect(ctx.actions[0]?.summary).toBe("Buscou e-mails (1 encontrados)");
+    expect(search).toHaveBeenCalledWith("b@x", "is:unread", 20);
+    expect(ctx.actions[0]?.summary).toBe("Buscou e-mails (2 encontrados)");
+
+    search.mockImplementation(async (email: string) => {
+      if (email === "a@x") throw new Error("token revogado");
+      return [];
+    });
+    expect(await runTool(gmailTools(ctx), "buscar_emails", { consulta: "x" })).toEqual({
+      emails: [],
+      falhas: ["a@x: token revogado"],
+    });
+    search.mockClear();
+    await runTool(gmailTools(ctx), "buscar_emails", { consulta: "x", conta: "b@x" });
+    expect(search.mock.calls).toEqual([["b@x", "x", 20]]);
+  });
+
+  test("a message is read from whichever account has it", async () => {
+    spy(GoogleAccountService, "listAccounts").mockResolvedValue(["a@x", "b@x"]);
+    spy(GoogleAccountService, "hasScopeGroup").mockResolvedValue(true);
+    spy(GmailService, "getFull").mockImplementation(async (email: string, id: string) => {
+      if (email === "a@x" || id === "nenhuma") throw new Error("not found");
+      return { id, from: "f", subject: "s", isUnread: false, body: "de b" };
+    });
+    const trash = spy(GmailService, "trash").mockResolvedValue(undefined);
+    const send = spy(GmailService, "send").mockResolvedValue("sent");
+    const tools = gmailTools(makeContext());
+    expect(await runTool(tools, "ler_email", { id: "1" })).toMatchObject({ corpo: "de b" });
+    await runTool(tools, "remover_email", { id: "1" });
+    expect(trash).toHaveBeenCalledWith("b@x", "1");
+    await runTool(tools, "enviar_email", { para: ["c@x"], assunto: "s", corpo: "c", responderA: "1" });
+    expect(send.mock.calls[0][0]).toBe("b@x");
+    // a new message, with no account named, goes out from the first one
+    await runTool(tools, "enviar_email", { para: ["c@x"], assunto: "s", corpo: "c" });
+    expect(send.mock.calls[1][0]).toBe("a@x");
+    // the real reason of each account is kept, not just "not found"
+    expect((await runTool(tools, "ler_email", { id: "nenhuma" }) as { error: string }).error).toContain("a@x: not found");
   });
 
   test("buscar_emails errors when no account or scope is missing", async () => {

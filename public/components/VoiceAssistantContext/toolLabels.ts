@@ -17,6 +17,11 @@ export const TOOL_ACTIVITY: Record<string, string> = {
   agenda: "Consultando a agenda…",
   listar_rotinas: "Consultando as rotinas…",
   executar_rotina: "Executando a rotina…",
+  listar_anexos: "Procurando anexos…",
+  analisar_anexo: "Lendo o anexo…",
+  consultar_documentos: "Consultando os documentos…",
+  listar_pasta_documentos: "Olhando a pasta…",
+  salvar_anexo_nos_documentos: "Salvando o documento…",
 };
 
 export function toolActivity(tool: string): string {

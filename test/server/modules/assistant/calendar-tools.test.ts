@@ -155,6 +155,7 @@ describe("calendar tools", () => {
   });
 
   test("editar_evento patches and reports a missing id", async () => {
+    spy(CalendarService, "listCalendars").mockResolvedValue([cal]);
     spy(CalendarService, "primaryCalendar").mockResolvedValue(cal);
     const update = spy(CalendarService, "updateEvent").mockResolvedValue(
       event("e1", "2026-12-25T10:00:00-03:00"),
@@ -177,6 +178,7 @@ describe("calendar tools", () => {
   });
 
   test("remover_evento deletes and reports a missing id", async () => {
+    spy(CalendarService, "listCalendars").mockResolvedValue([cal]);
     spy(CalendarService, "primaryCalendar").mockResolvedValue(cal);
     const remove = spy(CalendarService, "deleteEvent").mockResolvedValue(true);
     const ctx = makeContext();
@@ -185,5 +187,16 @@ describe("calendar tools", () => {
     expect(ctx.actions[0]?.summary).toBe("Removeu o evento e1");
     remove.mockResolvedValue(false);
     expect(await runTool(tools, "remover_evento", { id: "e1" })).toHaveProperty("error");
+  });
+
+  test("editing without a calendar looks in every account's primary one", async () => {
+    const other = { email: "b", primary: true, summary: "B", calendarId: "b" };
+    spy(CalendarService, "listCalendars").mockResolvedValue([cal, other]);
+    const remove = spy(CalendarService, "deleteEvent").mockImplementation(
+      async (calendar: { email: string }) => calendar.email === "b",
+    );
+    const tools = calendarTools(makeContext());
+    expect(await runTool(tools, "remover_evento", { id: "e1" })).toEqual({ removido: "e1" });
+    expect(remove).toHaveBeenCalledTimes(2);
   });
 });

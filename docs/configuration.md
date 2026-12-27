@@ -88,5 +88,6 @@ In production the daemon uploads the maps written by `bun run build:web` to Open
 | `ROUTER_PASSWORD_SECRET` | Encrypts the TP-Link router's admin password and the cameras' DVRIP passwords at rest (`server/modules/tplink`, `server/modules/cameras`) |
 | `CAMERA_ALARM_SERVER_HOST` | Integra's LAN IP as the cameras see it (e.g. `192.168.0.3`). Written into the camera's `NetWork.AlarmServer` by **Ativar alarmes** (`server/modules/cameras`); without it that action fails with 503 |
 | `CAMERA_ALARM_SERVER_PORT` | Optional. TCP port of the camera alarm listener started at boot; defaults to `15002` (publish it from the container) |
-| `SSH_DEFAULT_HOST`, `SSH_DEFAULT_PORT`, `SSH_DEFAULT_USERNAME`, `SSH_DEFAULT_PRIVATE_KEY` | `server/shared/ssh.ts`, used by `server-metrics` |
+| `SSH_DEFAULT_HOST`, `SSH_DEFAULT_PORT`, `SSH_DEFAULT_USERNAME`, `SSH_DEFAULT_PRIVATE_KEY` | `server/shared/ssh.ts`, used by `server-metrics` and `documents` |
+| `DOCUMENTS_ROOTS` | Required by `server/modules/documents`: `:`-separated absolute folders of the SSH machine it may read and write (e.g. `/srv/documentos:/mnt/nas`). Unset, its file routes answer 503 |
 | `STATS_SCRIPT_PATH` | Optional override for the remote stats script path; defaults to `/home/gsbenevides2/stats.sh` |

@@ -238,6 +238,26 @@ export abstract class GmailService {
     return { subject, attachmentIds };
   }
 
+  /** Every file attached to a message, however deeply the MIME tree nests it. */
+  static async listAttachments(email: string, messageId: string) {
+    const { authClient } = await GoogleAccountService.getClient(email);
+    const gmail = google.gmail({ version: "v1", auth: authClient });
+    const { data } = await gmail.users.messages.get({ userId: "me", id: messageId });
+    const attachments: { attachmentId: string; filename: string; size: number }[] = [];
+    const walk = (part?: gmail_v1.Schema$MessagePart) => {
+      if (part?.filename && part.body?.attachmentId) {
+        attachments.push({ attachmentId: part.body.attachmentId, filename: part.filename, size: part.body.size ?? 0 });
+      }
+      part?.parts?.forEach(walk);
+    };
+    walk(data.payload);
+    return {
+      subject: findHeader(data, "Subject") || "Sem Assunto",
+      date: data.internalDate ? new Date(Number(data.internalDate)).toISOString().slice(0, 10) : "",
+      attachments,
+    };
+  }
+
   static async trash(email: string, messageId: string): Promise<void> {
     const { authClient } = await GoogleAccountService.getClient(email);
     const gmail = google.gmail({ version: "v1", auth: authClient });

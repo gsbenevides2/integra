@@ -58,6 +58,7 @@ server/
     ├── tuya/                  # Cloud devices/sensors + Pulsar real-time push
     ├── tplink/                # Router device sync, DHCP/firewall reconciliation
     ├── cameras/               # Xiongmai/iCSee camera discovery and interface alerts
+    ├── documents/             # Files on the SSH machine: catalog, search, upload, preview
     ├── server-metrics/         # SSH-collected system stats + Cloudflare speedtest
     ├── status-platform/        # Uptime checks against status pages
     ├── train-status/           # São Paulo train/metro line status

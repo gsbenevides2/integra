@@ -22,6 +22,7 @@ import { startCameraAlarmServer } from "./modules/cameras/service/alarms";
 import { clientConfigRoutes } from "./modules/client-config";
 import { cloudflareRoutes } from "./modules/cloudlflare";
 import { cronsRoutes } from "./modules/crons";
+import { documentsRoutes } from "./modules/documents";
 import { googleRoutes } from "./modules/google";
 import { motivaTrilhosRoutes } from "./modules/motiva-trilhos";
 import { nearbyBusRoutes } from "./modules/nearby-bus";
@@ -96,6 +97,7 @@ export const app = new Elysia()
   .use(tplinkRoutes)
   .use(camerasRoutes)
   .use(cronsRoutes)
+  .use(documentsRoutes)
   .use(assistantRoutes)
   .use(authentikRoutes)
   .use(meRoutes)
@@ -130,9 +132,9 @@ export const server = Bun.serve({
   },
   fetch: app.fetch,
   development: serverDevelopmentMode,
-  // Largest legitimate body is an image upload (MAX_IMAGE_BYTES, 10 MB);
+  // Largest legitimate body is a document upload (MAX_DOCUMENT_BYTES, 50 MB);
   // Bun's default (128 MB) lets oversized bodies be buffered before validation.
-  maxRequestBodySize: 12 * 1024 * 1024,
+  maxRequestBodySize: 52 * 1024 * 1024,
 });
 
 console.log(`🦊 Elysia is running at ${server.hostname}:${server.port}`);
