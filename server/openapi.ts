@@ -5,6 +5,7 @@ import { authz } from "@server/shared/authz";
 import { openapi as elysiaOpenapi } from "@elysia/openapi";
 import { Elysia } from "elysia";
 
+import { m2mGuide } from "./openapiGuide";
 import {
   author,
   description,
@@ -34,10 +35,15 @@ export const openapi = new Elysia()
             name: author.name,
             url: author.url,
           },
-          description,
+          description: `${description}\n\n${m2mGuide()}`,
           license: {
             name: license,
             url: licenseUrl.toString(),
+          },
+        },
+        components: {
+          securitySchemes: {
+            bearer: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
           },
         },
       },

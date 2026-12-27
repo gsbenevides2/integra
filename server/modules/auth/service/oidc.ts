@@ -13,6 +13,7 @@ interface Discovery {
   authorization_endpoint: string;
   token_endpoint: string;
   end_session_endpoint: string;
+  jwks_uri: string;
 }
 
 export interface LoginFlow {
@@ -65,6 +66,15 @@ export abstract class OidcService {
       throw error;
     });
     return this.discovery;
+  }
+
+  /** The provider's public signing keys. */
+  static async jwks(): Promise<(JsonWebKey & { kid: string })[]> {
+    const { jwks_uri } = await this.discover();
+    const body = (await call("oidc.jwks", jwks_uri)) as {
+      keys?: (JsonWebKey & { kid: string })[];
+    };
+    return body.keys ?? [];
   }
 
   static reset(): void {

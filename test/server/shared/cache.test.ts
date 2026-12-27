@@ -1,4 +1,4 @@
-import { redisDel, redisGet, redisSet } from "@server/shared/cache";
+import { redisGet, redisSet } from "@server/shared/cache";
 
 import { afterEach, expect, spyOn, test } from "bun:test";
 
@@ -41,14 +41,4 @@ test("rethrows the original error when the client is connected", async () => {
   } finally {
     delete (Bun.redis as { connected?: boolean }).connected;
   }
-});
-
-test("redisSet with a TTL expires the key and redisDel removes it", async () => {
-  const set = spyOn(Bun.redis, "set").mockResolvedValue("OK");
-  const del = spyOn(Bun.redis, "del").mockResolvedValue(1);
-  await redisSet("k", "v", 60);
-  await redisDel("k");
-  expect(set).toHaveBeenCalledWith("k", "v", "EX", 60);
-  expect(del).toHaveBeenCalledWith("k");
-  del.mockRestore();
 });

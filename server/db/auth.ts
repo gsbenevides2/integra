@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   pgSchema,
   text,
@@ -88,4 +89,33 @@ export const authResourceGrants = auth.table(
       table.resourceId,
     ),
   ],
+);
+
+/**
+ * Every login ever opened: the lookup behind the session cookie and, once
+ * ended, the history. Only the SHA-256 of the cookie value is stored.
+ */
+export const authSessions = auth.table(
+  "sessions",
+  {
+    id: text()
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text()
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    tokenHash: text().notNull().unique(),
+    name: text(),
+    persistent: boolean().notNull().default(false),
+    ip: text(),
+    userAgent: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** Null while the user asked to stay signed in. */
+    expiresAt: timestamp({ withTimezone: true }),
+    endedAt: timestamp({ withTimezone: true }),
+    /** "logout" (by the browser itself) or "revoked" (from the sessions page). */
+    endReason: text(),
+  },
+  (table) => [index("auth_sessions_user_idx").on(table.userId, table.createdAt)],
 );

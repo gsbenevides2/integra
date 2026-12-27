@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { Elysia, t } from "elysia";
 
-import { fakeRedis, withHeaders } from "../../helpers/session";
+import { fakeSessions, withHeaders } from "../../helpers/session";
 import { createTuyaDb } from "../../helpers/tuya-db";
 
 const { fakeDbResults, installFakeDb, resetFakeDb } = createTuyaDb();
@@ -9,10 +9,10 @@ const { fakeDbResults, installFakeDb, resetFakeDb } = createTuyaDb();
 const restoreDb = await installFakeDb();
 const authz = await import("@server/shared/authz");
 const { createSession, SESSION_COOKIE } = await import("@server/shared/session");
-const redis = fakeRedis();
+const sessions = fakeSessions();
 afterAll(() => {
   restoreDb();
-  redis.restore();
+  sessions.restore();
 });
 
 beforeEach(() => {
@@ -194,7 +194,7 @@ describe("guard integration", () => {
   }
   const app = buildApp();
   const session = async () => ({
-    cookie: `${SESSION_COOKIE}=${await createSession({ uid: "uid-1", username: "alice" })}`,
+    cookie: `${SESSION_COOKIE}=${await createSession({ userId: "u1", persistent: false, headers: new Headers() })}`,
   });
   const call = async (
     path: string,
@@ -274,6 +274,12 @@ describe("guard integration", () => {
       if (previous === undefined) delete process.env.APP_URL;
       else process.env.APP_URL = previous;
     }
+  });
+
+  test("own sessions need no route grant; a bearer token never falls back to the cookie", async () => {
+    expect(authz.OWN_SESSIONS_ROUTE_KEY).toBe("GET /api/sessions/mine");
+    const res = await call("/api/me", undefined, { authorization: "Bearer junk" });
+    expect(res.status).toBe(401);
   });
 
   test("POST /v1/traces is outside the guard", async () => {

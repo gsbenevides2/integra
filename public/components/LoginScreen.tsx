@@ -1,8 +1,11 @@
-import React from "react";
+import React, { useState } from "react";
+
+import { Switch } from "./Switch";
 
 /** Shown while there is no session: full-screen photo, SSO on a frosted panel on the right. */
 export function LoginScreen() {
   const failed = new URLSearchParams(window.location.search).has("erro");
+  const [remember, setRemember] = useState(false);
 
   return (
     <main className="
@@ -33,8 +36,13 @@ export function LoginScreen() {
             Não foi possível entrar. Tente novamente.
           </p>
         )}
+        <Switch
+          checked={remember}
+          onChange={setRemember}
+          label="Manter conectado"
+        />
         <a
-          href="/auth/login"
+          href={remember ? "/auth/login?remember=1" : "/auth/login"}
           className="
             w-full max-w-xs rounded-lg bg-blue-900 px-4 py-3 font-medium
             text-white

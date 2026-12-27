@@ -44,11 +44,7 @@ export async function redisGet(key: string): Promise<string | null> {
   );
 }
 
-export async function redisSet(
-  key: string,
-  value: string,
-  ttlSeconds?: number,
-): Promise<void> {
+export async function redisSet(key: string, value: string): Promise<void> {
   await withSpan(
     tracer,
     "redis.set",
@@ -64,31 +60,7 @@ export async function redisSet(
       },
     },
     async () => {
-      await withReconnect(() =>
-        ttlSeconds
-          ? Bun.redis.set(key, value, "EX", ttlSeconds)
-          : Bun.redis.set(key, value),
-      );
-    },
-  );
-}
-
-export async function redisDel(key: string): Promise<void> {
-  await withSpan(
-    tracer,
-    "redis.del",
-    {
-      kind: SpanKind.CLIENT,
-      attributes: {
-        "db.system.name": "redis",
-        "db.operation.name": "DEL",
-        "db.redis.key": key,
-        "server.address": serverAddress,
-        "peer.service": "redis",
-      },
-    },
-    async () => {
-      await withReconnect(() => Bun.redis.del(key));
+      await withReconnect(() => Bun.redis.set(key, value));
     },
   );
 }

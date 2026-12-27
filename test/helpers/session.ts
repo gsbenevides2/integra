@@ -1,3 +1,5 @@
+import { sessionStore, type StoredSession } from "@server/shared/sessionStore";
+
 import { spyOn } from "bun:test";
 
 /**
@@ -13,21 +15,45 @@ export function withHeaders(
   return request;
 }
 
-/** An in-memory stand-in for the Redis commands the sessions use. */
-export function fakeRedis() {
-  const store = new Map<string, string>();
+/** An in-memory stand-in for the sessions table. Rows are keyed by token hash. */
+export function fakeSessions() {
+  const rows = new Map<string, StoredSession>();
+  const byId = (id: string) => [...rows.values()].find((row) => row.id === id);
   const spies = [
-    spyOn(Bun.redis, "get").mockImplementation((async (key: string) =>
-      store.get(key) ?? null) as never),
-    spyOn(Bun.redis, "set").mockImplementation((async (
-      key: string,
-      value: string,
-    ) => {
-      store.set(key, value);
-      return "OK";
-    }) as never),
-    spyOn(Bun.redis, "del").mockImplementation((async (key: string) =>
-      Number(store.delete(key))) as never),
+    spyOn(sessionStore, "insert").mockImplementation(async (session) => {
+      rows.set(session.tokenHash, {
+        id: `s${rows.size + 1}`,
+        name: null,
+        ip: null,
+        userAgent: null,
+        persistent: false,
+        createdAt: new Date(),
+        lastSeenAt: new Date(),
+        expiresAt: null,
+        endedAt: null,
+        endReason: null,
+        uid: "uid-1",
+        username: "alice",
+        ...session,
+      } as StoredSession);
+    }),
+    spyOn(sessionStore, "find").mockImplementation(
+      async (hash) => rows.get(hash) ?? null,
+    ),
+    spyOn(sessionStore, "touch").mockImplementation(async (id) => {
+      byId(id)!.lastSeenAt = new Date();
+    }),
+    spyOn(sessionStore, "end").mockImplementation(
+      async (id, userId, reason) => {
+        const row = byId(id);
+        if (!row || row.userId !== userId || row.endedAt) return false;
+        Object.assign(row, { endedAt: new Date(), endReason: reason });
+        return true;
+      },
+    ),
+    spyOn(sessionStore, "list").mockImplementation(async (userId) =>
+      [...rows.values()].filter((row) => row.userId === userId),
+    ),
   ];
-  return { store, restore: () => spies.forEach((spy) => spy.mockRestore()) };
+  return { rows, restore: () => spies.forEach((spy) => spy.mockRestore()) };
 }

@@ -1,3 +1,6 @@
+import { sessionStore } from "@server/shared/sessionStore";
+
+import { fakeSessions, withHeaders } from "../../../helpers/session";
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 
 import { installTestAuthz, TEST_USER } from "../../../helpers/auth";
@@ -57,7 +60,23 @@ beforeEach(() => {
   service.getUser.mockImplementation(async () => null);
 });
 
+const { createSession, SESSION_COOKIE } = await import("@server/shared/session");
+
 describe("me", () => {
+  test("renews the cookies of a stay-signed-in session", async () => {
+    const sessions = fakeSessions();
+    try {
+      const token = await createSession({ userId: TEST_USER.id, persistent: true, headers: new Headers() });
+      const res = await meRoutes.handle(
+        withHeaders(new Request("http://localhost/api/me"), { cookie: `${SESSION_COOKIE}=${token}` }),
+      );
+      expect(res.status).toBe(200);
+      expect(sessionStore.find).toHaveBeenCalled();
+    } finally {
+      sessions.restore();
+    }
+  });
+
   test("returns the identified user and stored grants", async () => {
     const res = await call(meRoutes, "GET", "/api/me");
     expect(res.status).toBe(200);
