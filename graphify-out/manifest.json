@@ -3528,9 +3528,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/documents/component/CollectionFormModal.tsx": {
-    "mtime": 1798326967.9273548,
-    "seen": 1798327206.838686,
-    "ast_hash": "0a26178a30c884a70c46c400b91d4a43",
+    "mtime": 1798331982.8559532,
+    "seen": 1798332034.512501,
+    "ast_hash": "ba84cba51e2e5d33677abe50cd4f6429",
     "semantic_hash": ""
   },
   "public/dashboards/documents/component/EntryDrawerContent.tsx": {
@@ -3540,9 +3540,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/documents/component/EntryFormModal.tsx": {
-    "mtime": 1798326967.9318476,
-    "seen": 1798327206.838687,
-    "ast_hash": "e23d67a834bc0f2f3a3448cfd0031d63",
+    "mtime": 1798331982.8561897,
+    "seen": 1798332034.5125172,
+    "ast_hash": "e11731e1fc65213f5c59fa4ab9f8a5f8",
     "semantic_hash": ""
   },
   "public/dashboards/documents/component/FilePreview.tsx": {
@@ -3672,9 +3672,9 @@
     "semantic_hash": ""
   },
   "server/modules/assistant/tools/documents.ts": {
-    "mtime": 1798331410.7318985,
-    "seen": 1798331514.192804,
-    "ast_hash": "44aca59f07b8f3301b6970627b0b5428",
+    "mtime": 1798331975.4909544,
+    "seen": 1798332034.514605,
+    "ast_hash": "d79888ac27a6f1a59a92fbf8b10fb3cd",
     "semantic_hash": ""
   },
   "test/server/modules/assistant/documents-tools.test.ts": {

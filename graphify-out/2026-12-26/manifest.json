@@ -2046,9 +2046,9 @@
     "semantic_hash": ""
   },
   "test/public/dashboards/permissions/index.test.tsx": {
-    "mtime": 1798304832.324702,
-    "seen": 1798306513.9128242,
-    "ast_hash": "ce4b5d4d3937c82e968cf743d4f3e1a9",
+    "mtime": 1798331410.7326102,
+    "seen": 1798331514.195224,
+    "ast_hash": "35fa74c21f3a73d23ea1f0f572ccf627",
     "semantic_hash": ""
   },
   "test/public/dashboards/server-metrics/index.test.tsx": {
@@ -2988,9 +2988,9 @@
     "semantic_hash": ""
   },
   "docs/assistant.md": {
-    "mtime": 1798330155.0064158,
-    "seen": 1798330253.2639449,
-    "ast_hash": "45ed4fd3c8fd2093abea71016974cbd0",
+    "mtime": 1798331410.732365,
+    "seen": 1798331514.197866,
+    "ast_hash": "f434c031f7a16658f5c8a9a6b2a7c90d",
     "semantic_hash": ""
   },
   "docs/cameras.md": {
@@ -3588,9 +3588,9 @@
     "semantic_hash": ""
   },
   "server/modules/documents/service/catalog.ts": {
-    "mtime": 1798326888.1705794,
-    "seen": 1798327206.8411431,
-    "ast_hash": "2b4e396c9b8e26fc2fd45d3a6274abcb",
+    "mtime": 1798331410.7315085,
+    "seen": 1798331514.193305,
+    "ast_hash": "48c38d4d9d0fb30ea484aa8bb963d0ed",
     "semantic_hash": ""
   },
   "server/modules/documents/service/files.ts": {
@@ -3636,9 +3636,9 @@
     "semantic_hash": ""
   },
   "test/server/modules/documents/documents.test.ts": {
-    "mtime": 1798327062.076609,
-    "seen": 1798327206.844511,
-    "ast_hash": "52fafc16f519b0c0199e0243ce7693ef",
+    "mtime": 1798331474.2536325,
+    "seen": 1798331514.1968262,
+    "ast_hash": "0a71b9d84e16ca680f9fadda2d62f586",
     "semantic_hash": ""
   },
   "test/server/modules/documents/model.test.ts": {
@@ -3672,9 +3672,9 @@
     "semantic_hash": ""
   },
   "server/modules/assistant/tools/documents.ts": {
-    "mtime": 1798330155.0040607,
-    "seen": 1798330253.258684,
-    "ast_hash": "ddcc2565dd3dd7ed661a9821fdacdd9e",
+    "mtime": 1798331410.7318985,
+    "seen": 1798331514.192804,
+    "ast_hash": "44aca59f07b8f3301b6970627b0b5428",
     "semantic_hash": ""
   },
   "test/server/modules/assistant/documents-tools.test.ts": {
