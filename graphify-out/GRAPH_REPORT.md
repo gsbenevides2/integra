@@ -1,17 +1,17 @@
 # Graph Report - integra  (2026-12-26)
 
 ## Corpus Check
-- 604 files · ~306,113 words
+- 604 files · ~306,187 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 12 file(s) not represented in the graph (top: (none) 6, .lock 1, .toml 1)
 
 ## Summary
-- 3962 nodes · 9786 edges · 192 communities (173 shown, 19 thin omitted)
+- 3963 nodes · 9791 edges · 182 communities (162 shown, 20 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 218 edges (avg confidence: 0.84)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b35f9a99`
+- Built from commit: `e7987efa`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -26,47 +26,47 @@
 - tuya/component/DeviceDrawerContent/index.tsx
 - dash-api.ts
 - detect.test.ts
-- instrumentLogger.ts
-- tplink/index.tsx
+- service/images.ts
+- useToast
 - guard.ts
 - accounts.ts
 - schema.ts
 - package.json
-- platforms.ts
+- status-platform/service/fetchers/index.ts
 - cameras/service/settings.ts
 - ssh.test.ts
 - service/alarm.ts
 - dependencies
 - VoiceAssistantContext/index.tsx
-- MeContext.tsx
-- SensorService
+- audio.ts
+- tuyaRoutes
 - authz.ts
 - tuya/index.test.ts
 - recordings.ts
-- service/gmail.ts
-- Button.tsx
+- GmailService
+- Button
 - StatusHistory/index.tsx
-- server-metrics/index.tsx
+- platforms.ts
 - ErrorBoundary.test.tsx
 - router.ts
-- documents/index.ts
+- files.ts
 - service/client.ts
-- SettingsModal.test.tsx
+- MeContext.tsx
 - eta.test.ts
 - voice-assistant/index.test.tsx
-- pulsar/index.ts
+- pulsar/client.ts
 - sw.test.ts
 - agent.ts
 - openinference.ts
 - service/collect.ts
 - helpers/auth.ts
 - TpLinkClient
-- tuyaRoutes
-- motiva.ts
-- voice-assistant/index.tsx
+- permissions/index.tsx
+- NowTab.tsx
+- react
 - service/calendar.ts
 - HistoryTab.tsx
-- elysia
+- openapi.ts
 - devDependencies
 - service/index.ts
 - cameras/index.ts
@@ -74,7 +74,7 @@
 - LiveVideo.test.tsx
 - 2. Inventário de endpoints (extraído do `libapp.so`)
 - tuya/index.ts
-- tuya/service/history.ts
+- TuyaMessageSubscribeWebsocket
 - NearbyBusMap.tsx
 - tplink/index.ts
 - describe.ts
@@ -85,21 +85,21 @@
 - image-tools.test.ts
 - dvrip.ts
 - provider.test.tsx
-- withSpan
-- googleRoutes
-- instrumentHttpServer.ts
+- safeEnvGet
+- assistantRoutes
+- routerTelemetry.ts
 - LineSearch.test.tsx
-- useToast
+- tuya/index.tsx
 - compilerOptions
-- jobs.test.ts
+- service/gmail.ts
 - Topology/index.tsx
-- tuya-recharts.tsx
+- SensorDrawerContent/index.test.tsx
 - FakeAudioContext
 - Backend
-- tplink/index.test.ts
+- tplink-db.ts
 - TypedText.tsx
 - status-platform/index.test.tsx
-- tools/documents.ts
+- server/index.test.ts
 - tplink/index.test.tsx
 - imageUpload.test.ts
 - documents/index.test.tsx
@@ -108,28 +108,28 @@
 - What You Must Do When Invoked
 - users.ts
 - public-render.tsx
-- writeDocument
-- transcriber.ts
+- train-status/index.test.tsx
+- microphone.ts
 - NearbyBusMap.test.tsx
-- getLogger
+- authentik/index.ts
 - network.ts
 - Ciclo de uma rodada
 - scripts
-- passwordCrypto.ts
+- key
 - stacking.test.ts
 - emtu.ts
 - Triggers
 - GlobalDrawerContext/index.tsx
 - SensorHistoryChart.tsx
 - Flow
-- getConnectedDevices
-- cameras/service/catalog.ts
+- pulsar/index.ts
+- withSpan
 - DatePicker.tsx
 - Development Workflow
 - Integra — Complete Overview
 - Tuya
 - graphify reference: extra exports and benchmark
-- NowTab.tsx
+- farewell.ts
 - `server/shared/` — cross-module services
 - elevenlabs-voices.ts
 - discovery.test.ts
@@ -137,17 +137,17 @@
 - network.test.ts
 - state.ts
 - nearby-bus/index.test.tsx
-- withSpan.ts
-- wakeWord.ts
+- recordSpanError
+- instrumentFetch.ts
 - tuya-tools.test.ts
 - Cameras (Xiongmai / iCSee)
 - Configuration
 - Environment
 - graphify reference: query, path, explain
-- files.ts
+- instrumentDb.ts
 - Integra
 - cameras/service/devices.ts
-- documents/model.ts
+- documents/documents.test.ts
 - AGENTS.md
 - service/conversation.ts
 - Example: Authentik Login Failed
@@ -168,42 +168,32 @@
 - release.sh
 - extraction-spec.md
 - global.d.ts
-- react
-- SensorCard/index.tsx
-- train-status.test.ts
+- CameraPage/index.tsx
+- db/auth.ts
+- TrainStatusService
 - DeviceTab.test.tsx
 - birthday/index.tsx
 - eta.ts
-- server/index.ts
-- routerTelemetry.ts
-- train-status/component/HistoryModal/index.tsx
-- logWarn
+- statusPlatform.ts
+- ResourceType
+- train-status/index.tsx
+- instrumentLogger.ts
 - cron.ts
-- BirthdayService
+- tools/birthday.ts
 - concatUrlAndResolveTrallingSlash.ts
 - db/sync.ts
 - helpers.ts
-- ServerMetricsService
-- crons/index.ts
-- microphone.ts
+- toSpeakable
+- server/index.ts
+- db/birthday.ts
 - handler.ts
-- tools/calendar.ts
 - tools/gmail.ts
-- NowTab.test.tsx
 - RecordingsList.test.tsx
 - modules-db.ts
-- speechStream.ts
 - BusLines.test.tsx
 - cron.test.ts
 - Documents
-- db/documents.ts
-- cloudflarerules.ts
-- DiskUsage/index.tsx
-- drizzle-kit
-- FailureHistory.tsx
-- StationSearch.tsx
-- router.test.ts
-- google.ts
+- transport/index.tsx
 
 ## God Nodes (most connected - your core abstractions)
 1. `react` - 176 edges
@@ -218,241 +208,241 @@
 10. `tuyaRoutes` - 34 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Ask()` --calls--> `useConfirm()`  [EXTRACTED]
-  test/public/components/feedback.test.tsx → public/components/ConfirmContext.tsx
-- `Bad1()` --calls--> `useConfirm()`  [EXTRACTED]
-  test/public/components/feedback.test.tsx → public/components/ConfirmContext.tsx
 - `Bad()` --calls--> `useToast()`  [EXTRACTED]
   test/public/components/feedback.test.tsx → public/components/ToastContext.tsx
 - `Trigger()` --calls--> `useToast()`  [EXTRACTED]
   test/public/components/feedback.test.tsx → public/components/ToastContext.tsx
+- `deviceDir()` --indirect_call--> `storageDir()`  [INFERRED]
+  test/server/modules/cameras/service/catalog.test.ts → server/modules/cameras/service/catalog.ts
 - `make()` --indirect_call--> `key()`  [INFERRED]
   test/server/modules/tuya/service/pulsar/client.test.ts → server/modules/cameras/service/recordings.ts
+- `mk()` --calls--> `TpLinkClient`  [EXTRACTED]
+  test/server/modules/tplink/service/client.test.ts → server/modules/tplink/service/client.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (192 total, 19 thin omitted)
+## Communities (182 total, 20 thin omitted)
 
 ### Community 0 - "forms.tsx"
-Cohesion: 0.08
-Nodes (47): ConfirmContext, ConfirmContextValue, ConfirmOptions, ConfirmState, DEFAULT_STATE, useConfirm(), getCamerasEdenClient(), CameraDescription (+39 more)
+Cohesion: 0.07
+Nodes (53): ConfirmContext, ConfirmContextValue, ConfirmOptions, ConfirmState, DEFAULT_STATE, useConfirm(), useConfirmState(), getCamerasEdenClient() (+45 more)
 
 ### Community 1 - "google/index.ts"
 Cohesion: 0.21
 Nodes (12): eventBody, eventQuery, gmailAccountQuery, gmailModifyBody, gmailQuery, gmailSendBody, isoTimestamp, messageParams (+4 more)
 
 ### Community 2 - "train-status/model.ts"
-Cohesion: 0.14
-Nodes (26): ProcessedTrainLine, TRAIN_LINES, TrainCompany, TrainLineData, CCRResponse, fetchCCRLines(), processCCRLines(), CPTMLine (+18 more)
+Cohesion: 0.11
+Nodes (33): FailureSummary, ProcessedTrainLine, TRAIN_LINES, TrainCompany, TrainLineData, CCRResponse, fetchCCRLines(), processCCRLines() (+25 more)
 
 ### Community 3 - "tuya/service/devices.ts"
 Cohesion: 0.13
 Nodes (18): @tuya/tuya-connector-nodejs, DATA_CENTERS, getDeviceDetail(), getDevicesMacs(), getDevicesStatus(), sendDeviceCommands(), tuya, TuyaCloudDevice (+10 more)
 
 ### Community 4 - "instrumentFrontend.ts"
-Cohesion: 0.16
-Nodes (14): fetchRumConfig(), instrumentFrontend(), recordErrorSpan(), ReportedErrorIds, RUM_SERVICE_NAME, APP_VERSION, @openobserve/browser-logs, @openobserve/browser-rum (+6 more)
+Cohesion: 0.20
+Nodes (14): fetchRumConfig(), getRumSessionId(), instrumentFrontend(), recordErrorSpan(), ReportedErrorIds, reportError(), APP_VERSION, @openobserve/browser-logs (+6 more)
 
 ### Community 5 - "sourceMaps.ts"
-Cohesion: 0.16
-Nodes (20): main(), appVersion(), buildZip(), concat(), crc32(), CRC_TABLE, log, multipartBody() (+12 more)
+Cohesion: 0.15
+Nodes (21): RUM_SERVICE_NAME, main(), appVersion(), buildZip(), concat(), crc32(), CRC_TABLE, log (+13 more)
 
 ### Community 6 - "@testing-library/react"
 Cohesion: 0.07
-Nodes (36): @testing-library/react, Call, fail(), Handler, mockTuyaFetch(), btn(), device(), field() (+28 more)
+Nodes (38): @testing-library/react, Call, fail(), Handler, mockTuyaFetch(), btn(), device(), field() (+30 more)
 
 ### Community 7 - "tuya/component/DeviceDrawerContent/index.tsx"
 Cohesion: 0.10
-Nodes (44): Props, RingPicker(), Props, SegmentedControl(), Props, Slider(), Props, Switch() (+36 more)
+Nodes (45): Props, RingPicker(), Props, SegmentedControl(), Props, Slider(), Props, Switch() (+37 more)
 
 ### Community 8 - "dash-api.ts"
 Cohesion: 0.05
-Nodes (39): ApiCall, fail(), Handler, Reply, useApi(), renderWithProviders(), calls, rows (+31 more)
+Nodes (41): ApiCall, fail(), Handler, Reply, useApi(), renderWithProviders(), calls, rows (+33 more)
 
-### Community 10 - "instrumentLogger.ts"
-Cohesion: 0.11
-Nodes (20): @opentelemetry/exporter-logs-otlp-proto, @opentelemetry/sdk-logs, LogAttrs, logInfo(), setupLoggerProvider(), log, sweepAssistantImages(), sweepOrphanImages() (+12 more)
+### Community 10 - "service/images.ts"
+Cohesion: 0.15
+Nodes (12): log, sweepAssistantImages(), IMAGE_EXTENSIONS, IMAGE_ROUTE, IMAGE_URL_TTL_SECONDS, MAX_IMAGE_BYTES, ORPHAN_GRACE_MS, S3_ATTRS (+4 more)
 
-### Community 11 - "tplink/index.tsx"
-Cohesion: 0.10
-Nodes (23): getTplinkEdenClient(), Device, DeviceDrawerContent(), EditDeviceForm(), Interface, InterfaceRow(), NewInterfaceForm(), DeviceHistoryChart() (+15 more)
+### Community 11 - "useToast"
+Cohesion: 0.07
+Nodes (39): Drawer(), Option, Props, Select(), useToast(), getTplinkEdenClient(), Device, DeviceDrawerContent() (+31 more)
 
 ### Community 12 - "guard.ts"
-Cohesion: 0.13
-Nodes (35): zod, EmitStreamEvent, BirthdayRow, MONTHS, cronTools(), detailValue(), findByName(), guardedTool() (+27 more)
+Cohesion: 0.15
+Nodes (32): zod, toDataUrl(), cronTools(), detailValue(), findByName(), guardedTool(), GuardedToolConfig, isToolError() (+24 more)
 
 ### Community 13 - "accounts.ts"
-Cohesion: 0.26
-Nodes (13): AccountRow, clientFromRow(), GoogleAccountClient, GoogleAccountSummary, oauthCredentials(), ALL_SCOPES, GOOGLE_SCOPES, GoogleScope (+5 more)
+Cohesion: 0.15
+Nodes (17): google, googleAccounts, AccountRow, clientFromRow(), GoogleAccountClient, GoogleAccountService, GoogleAccountSummary, oauthCredentials() (+9 more)
 
 ### Community 14 - "schema.ts"
-Cohesion: 0.15
-Nodes (12): drizzle-orm, birthday, birthdayEvents, cronJobSettings, crons, db, DeviceInput, DeviceInterfaceInput (+4 more)
+Cohesion: 0.08
+Nodes (29): cloudflare, drizzle-orm, bypassToken, cloudflare, cronJobSettings, crons, db, tplink (+21 more)
 
 ### Community 15 - "package.json"
-Cohesion: 0.07
-Nodes (34): IMPORT_GROUPS, REACT_FIRST_IMPORT_GROUPS, module, patchedDependencies, @tuya/tuya-connector-nodejs@2.1.2, private, type, bun-types (+26 more)
-
-### Community 16 - "platforms.ts"
 Cohesion: 0.06
-Nodes (49): platforms, platformStatusChecks, platformStatusEnum, platformTypeEnum, statusPlatform, statusPlatformRoutes, checkPlatformsStatus(), historyQuery (+41 more)
+Nodes (35): IMPORT_GROUPS, REACT_FIRST_IMPORT_GROUPS, module, patchedDependencies, @tuya/tuya-connector-nodejs@2.1.2, private, type, bun-types (+27 more)
+
+### Community 16 - "status-platform/service/fetchers/index.ts"
+Cohesion: 0.12
+Nodes (29): AtlassianIncidentResponse, AtlassianStatusResponse, fetchFromAtlassianStatuspage(), CloudflareStatusResponse, fetchFromCloudflareStatus(), fetchFromGenericHttp(), fetchFromIncidentIoStatus(), IncidentIoIncidentsResponse (+21 more)
 
 ### Community 17 - "cameras/service/settings.ts"
-Cohesion: 0.09
-Nodes (30): CameraSettingsInput, DvripClient, applyCameraSettings(), captureThumbnail(), changePreset(), Config, continuousPtz(), ContinuousPtzCommand (+22 more)
+Cohesion: 0.08
+Nodes (33): CameraInput, CameraSettingsInput, NetworkSettingsInput, CameraDeviceService, configPatcher(), DvripClient, applyCameraSettings(), captureThumbnail() (+25 more)
 
 ### Community 18 - "ssh.test.ts"
 Cohesion: 0.18
 Nodes (5): FakeSSH, keys, realNodeSsh, saved, state
 
 ### Community 19 - "service/alarm.ts"
-Cohesion: 0.09
-Nodes (36): checkTrainLinesAlarm(), MONITORED_LINE_CODES, ALARM_STATE_KEY, AlarmChange, AlarmLine, AlarmLineState, AlarmWindow, alarmWindowKey() (+28 more)
+Cohesion: 0.10
+Nodes (32): checkTrainLinesAlarm(), ALARM_STATE_KEY, AlarmChange, AlarmLine, AlarmLineState, AlarmWindow, alarmWindowKey(), buildAlarmMessage() (+24 more)
 
 ### Community 20 - "dependencies"
 Cohesion: 0.05
 Nodes (41): dependencies, cloudflare, crypto-js, drizzle-kit, drizzle-orm, elysia, @elysia/eden, @elysia/openapi (+33 more)
 
 ### Community 21 - "VoiceAssistantContext/index.tsx"
-Cohesion: 0.15
-Nodes (22): addUsage(), CHAT_ROUTE_KEY, CHIME_ECHO_MS, errorMessage(), LISTEN_TIMEOUTS, NOOP_VALUE, readWakePreference(), RESUME_WINDOW_MS (+14 more)
+Cohesion: 0.11
+Nodes (28): addUsage(), CHAT_ROUTE_KEY, CHIME_ECHO_MS, errorMessage(), LISTEN_TIMEOUTS, NOOP_VALUE, readWakePreference(), RESUME_WINDOW_MS (+20 more)
 
-### Community 22 - "MeContext.tsx"
-Cohesion: 0.21
-Nodes (13): Content(), initialsOf(), MeContext, MeContextValue, MeProvider(), MeStatus, ResourceGrant, useMe() (+5 more)
+### Community 22 - "audio.ts"
+Cohesion: 0.11
+Nodes (22): acquireElevenLabsSlot(), AudioService, DEFAULT_ELEVENLABS_MODEL, DEFAULT_TTS_MODEL, DEFAULT_VOICE, ELEVENLABS_API_URL, ELEVENLABS_OUTPUT_FORMAT, ELEVENLABS_RETRY_DELAYS_MS (+14 more)
 
-### Community 23 - "SensorService"
+### Community 23 - "tuyaRoutes"
 Cohesion: 0.10
-Nodes (3): HistoryService, handleSensorReport(), SensorService
+Nodes (4): tuyaRoutes, PresetService, handleSensorReport(), SensorService
 
 ### Community 24 - "authz.ts"
-Cohesion: 0.06
-Nodes (44): auth, authResourceAction, authResourceGrants, authResourceType, authRouteGrants, authUsers, meRoutes, ALL_ACTIONS (+36 more)
+Cohesion: 0.07
+Nodes (36): ALL_ACTIONS, ALL_READABLE, allowsDevOverride(), AUTH_NAME_HEADER, AUTH_UID_HEADER, AUTH_USERNAME_HEADER, authz, AUTHZ_PLUGIN_NAME (+28 more)
 
 ### Community 25 - "tuya/index.test.ts"
-Cohesion: 0.07
+Cohesion: 0.08
 Nodes (28): mockTuyaFetch(), setTuyaEnv(), TuyaCall, tuyaEnv, createTuyaDb(), installFakeDb(), resetFakeDb(), grant() (+20 more)
 
 ### Community 26 - "recordings.ts"
-Cohesion: 0.10
-Nodes (25): RECORDING_FILE, DIR, Job, jobs, KEEP_RECORDINGS, prepareRecording(), prune(), queues (+17 more)
+Cohesion: 0.11
+Nodes (24): RECORDING_FILE, DIR, Job, jobs, KEEP_RECORDINGS, prepareRecording(), prune(), queues (+16 more)
 
-### Community 27 - "service/gmail.ts"
-Cohesion: 0.14
-Nodes (12): RFC-2047, attachment(), cleanAccessCodeEmails(), buildRawMessage(), EmailContent, EmailLabel, EmailSummary, encodeHeader() (+4 more)
+### Community 27 - "GmailService"
+Cohesion: 0.18
+Nodes (6): googleRoutes, cleanAccessCodeEmails(), watchSupportTickets(), findHeader(), GmailService, summarize()
 
-### Community 28 - "Button.tsx"
-Cohesion: 0.14
-Nodes (34): Button(), Props, Variant, variantClasses, Input(), Props, Option, Props (+26 more)
+### Community 28 - "Button"
+Cohesion: 0.20
+Nodes (26): Button(), Collection, contentUrl(), Entry, errorMessage(), FileHit, getDocumentsEdenClient(), Listing (+18 more)
 
 ### Community 29 - "StatusHistory/index.tsx"
 Cohesion: 0.14
 Nodes (23): availabilityTone(), FALLBACK_VISUAL, formatClock(), formatDateTime(), formatDuration(), formatDurationLong(), formatPercent(), formatRange() (+15 more)
 
-### Community 30 - "server-metrics/index.tsx"
+### Community 30 - "platforms.ts"
 Cohesion: 0.13
-Nodes (16): getServerMetricsEdenClient(), formatTime(), MemoryChart(), Point, formatTime(), NetworkChart(), Point, formatTime() (+8 more)
+Nodes (15): statusPlatformRoutes, checkPlatformsStatus(), historyQuery, PlatformBody, buildSegments(), StatusCheck, StatusSegment, latestChecksSubquery() (+7 more)
 
 ### Community 31 - "ErrorBoundary.test.tsx"
-Cohesion: 0.11
+Cohesion: 0.10
 Nodes (16): CRASH_COPIED_LABEL, CRASH_COPY_LABEL, CRASH_DESCRIPTION, CRASH_EVENT_NAME, CRASH_RELOAD_LABEL, CRASH_SESSION_LABEL, CRASH_TITLE, CRASH_TRACE_LABEL (+8 more)
 
 ### Community 32 - "router.ts"
-Cohesion: 0.11
-Nodes (32): addDHCPEntry(), addFirewallRule(), getAvailableFirewallRuleStackId(), HOST_CONNECTION, isAlreadyExistsResponse(), KnownHost, listDHCPEntry(), listFirewallChains() (+24 more)
+Cohesion: 0.08
+Nodes (40): normalizeMac(), addDHCPEntry(), addFirewallRule(), getAvailableFirewallRuleStackId(), getConnectedDevices(), getConnectedEasyMeshDevices(), getConnectedWifiDevices(), getConnectedWiredDevices() (+32 more)
 
-### Community 33 - "documents/index.ts"
-Cohesion: 0.21
-Nodes (21): answer(), documentsRoutes, browseQuery, contentQuery, searchQuery, uploadQuery, assertCollection(), assertPathFree() (+13 more)
+### Community 33 - "files.ts"
+Cohesion: 0.05
+Nodes (73): FilePreview(), documentCollections, documentEntries, documents, getLogger(), account, attachment(), attachmentIndex (+65 more)
 
 ### Community 34 - "service/client.ts"
 Cohesion: 0.18
 Nodes (16): COMMON_HEADERS, log, TPLINK_SERVICE_ATTRS, TpLinkClientOptions, tracer, aesDecrypt(), aesEncrypt(), md5Hex() (+8 more)
 
-### Community 35 - "SettingsModal.test.tsx"
-Cohesion: 0.14
-Nodes (14): Me, ME_FIXTURE, renderWithMe(), Providers(), renderProvider(), renderLoaded(), renderApp(), ALLOWED (+6 more)
+### Community 35 - "MeContext.tsx"
+Cohesion: 0.10
+Nodes (26): Content(), initialsOf(), Me, MeContext, MeContextValue, MeProvider(), MeStatus, ResourceGrant (+18 more)
 
 ### Community 36 - "eta.test.ts"
 Cohesion: 0.18
-Nodes (15): PortalVehicle, alongRoute(), decodePolyline(), findNearbyStops(), haversine(), rad(), SAT, SUN (+7 more)
+Nodes (17): PortalVehicle, alongRoute(), decodePolyline(), findNearbyStops(), haversine(), rad(), SAT, SUN (+9 more)
 
 ### Community 37 - "voice-assistant/index.test.tsx"
 Cohesion: 0.09
 Nodes (19): controlledStream(), holdChat(), ALLOWED, CAMERA_IMAGE, chatImages, clearReply, config, CONFIGURER (+11 more)
 
-### Community 38 - "pulsar/index.ts"
-Cohesion: 0.06
-Nodes (37): crypto-js, ws, key(), IConfig, LoggerLevel, TuyaMessageSubscribeWebsocket, getTuyaEnvConfig(), IEnvConfig (+29 more)
+### Community 38 - "pulsar/client.ts"
+Cohesion: 0.16
+Nodes (20): crypto-js, IConfig, LoggerLevel, getTuyaEnvConfig(), IEnvConfig, TUYA_PASULAR_ENV, PROD, TEST (+12 more)
 
 ### Community 39 - "sw.test.ts"
 Cohesion: 0.08
 Nodes (18): dropOtherVersions(), ExtendableEventLike, FetchEventLike, OWNED_CACHES, ServiceWorkerScope, staleWhileRevalidate(), sw, cacheNames (+10 more)
 
 ### Community 40 - "agent.ts"
-Cohesion: 0.06
-Nodes (34): AssistantMessage, MessageProps, @openrouter/agent, StoredImage, assistantRoutes, toChatRequest(), toSummary(), AssistantAction (+26 more)
+Cohesion: 0.11
+Nodes (19): @openrouter/agent, AssistantSettings, EmitStreamEvent, AssistantAgent, buildInput(), buildInstructions(), DEFAULT_MODEL, guardActionClaims() (+11 more)
 
 ### Community 41 - "openinference.ts"
-Cohesion: 0.05
-Nodes (66): headerAttributes(), InstrumentedInit, instrumentFetch(), peekBody(), PreconnectOptions, httpClientDuration, asArray(), asNumber() (+58 more)
+Cohesion: 0.15
+Nodes (34): asArray(), asNumber(), asObject(), asString(), chatMessage(), contentText(), fromStream(), invocationParameters() (+26 more)
 
 ### Community 42 - "service/collect.ts"
-Cohesion: 0.13
-Nodes (19): DiscoSchema, historyQuery, MemoriaSchema, RedeSchema, SistemaStatus, SistemaStatusSchema, CloudflareSpeedtestResult, measureDownloadMbps() (+11 more)
+Cohesion: 0.07
+Nodes (30): DiskUsage(), usageColor(), DiskSnapshot, serverMetrics, serverMetricsSnapshots, serverMetricsSpeedtestSnapshots, serverMetricsRoutes, collectServerMetrics() (+22 more)
 
 ### Community 43 - "helpers/auth.ts"
-Cohesion: 0.09
-Nodes (18): authzTestOverride, installTestAuthz(), TEST_USER, checkIfIsValid, cloudflareRoutes, createToken, FakeRules, inativateToken (+10 more)
+Cohesion: 0.07
+Nodes (20): authzTestOverride, installTestAuthz(), TEST_USER, saved, url(), checkIfIsValid, cloudflareRoutes, createToken (+12 more)
 
 ### Community 44 - "TpLinkClient"
 Cohesion: 0.24
 Nodes (4): TpLinkClient, withSpan(), getRouterClient(), getStatus()
 
-### Community 45 - "tuyaRoutes"
-Cohesion: 0.15
-Nodes (4): tuyaRoutes, DeviceCommand, DeviceService, PresetService
+### Community 45 - "permissions/index.tsx"
+Cohesion: 0.11
+Nodes (20): getPermissionsEdenClient(), ACTION_LABELS, buildResourceSections(), errorText(), Grants, isResourceFullyGranted(), KIND_LABELS, matchesSearch() (+12 more)
 
-### Community 46 - "motiva.ts"
-Cohesion: 0.14
-Nodes (20): motivaTrilhosRoutes, APIM_HOST, CCR_LINE_IDS, CcrLineResponse, COMMUTE_LEGS, CommuteLeg, LineDepartures, MotivaLine (+12 more)
+### Community 46 - "NowTab.tsx"
+Cohesion: 0.11
+Nodes (30): LegCard(), LINE_COLORS, PLACES, BUS_STOP, defaultTrip(), NowData, Trip, motivaTrilhosRoutes (+22 more)
 
-### Community 47 - "voice-assistant/index.tsx"
+### Community 47 - "react"
 Cohesion: 0.07
-Nodes (42): Drawer(), Props, IconButton(), ASSISTANT_PAGE_ID, AssistantState, useVoiceAssistant(), Orb(), Props (+34 more)
+Nodes (41): Props, IconButton(), ASSISTANT_PAGE_ID, AssistantState, useVoiceAssistant(), Orb(), Props, STATE_CLASSES (+33 more)
 
 ### Community 48 - "service/calendar.ts"
-Cohesion: 0.14
-Nodes (15): onEventCalendar(), BRAZILIAN_HOLIDAYS_CALENDAR_ID, Calendar, CalendarEvent, CalendarService, clampResults(), EventInput, EventQuery (+7 more)
+Cohesion: 0.13
+Nodes (22): allDayNextDay(), calendarTools(), onEventCalendar(), resolveDay(), resolveRange(), saoPauloDate(), toView(), uniqueBy() (+14 more)
 
 ### Community 49 - "HistoryTab.tsx"
 Cohesion: 0.13
 Nodes (18): CatalogEvent, Clip, dayLabel(), dayRange(), DaySummary, getJson(), HistoryTab(), hourOf() (+10 more)
 
-### Community 50 - "elysia"
-Cohesion: 0.12
-Nodes (20): author, email, name, url, description, displayName, license, name (+12 more)
+### Community 50 - "openapi.ts"
+Cohesion: 0.13
+Nodes (19): author, email, name, url, description, displayName, license, name (+11 more)
 
 ### Community 51 - "devDependencies"
 Cohesion: 0.08
 Nodes (24): devDependencies, bun-plugin-tailwind, bun-types, eslint, eslint-config-prettier, @eslint/css, @eslint/js, @eslint/json (+16 more)
 
 ### Community 52 - "service/index.ts"
-Cohesion: 0.06
-Nodes (57): MANAGER_ROUTE_KEY, LAST_MANAGER, NOT_FOUND_USER, permissionsRoutes, resourceGrantBody, routeGrantBody, Catalog, createResourceGrant() (+49 more)
+Cohesion: 0.12
+Nodes (33): LAST_MANAGER, NOT_FOUND_USER, permissionsRoutes, resourceGrantBody, routeGrantBody, createResourceGrant(), createRouteGrant(), deleteResourceGrant() (+25 more)
 
 ### Community 53 - "cameras/index.ts"
-Cohesion: 0.13
-Nodes (30): cameraCall(), camerasRoutes, cameraBody, cameraPasswordBody, cameraSettingsBody, cameraUserBody, cameraUserUpdateBody, catalogFileQuery (+22 more)
+Cohesion: 0.12
+Nodes (31): cameraCall(), camerasRoutes, cameraBody, cameraPasswordBody, cameraSettingsBody, cameraUserBody, cameraUserUpdateBody, catalogFileQuery (+23 more)
 
 ### Community 54 - "deviceState.ts"
 Cohesion: 0.16
 Nodes (20): clamp(), hexToRgb(), hsvToRgb(), rgbToHex(), rgbToHsv(), MAX_SWITCH_CHANNELS, percentToRaw(), WORK_MODES (+12 more)
 
 ### Community 55 - "LiveVideo.test.tsx"
-Cohesion: 0.15
-Nodes (3): FakeBuffer, FakeSource, sources
+Cohesion: 0.12
+Nodes (6): CameraCard(), LiveVideo(), camera, FakeBuffer, FakeSource, sources
 
 ### Community 56 - "2. Inventário de endpoints (extraído do `libapp.so`)"
 Cohesion: 0.12
@@ -462,13 +452,9 @@ Nodes (15): 1. Hosts e papel, 2. Inventário de endpoints (extraído do `libapp.
 Cohesion: 0.20
 Nodes (16): DEVICE_AS_SENSOR, grantCreatorOrRollback(), SENSOR_AS_DEVICE, applyPresetBody, commandBody, deviceBody, deviceUpdateBody, historyQuery (+8 more)
 
-### Community 58 - "tuya/service/history.ts"
-Cohesion: 0.14
-Nodes (13): serverMetrics, serverMetricsSnapshots, serverMetricsSpeedtestSnapshots, tplink, tplinkDeviceType, tplinkOnlineChecks, tplinkOnlineDeviceChecks, tplinkRouterStatusHistory (+5 more)
-
 ### Community 59 - "NearbyBusMap.tsx"
-Cohesion: 0.23
-Nodes (15): dot(), easeInOut(), EXTRA_LINE_COLOR, htmlMarker(), importMaps(), loadGoogleMaps(), MAP_STYLES, NearbyBusMap() (+7 more)
+Cohesion: 0.20
+Nodes (17): dot(), easeInOut(), EXTRA_LINE_COLOR, htmlMarker(), importMaps(), loadGoogleMaps(), MAP_STYLES, NearbyBusMap() (+9 more)
 
 ### Community 60 - "tplink/index.ts"
 Cohesion: 0.10
@@ -479,67 +465,67 @@ Cohesion: 0.14
 Nodes (16): DAY_NIGHT_BY_HEX, DAY_NIGHT_LABELS, DayNight, describeCamera(), firstOf(), hexToIp(), Items, LOG_TYPES (+8 more)
 
 ### Community 62 - "BusLines.tsx"
-Cohesion: 0.10
-Nodes (35): BusLines(), DAY_OPTIONS, EXTRA_LINES_KEY, LineCard(), money(), savedExtraLines(), getNearbyBusEdenClient(), EmtuTab() (+27 more)
+Cohesion: 0.13
+Nodes (29): BusLines(), DAY_OPTIONS, EXTRA_LINES_KEY, LineCard(), money(), savedExtraLines(), getNearbyBusEdenClient(), etaLabel() (+21 more)
 
 ### Community 63 - "Toast.tsx"
-Cohesion: 0.14
-Nodes (23): typeClasses, typeIcons, getStatusPlatformEdenClient(), Card(), Props, CardSkeleton(), HEALTHY_STATUSES, HistoryModal() (+15 more)
+Cohesion: 0.11
+Nodes (29): typeClasses, typeIcons, Toast, ToastAction, ToastContext, ToastContextValue, ToastType, getStatusPlatformEdenClient() (+21 more)
 
 ### Community 64 - "voice.ts"
 Cohesion: 0.10
 Nodes (14): FAKE_SAMPLE_RATE, FakePort, FakeRecognizer, FakeVoskClient, FakeWorkletNode, installVoiceFakes(), Listener, realMediaDevices (+6 more)
 
 ### Community 65 - "NetworkMap.tsx"
-Cohesion: 0.10
-Nodes (28): along(), Dir, dist(), DOT_R, ends(), Entry, Label, labelFor() (+20 more)
+Cohesion: 0.08
+Nodes (34): along(), Dir, dist(), DOT_R, ends(), Entry, Label, labelFor() (+26 more)
 
 ### Community 66 - "image-tools.test.ts"
 Cohesion: 0.17
 Nodes (9): DEFAULT_IMAGE_MODEL, GeneratedImage, ImageGenerationService, ImagesResponse, OPENROUTER_IMAGES_URL, tracer, ModelTool, spies (+1 more)
 
 ### Community 67 - "dvrip.ts"
-Cohesion: 0.13
-Nodes (21): DOWNLOAD_IDLE_MS, DVRIP_PORT, DvripCredentials, encodeFrame(), MSG, MSG_NAMES, Reply, RET_NO_FILE (+13 more)
+Cohesion: 0.09
+Nodes (24): DOWNLOAD_IDLE_MS, DVRIP_PORT, DvripCredentials, encodeFrame(), MSG, MSG_NAMES, Reply, RET_NO_FILE (+16 more)
 
 ### Community 68 - "provider.test.tsx"
 Cohesion: 0.12
 Nodes (20): sse(), replyEvents(), replyStreamBody(), ALLOWED, calls, chatEvents, config, detailReply (+12 more)
 
-### Community 69 - "withSpan"
-Cohesion: 0.13
-Nodes (22): node-ssh, withSpan(), Classification, classificationSchema, destinationFor(), extractPayslips(), PAYSLIP_SENDERS, summarySchema (+14 more)
+### Community 69 - "safeEnvGet"
+Cohesion: 0.09
+Nodes (27): node-ssh, sendBirthdayMessage(), buildBirthdayMessage(), Classification, classificationSchema, destinationFor(), extractPayslips(), PAYSLIP_SENDERS (+19 more)
 
-### Community 70 - "googleRoutes"
-Cohesion: 0.27
-Nodes (3): googleRoutes, GoogleAccountService, redirectUri()
+### Community 70 - "assistantRoutes"
+Cohesion: 0.17
+Nodes (7): StoredImage, assistantRoutes, toChatRequest(), ChatRequest, ConversationService, ImageStorage, prefixOf()
 
-### Community 71 - "instrumentHttpServer.ts"
-Cohesion: 0.12
-Nodes (19): @elysia/opentelemetry, @opentelemetry/api-logs, @opentelemetry/exporter-metrics-otlp-proto, @opentelemetry/resources, @opentelemetry/sdk-metrics, @opentelemetry/semantic-conventions, elysiaOtel, appResource (+11 more)
+### Community 71 - "routerTelemetry.ts"
+Cohesion: 0.11
+Nodes (26): @elysia/opentelemetry, @opentelemetry/api-logs, @opentelemetry/exporter-metrics-otlp-proto, @opentelemetry/resources, @opentelemetry/sdk-metrics, @opentelemetry/semantic-conventions, elysiaOtel, appResource (+18 more)
 
 ### Community 72 - "LineSearch.test.tsx"
 Cohesion: 0.40
 Nodes (3): catalog, field(), type()
 
-### Community 73 - "useToast"
-Cohesion: 0.12
-Nodes (32): Modal(), Props, Toast, ToastAction, ToastContext, ToastContextValue, ToastType, useToast() (+24 more)
+### Community 73 - "tuya/index.tsx"
+Cohesion: 0.10
+Nodes (34): Props, Variant, variantClasses, Input(), Props, Modal(), Props, getTuyaEdenClient() (+26 more)
 
 ### Community 74 - "compilerOptions"
 Cohesion: 0.11
 Nodes (18): compilerOptions, baseUrl, esModuleInterop, forceConsistentCasingInFileNames, ignoreDeprecations, jsx, lib, module (+10 more)
 
-### Community 75 - "jobs.test.ts"
-Cohesion: 0.11
-Nodes (16): googleapis, createGoogleDb(), real, chatCalls, chatResponses, { installDb, restoreDb }, real, sent (+8 more)
+### Community 75 - "service/gmail.ts"
+Cohesion: 0.13
+Nodes (15): RFC-2047, googleapis, buildRawMessage(), EmailContent, EmailLabel, EmailSummary, encodeHeader(), SendInput (+7 more)
 
 ### Community 76 - "Topology/index.tsx"
-Cohesion: 0.08
-Nodes (32): DeviceGrid(), Filter, FILTERS, GridDevice, kindLabel(), rank(), buildTopology(), findTuyaDevice() (+24 more)
+Cohesion: 0.10
+Nodes (24): buildTopology(), hexOnly(), join(), shortConnection(), Topology, TopologyDevice, TopologyEdge, TopologyKind (+16 more)
 
-### Community 77 - "tuya-recharts.tsx"
-Cohesion: 0.27
+### Community 77 - "SensorDrawerContent/index.test.tsx"
+Cohesion: 0.22
 Nodes (6): Box(), calls(), chart(), mockRecharts(), real, restoreRecharts()
 
 ### Community 78 - "FakeAudioContext"
@@ -550,9 +536,9 @@ Nodes (3): FakeAudioContext, FakeBufferSource, node()
 Cohesion: 0.12
 Nodes (16): AI / LLM observability — `server/instrumentation/openinference.ts`, Backend, Cron jobs — `server/cron.ts`, Database queries — `server/instrumentation/instrumentDb.ts`, Database — `server/db/sync.ts`, Frontend — `public/instrumentFrontend.ts`, HTTP requests — `server/instrumentation/instrumentHttpServer.ts`, Instrumentation (+8 more)
 
-### Community 80 - "tplink/index.test.ts"
+### Community 80 - "tplink-db.ts"
 Cohesion: 0.07
-Nodes (22): createFakeDb(), fake, sent, fake, okClient, row, seenCreds, stopGo2rtc (+14 more)
+Nodes (24): createFakeDb(), fake, sent, deviceDir(), fake, writeSegment(), fake, spawnCalls (+16 more)
 
 ### Community 81 - "TypedText.tsx"
 Cohesion: 0.15
@@ -562,21 +548,21 @@ Nodes (12): COMPONENTS, MessageMarkdown, REMARK_PLUGINS, MAX_TYPING_LAG, Props, 
 Cohesion: 0.11
 Nodes (14): malformed(), calls, Cfg, resourceOptions, routeOptions, users, calls, history() (+6 more)
 
-### Community 83 - "tools/documents.ts"
-Cohesion: 0.31
-Nodes (10): account, attachmentIndex, documentTools(), extensionOf(), knownFolder(), knownFolders(), mailbox(), messageId (+2 more)
+### Community 83 - "server/index.test.ts"
+Cohesion: 0.12
+Nodes (16): MANAGER_ROUTE_KEY, guardedRoutes(), alarmServer, envKeys, gaxios, log, once, pulsar (+8 more)
 
 ### Community 84 - "tplink/index.test.tsx"
-Cohesion: 0.07
-Nodes (19): fakeRecharts(), history, realRecharts, speedtest, calls, devices(), iface(), online (+11 more)
+Cohesion: 0.13
+Nodes (8): calls, devices(), iface(), online, realRecharts, reset(), snaps, status
 
 ### Community 85 - "imageUpload.test.ts"
 Cohesion: 0.17
 Nodes (11): AssistantImage, MAX_UPLOAD_DIMENSION, prepareImage(), UPLOAD_JPEG_QUALITY, uploadImage(), bitmapSize, calls, converted (+3 more)
 
 ### Community 86 - "documents/index.test.tsx"
-Cohesion: 0.12
-Nodes (13): calls, cancel(), click(), collections, confirmWith(), entries, file, folder (+5 more)
+Cohesion: 0.11
+Nodes (14): calls, cancel(), click(), collections, confirmWith(), entries, file, folder (+6 more)
 
 ### Community 88 - "Routes"
 Cohesion: 0.14
@@ -587,32 +573,32 @@ Cohesion: 0.08
 Nodes (24): For /graphify add and --watch, For /graphify query, For the commit hook and native CLAUDE.md integration, For --update and --cluster-only, /graphify, Honesty Rules, Interpreter guard for subcommands, Part A - Structural extraction for code files (+16 more)
 
 ### Community 90 - "users.ts"
-Cohesion: 0.20
-Nodes (16): CameraPasswordInput, CameraUserInput, CameraUserUpdateInput, redactSecrets(), DvripError, CameraGroup, CameraUser, checkedRequest() (+8 more)
+Cohesion: 0.17
+Nodes (20): CameraPasswordInput, CameraUserInput, CameraUserUpdateInput, redactSecrets(), DvripError, session(), sofiaHash(), addUser() (+12 more)
 
 ### Community 91 - "public-render.tsx"
-Cohesion: 0.08
-Nodes (20): ensureCloudflareBypass(), ConfirmDialog(), ConfirmProvider(), useConfirmState(), ToastContainer(), ToastProvider(), root, registerServiceWorker() (+12 more)
+Cohesion: 0.12
+Nodes (12): ensureCloudflareBypass(), ConfirmDialog(), ConfirmProvider(), ToastContainer(), ToastProvider(), root, registerServiceWorker(), swipe() (+4 more)
 
-### Community 92 - "writeDocument"
-Cohesion: 0.15
-Nodes (7): call(), readFolder(), realpath(), Sftp, stat(), Stats, writeDocument()
+### Community 92 - "train-status/index.test.tsx"
+Cohesion: 0.16
+Nodes (11): fakeRecharts(), history, realRecharts, speedtest, calls, history(), historyFn(), iso() (+3 more)
 
-### Community 93 - "transcriber.ts"
-Cohesion: 0.22
-Nodes (11): Microphone, Listening, listenOnce(), ListenOptions, rms(), transcribe(), VAD, cleanTranscript() (+3 more)
+### Community 93 - "microphone.ts"
+Cohesion: 0.09
+Nodes (29): CHUNK_SIZE, ChunkListener, closeDevice(), Device, listeners, liveContexts, Microphone, openDevice() (+21 more)
 
 ### Community 94 - "NearbyBusMap.test.tsx"
 Cohesion: 0.18
 Nodes (10): appended, created, fakeGoogle(), idleCallbacks, imported, markers, paths, point() (+2 more)
 
-### Community 95 - "getLogger"
-Cohesion: 0.22
-Nodes (10): getLogger(), authentikRoutes, loginFailedBody, generateMessage(), sendBirthdayMessage(), buildBirthdayMessage(), notifyGotify(), sendGotifyMessage() (+2 more)
+### Community 95 - "authentik/index.ts"
+Cohesion: 0.36
+Nodes (5): authentikRoutes, loginFailedBody, generateMessage(), gotify, sent
 
 ### Community 96 - "network.ts"
-Cohesion: 0.16
-Nodes (17): tplinkDevices, tplinkInterfaces, discoverCameras(), DiscoveredCamera, DiscoveredInterface, DISCOVERY_PORT, hexToIp(), parseReply() (+9 more)
+Cohesion: 0.13
+Nodes (24): tplinkDevices, tplinkInterfaces, cacheRequests, discoverCameras(), DiscoveredCamera, DiscoveredInterface, DISCOVERY_PORT, hexToIp() (+16 more)
 
 ### Community 97 - "Ciclo de uma rodada"
 Cohesion: 0.17
@@ -622,41 +608,41 @@ Nodes (11): 1. Ler a nova rodada, 2. Investigar o código, 3. Classificar cada p
 Cohesion: 0.17
 Nodes (12): scripts, assistant:model, assistant:voices, build:web, camera:model, db:studio, db:sync, dev (+4 more)
 
-### Community 99 - "passwordCrypto.ts"
-Cohesion: 0.35
-Nodes (7): arrayBufferToHex(), decryptRouterPassword(), encryptRouterPassword(), getSecret(), hexToArrayBuffer(), uint8ArrayToHex(), fake
+### Community 99 - "key"
+Cohesion: 0.17
+Nodes (8): ws, key(), encrypt(), FakeWebSocket, installFakeWs(), frame(), make(), frame()
 
 ### Community 102 - "emtu.ts"
-Cohesion: 0.20
-Nodes (14): nearbyBusRoutes, CATALOG_URL, cache, fetchAllLines(), fetchLineCatalog(), fetchPortalLine(), fillBlankTables(), parseTimetable() (+6 more)
+Cohesion: 0.16
+Nodes (17): nearbyBusRoutes, CATALOG_URL, DayType, LINE_CODE, NEARBY_BUS_LINES, cache, fetchAllLines(), fetchLineCatalog() (+9 more)
 
 ### Community 103 - "Triggers"
 Cohesion: 0.33
 Nodes (6): 1. HTTP routes, 2. Cron jobs, 3. Tuya Pulsar (the one always-on connection), Reacting to a device/sensor change from other code, Triggers, What's gone, and why
 
 ### Community 104 - "GlobalDrawerContext/index.tsx"
-Cohesion: 0.05
-Nodes (52): DashboardData, DEFAULT_STATE, GlobalDrawerContext, GlobalDrawerContextValue, useGlobalDrawer(), DASHBOARD_LIST, GlobalDrawerProvider(), birthdayDashboard (+44 more)
+Cohesion: 0.07
+Nodes (38): DashboardData, DEFAULT_STATE, GlobalDrawerContext, GlobalDrawerContextValue, useGlobalDrawer(), DASHBOARD_LIST, GlobalDrawerProvider(), birthdayDashboard (+30 more)
 
 ### Community 105 - "SensorHistoryChart.tsx"
-Cohesion: 0.23
-Nodes (16): formatTime(), isConnected(), Point, RouterStatusChart(), bucketCount(), downsample(), evenTicks(), formatTime() (+8 more)
+Cohesion: 0.25
+Nodes (15): formatTime(), isConnected(), Point, RouterStatusChart(), bucketCount(), downsample(), evenTicks(), formatTime() (+7 more)
 
 ### Community 106 - "Flow"
 Cohesion: 0.12
 Nodes (16): Agent, Conversation history, Failures, Flow, Follow-ups and ending, Images, Kiosk notes, Personal instructions (+8 more)
 
-### Community 107 - "getConnectedDevices"
-Cohesion: 0.27
-Nodes (7): getConnectedDevices(), getConnectedEasyMeshDevices(), getConnectedWifiDevices(), getConnectedWiredDevices(), getVendorCached(), listKnownHosts(), syncConnectedDevices()
+### Community 107 - "pulsar/index.ts"
+Cohesion: 0.16
+Nodes (11): cronDuration, cronRuns, meter, pulsarEvents, PulsarMessage, log, recordError(), recordEvent() (+3 more)
 
-### Community 108 - "cameras/service/catalog.ts"
+### Community 108 - "withSpan"
 Cohesion: 0.09
-Nodes (30): openvino-node, logError(), catalogAllSegments(), catalogDeviceSegments(), catalogOne(), detectMotion(), enforceRetention(), log (+22 more)
+Nodes (32): openvino-node, logError(), logInfo(), withSpan(), ALARM_CONFIGS, ALARM_SERVER_PORT, EVENT_LABELS, extractMessages() (+24 more)
 
 ### Community 109 - "DatePicker.tsx"
-Cohesion: 0.33
-Nodes (9): DatePicker(), iso(), MONTHS, pad(), parse(), Props, show(), WEEKDAYS (+1 more)
+Cohesion: 0.39
+Nodes (8): DatePicker(), iso(), MONTHS, pad(), parse(), Props, show(), WEEKDAYS
 
 ### Community 110 - "Development Workflow"
 Cohesion: 0.20
@@ -674,9 +660,9 @@ Nodes (11): Cloud API quirks — `service/cloud/client.ts`, History, How it work
 Cohesion: 0.22
 Nodes (8): graphify reference: extra exports and benchmark, Step 6b - Wiki (only if --wiki flag), Step 7 - Neo4j export (only if --neo4j or --neo4j-push flag), Step 7a - FalkorDB export (only if --falkordb or --falkordb-push flag), Step 7b - SVG export (only if --svg flag), Step 7c - GraphML export (only if --graphml flag), Step 7d - MCP server (only if --mcp flag), Step 8 - Token reduction benchmark (only if total_words > 5000)
 
-### Community 114 - "NowTab.tsx"
-Cohesion: 0.16
-Nodes (15): getMotivaTrilhosEdenClient(), LegCard(), LINE_COLORS, eta(), LineDiagram(), shortName(), STATUS_STYLE, TrainLineRow (+7 more)
+### Community 114 - "farewell.ts"
+Cohesion: 0.20
+Nodes (8): FAREWELL, FAREWELL_OR_FILLER, FAREWELL_PHRASES, FILLERS, isFarewell(), normalizeName(), spawnCalls, text()
 
 ### Community 116 - "`server/shared/` — cross-module services"
 Cohesion: 0.25
@@ -699,20 +685,20 @@ Cohesion: 0.20
 Nodes (7): CABO, fake, found, registry, sent, store, WIFI
 
 ### Community 121 - "state.ts"
-Cohesion: 0.18
+Cohesion: 0.17
 Nodes (14): DEVICE_FIELDS, DeviceChangeEvent, DeviceField, diffDeviceState(), SensorChangeEvent, tuyaEvents, DeviceState, statesEqual() (+6 more)
 
 ### Community 122 - "nearby-bus/index.test.tsx"
 Cohesion: 0.14
 Nodes (5): calls, GeoCb, mapReply, realGeo, reply
 
-### Community 123 - "withSpan.ts"
-Cohesion: 0.11
-Nodes (17): instrumentDb(), parseStatement(), runTraced(), traceQuery(), headerAttributes(), instrumentGaxios(), patch(), recordBody() (+9 more)
+### Community 123 - "recordSpanError"
+Cohesion: 0.21
+Nodes (10): headerAttributes(), instrumentGaxios(), patch(), recordBody(), serializeBody(), recordSpanError(), cjs, classes (+2 more)
 
-### Community 124 - "wakeWord.ts"
-Cohesion: 0.22
-Nodes (10): isWakePhrase(), loadModel(), MODEL_URL, startWakeWord(), WAKE_COOLDOWN_MS, WAKE_PHRASES, WakeWordEngine, WASM_URL (+2 more)
+### Community 124 - "instrumentFetch.ts"
+Cohesion: 0.24
+Nodes (8): headerAttributes(), InstrumentedInit, instrumentFetch(), peekBody(), PreconnectOptions, httpClientDuration, calls, preconnected
 
 ### Community 125 - "tuya-tools.test.ts"
 Cohesion: 0.08
@@ -734,21 +720,21 @@ Nodes (5): Code Quality, Environment, Project Conventions, Quick Start, Requirem
 Cohesion: 0.33
 Nodes (5): For /graphify explain, For /graphify path, graphify reference: query, path, explain, Step 0 — Constrained query expansion (REQUIRED before traversal), Step 1 — Traversal
 
-### Community 130 - "files.ts"
-Cohesion: 0.17
-Nodes (21): UPLOAD_PREFIX, browse(), connect(), Done, Entry, Listing, Remote, resolveAllowed() (+13 more)
+### Community 130 - "instrumentDb.ts"
+Cohesion: 0.29
+Nodes (7): instrumentDb(), parseStatement(), runTraced(), traceQuery(), dbDuration, makeClient(), makeQuery()
 
 ### Community 131 - "Integra"
 Cohesion: 0.29
 Nodes (7): Documentation, Features, Integra, License, Quick Start, Scripts, Tech Stack
 
 ### Community 132 - "cameras/service/devices.ts"
-Cohesion: 0.10
-Nodes (17): cameraDevices, cameraRecordings, camerasSchema, presetThumbnails, NetworkSettingsInput, blockedUntil, cameraReplied(), CONFIG_ITEMS (+9 more)
+Cohesion: 0.11
+Nodes (21): cameraDevices, cameraRecordings, camerasSchema, presetThumbnails, blockedUntil, cameraReplied(), CONFIG_ITEMS, connect() (+13 more)
 
-### Community 133 - "documents/model.ts"
-Cohesion: 0.10
-Nodes (17): FilePreview(), CollectionBody, EntryBody, MAX_DOCUMENT_BYTES, PREVIEW_TYPES, PreviewKind, previewType(), fakeRemote() (+9 more)
+### Community 133 - "documents/documents.test.ts"
+Cohesion: 0.16
+Nodes (10): fakeRemote(), Node, sampleTree(), body, fake, remote, restoreAuthz, file (+2 more)
 
 ### Community 134 - "AGENTS.md"
 Cohesion: 0.40
@@ -756,7 +742,7 @@ Nodes (3): Definition of done (run all, fix until green), graphify, Pull request
 
 ### Community 135 - "service/conversation.ts"
 Cohesion: 0.12
-Nodes (18): VoiceAssistantValue, assistant, assistantConversations, assistantMessages, assistantUserSettings, StoredAction, AssistantUsage, addUsage() (+10 more)
+Nodes (20): AssistantMessage, VoiceAssistantValue, MessageProps, assistant, assistantConversations, assistantMessages, assistantUserSettings, StoredAction (+12 more)
 
 ### Community 136 - "Example: Authentik Login Failed"
 Cohesion: 0.40
@@ -783,32 +769,32 @@ Cohesion: 0.50
 Nodes (3): For --cluster-only, For --update (incremental re-extraction), graphify reference: incremental update and cluster-only
 
 ### Community 142 - "assistant/index.ts"
-Cohesion: 0.08
-Nodes (30): log, VOSK_MODEL_FILE, AssistantConfig, ChatBody, ChatReply, ConversationDetail, ConversationSummary, MAX_ATTACHED_IMAGES (+22 more)
+Cohesion: 0.09
+Nodes (23): log, toSummary(), VOSK_MODEL_FILE, voskAssetRoutes, AssistantConfig, ChatBody, ChatReply, ConversationDetail (+15 more)
 
 ### Community 143 - "chatStream.ts"
 Cohesion: 0.29
 Nodes (5): ChatRequestBody, streamChat(), frame(), REPLY, sent
 
 ### Community 145 - "live.ts"
-Cohesion: 0.22
-Nodes (8): CameraInput, CameraDeviceService, cameraLiveStream(), cameraSnapshot(), ensureGo2rtc(), tracer, waitUntilReady(), writeConfig()
+Cohesion: 0.18
+Nodes (13): cameraLiveStream(), cameraSnapshot(), ensureGo2rtc(), RTSP_PORT, tracer, waitUntilReady(), writeConfig(), ensureRecorders() (+5 more)
 
-### Community 155 - "react"
-Cohesion: 0.10
-Nodes (21): CardSkeleton(), HistoryModal(), TrainStatusDashboard(), CameraCard(), CatalogEvent, EventsTab(), when(), CameraPage() (+13 more)
+### Community 155 - "CameraPage/index.tsx"
+Cohesion: 0.16
+Nodes (14): CatalogEvent, EventsTab(), when(), CameraPage(), Tab, TABS, CatalogEvent, LiveTab() (+6 more)
 
-### Community 156 - "SensorCard/index.tsx"
-Cohesion: 0.36
-Nodes (6): batteryLabel(), formatHumidity(), formatTemperature(), SensorCard(), sensor(), r()
+### Community 156 - "db/auth.ts"
+Cohesion: 0.29
+Nodes (6): auth, authResourceAction, authResourceGrants, authResourceType, authRouteGrants, authUsers
 
-### Community 157 - "train-status.test.ts"
-Cohesion: 0.13
-Nodes (15): trainStatusRoutes, checkTrainLinesStatus(), FailureSummary, TrainLineStatus, newestFirst(), TrainStatusService, buildSegments(), StatusCheck (+7 more)
+### Community 157 - "TrainStatusService"
+Cohesion: 0.20
+Nodes (8): trainStatusRoutes, checkTrainLinesStatus(), TrainLineStatus, newestFirst(), TrainStatusService, buildSegments(), StatusCheck, StatusSegment
 
 ### Community 158 - "DeviceTab.test.tsx"
-Cohesion: 0.08
-Nodes (17): pick(), d(), devices, order(), calls, devices, online, calls (+9 more)
+Cohesion: 0.06
+Nodes (22): pick(), calls, dev(), history, iface(), d(), devices, order() (+14 more)
 
 ### Community 159 - "birthday/index.tsx"
 Cohesion: 0.20
@@ -818,29 +804,29 @@ Nodes (13): getBirthdayEdenClient(), EventFormModal(), EventFormValues, Props, E
 Cohesion: 0.19
 Nodes (20): Arrival, DEFAULT_SPEED_KMH, MAX_ARRIVALS, PortalLine, PortalRoute, PortalStop, PREFERRED_STOP, RADIUS_M (+12 more)
 
-### Community 161 - "server/index.ts"
-Cohesion: 0.31
-Nodes (6): @elysia/static, builtAssets(), app, devOverrideWarning, server, voskAssetRoutes
+### Community 161 - "statusPlatform.ts"
+Cohesion: 0.33
+Nodes (5): platforms, platformStatusChecks, platformStatusEnum, platformTypeEnum, statusPlatform
 
-### Community 162 - "routerTelemetry.ts"
-Cohesion: 0.26
-Nodes (11): buildSnapshotAttributes(), countDevicesByInterface(), getRouterTelemetryPipeline(), reportRouterSnapshot(), ROUTER_OTLP_ENDPOINT_ENV, ROUTER_OTLP_HEADERS_ENV, RouterTelemetryPipeline, RouterStatus (+3 more)
+### Community 162 - "ResourceType"
+Cohesion: 0.47
+Nodes (6): Catalog, ResourceGrantRow, ResourceGrantView, ResourceOption, ResourceAction, ResourceType
 
-### Community 163 - "train-status/component/HistoryModal/index.tsx"
-Cohesion: 0.18
-Nodes (12): StatusVisual, Card(), Props, STATUS_DOT, STATUS_LABEL, HEALTHY_STATUSES, Props, StatusCheck (+4 more)
+### Community 163 - "train-status/index.tsx"
+Cohesion: 0.12
+Nodes (22): StatusVisual, getMotivaTrilhosEdenClient(), eta(), LineDiagram(), shortName(), STATUS_STYLE, getTrainStatusEdenClient(), Card() (+14 more)
 
-### Community 164 - "logWarn"
-Cohesion: 0.26
-Nodes (10): logWarn(), CircuitBreakerState, CONFIG, errorStates, getCircuitBreakerState(), log, recordError(), recordSuccess() (+2 more)
+### Community 164 - "instrumentLogger.ts"
+Cohesion: 0.16
+Nodes (14): @opentelemetry/exporter-logs-otlp-proto, @opentelemetry/sdk-logs, LogAttrs, logWarn(), setupLoggerProvider(), CircuitBreakerState, CONFIG, errorStates (+6 more)
 
 ### Community 165 - "cron.ts"
-Cohesion: 0.12
-Nodes (22): CronJobEntry, isEnabled(), jobDefinitions, log, registerCrons(), tracedCronJob(), tracer, cacheRequests (+14 more)
+Cohesion: 0.14
+Nodes (15): CronJobEntry, jobDefinitions, log, tracer, endOfTodayISO(), formatEventMessage(), formatSaoPaulo(), getPending() (+7 more)
 
-### Community 166 - "BirthdayService"
-Cohesion: 0.36
-Nodes (4): birthdayTools(), toView(), birthdayRoutes, BirthdayService
+### Community 166 - "tools/birthday.ts"
+Cohesion: 0.27
+Nodes (6): BirthdayRow, birthdayTools(), MONTHS, toView(), birthdayRoutes, BirthdayService
 
 ### Community 168 - "db/sync.ts"
 Cohesion: 0.19
@@ -850,33 +836,17 @@ Nodes (9): DbSyncOutcome, log, PushSchema, SchemaDatabase, syncSchemaOnStartup()
 Cohesion: 0.08
 Nodes (22): trash(), row, spies, cal, spies, entries, remote, run() (+14 more)
 
-### Community 170 - "ServerMetricsService"
-Cohesion: 0.23
-Nodes (5): serverMetricsRoutes, collectServerMetrics(), collectSpeedtest(), parseUnitValue(), ServerMetricsService
-
-### Community 171 - "crons/index.ts"
-Cohesion: 0.31
-Nodes (5): jobRegistry, cronsRoutes, SCHEDULE_LABELS, CronSettingsService, currentUser()
-
-### Community 172 - "microphone.ts"
-Cohesion: 0.24
-Nodes (10): CHUNK_SIZE, ChunkListener, closeDevice(), Device, listeners, liveContexts, openDevice(), openMicrophone() (+2 more)
+### Community 171 - "server/index.ts"
+Cohesion: 0.11
+Nodes (18): elysia, @elysia/static, builtAssets(), isEnabled(), jobRegistry, registerCrons(), tracedCronJob(), app (+10 more)
 
 ### Community 173 - "handler.ts"
-Cohesion: 0.19
-Nodes (12): getDeviceStatus(), TuyaStatusEntry, cloudStatusToDeviceState(), cloudStatusToSwitchState(), toPercent(), fullStatusByDevice, handleDeviceReport(), handleOnlineChange() (+4 more)
-
-### Community 174 - "tools/calendar.ts"
-Cohesion: 0.54
-Nodes (7): allDayNextDay(), calendarTools(), resolveDay(), resolveRange(), saoPauloDate(), toView(), uniqueBy()
+Cohesion: 0.13
+Nodes (14): DeviceCommand, getDeviceStatus(), TuyaStatusEntry, cloudStatusToDeviceState(), cloudStatusToSwitchState(), toPercent(), DeviceService, fullStatusByDevice (+6 more)
 
 ### Community 175 - "tools/gmail.ts"
-Cohesion: 0.42
+Cohesion: 0.46
 Nodes (6): defaultAccount(), gmailTools(), messageAccount(), NO_ACCOUNT, requireScope(), resolveLabel()
-
-### Community 176 - "NowTab.test.tsx"
-Cohesion: 0.38
-Nodes (6): base(), calls, legs, line(), r, stop()
 
 ### Community 177 - "RecordingsList.test.tsx"
 Cohesion: 0.20
@@ -885,10 +855,6 @@ Nodes (7): calls, camera, interval, LIST, prepare(), show(), states
 ### Community 178 - "modules-db.ts"
 Cohesion: 0.28
 Nodes (3): makeFakeDb(), fake, fake
-
-### Community 179 - "speechStream.ts"
-Cohesion: 0.43
-Nodes (4): createSentencer(), ACTION_CLAIM, WRITE_TOOLS, run()
 
 ### Community 180 - "BusLines.test.tsx"
 Cohesion: 0.52
@@ -902,49 +868,29 @@ Nodes (8): fns, mods, prevEnv, prevTuya, prune, real, realSettings, settingsStat
 Cohesion: 0.40
 Nodes (5): Concepts, Documents, Files, Search, Setup
 
-### Community 183 - "db/documents.ts"
-Cohesion: 0.60
-Nodes (3): documentCollections, documentEntries, documents
-
-### Community 185 - "cloudflarerules.ts"
-Cohesion: 0.32
-Nodes (5): cloudflare, bypassToken, cloudflare, cloudflareRoutes, CloudflareRules
-
-### Community 186 - "DiskUsage/index.tsx"
-Cohesion: 0.67
-Nodes (3): DiskUsage(), usageColor(), DiskSnapshot
-
-### Community 188 - "FailureHistory.tsx"
-Cohesion: 0.33
-Nodes (7): getTrainStatusEdenClient(), cellStyle(), FailureHistory(), Heatmap(), HeatmapProps, percent(), PERIODS
-
-### Community 189 - "StationSearch.tsx"
-Cohesion: 0.32
-Nodes (6): norm(), Props, SearchableStation, StationSearch(), suggest(), stations
-
-### Community 191 - "router.test.ts"
-Cohesion: 0.47
-Nodes (5): baseHandlers(), fake, MAC(), queueDb(), wanRow
+### Community 188 - "transport/index.tsx"
+Cohesion: 0.17
+Nodes (13): EmtuTab(), cellStyle(), FailureHistory(), Heatmap(), HeatmapProps, percent(), PERIODS, CONTENT (+5 more)
 
 ## Knowledge Gaps
-- **1232 isolated node(s):** `docker-meta.sh script`, `prepare-release.sh script`, `release.sh script`, `IMPORT_GROUPS`, `REACT_FIRST_IMPORT_GROUPS` (+1227 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1563 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **19 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **1233 isolated node(s):** `docker-meta.sh script`, `prepare-release.sh script`, `release.sh script`, `IMPORT_GROUPS`, `REACT_FIRST_IMPORT_GROUPS` (+1228 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1564 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **20 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `react` connect `react` to `forms.tsx`, `documents/model.ts`, `@testing-library/react`, `tuya/component/DeviceDrawerContent/index.tsx`, `dash-api.ts`, `tplink/index.tsx`, `package.json`, `VoiceAssistantContext/index.tsx`, `MeContext.tsx`, `Button.tsx`, `StatusHistory/index.tsx`, `server-metrics/index.tsx`, `birthday/index.tsx`, `ErrorBoundary.test.tsx`, `SensorCard/index.tsx`, `DeviceTab.test.tsx`, `train-status/component/HistoryModal/index.tsx`, `SettingsModal.test.tsx`, `voice-assistant/index.test.tsx`, `voice-assistant/index.tsx`, `NowTab.test.tsx`, `HistoryTab.tsx`, `RecordingsList.test.tsx`, `BusLines.test.tsx`, `LiveVideo.test.tsx`, `useStickToBottom.test.tsx`, `DiskUsage/index.tsx`, `NearbyBusMap.tsx`, `FailureHistory.tsx`, `StationSearch.tsx`, `BusLines.tsx`, `Toast.tsx`, `NetworkMap.tsx`, `provider.test.tsx`, `LineSearch.test.tsx`, `useToast`, `Topology/index.tsx`, `tuya-recharts.tsx`, `TypedText.tsx`, `status-platform/index.test.tsx`, `tplink/index.test.tsx`, `documents/index.test.tsx`, `public-render.tsx`, `NearbyBusMap.test.tsx`, `GlobalDrawerContext/index.tsx`, `SensorHistoryChart.tsx`, `DatePicker.tsx`, `NowTab.tsx`, `nearby-bus/index.test.tsx`?**
-  _High betweenness centrality (0.278) - this node is a cross-community bridge._
-- **Why does `zod` connect `guard.ts` to `google/index.ts`, `documents/model.ts`, `assistant/index.ts`, `package.json`, `train-status.test.ts`, `birthday/index.tsx`, `agent.ts`, `service/collect.ts`, `crons/index.ts`, `tools/calendar.ts`, `tools/gmail.ts`, `motiva.ts`, `service/index.ts`, `cameras/index.ts`, `cloudflarerules.ts`, `tuya/index.ts`, `tplink/index.ts`, `Toast.tsx`, `withSpan`, `jobs.test.ts`, `tools/documents.ts`, `getLogger`, `emtu.ts`?**
+- **Why does `react` connect `react` to `forms.tsx`, `@testing-library/react`, `tuya/component/DeviceDrawerContent/index.tsx`, `dash-api.ts`, `useToast`, `package.json`, `VoiceAssistantContext/index.tsx`, `CameraPage/index.tsx`, `Button`, `StatusHistory/index.tsx`, `DeviceTab.test.tsx`, `birthday/index.tsx`, `ErrorBoundary.test.tsx`, `files.ts`, `MeContext.tsx`, `train-status/index.tsx`, `voice-assistant/index.test.tsx`, `service/collect.ts`, `permissions/index.tsx`, `NowTab.tsx`, `HistoryTab.tsx`, `RecordingsList.test.tsx`, `BusLines.test.tsx`, `LiveVideo.test.tsx`, `useStickToBottom.test.tsx`, `NearbyBusMap.tsx`, `transport/index.tsx`, `BusLines.tsx`, `Toast.tsx`, `NetworkMap.tsx`, `provider.test.tsx`, `LineSearch.test.tsx`, `tuya/index.tsx`, `Topology/index.tsx`, `SensorDrawerContent/index.test.tsx`, `TypedText.tsx`, `status-platform/index.test.tsx`, `tplink/index.test.tsx`, `documents/index.test.tsx`, `public-render.tsx`, `train-status/index.test.tsx`, `NearbyBusMap.test.tsx`, `GlobalDrawerContext/index.tsx`, `SensorHistoryChart.tsx`, `DatePicker.tsx`, `nearby-bus/index.test.tsx`?**
+  _High betweenness centrality (0.274) - this node is a cross-community bridge._
+- **Why does `zod` connect `guard.ts` to `google/index.ts`, `assistant/index.ts`, `package.json`, `birthday/index.tsx`, `files.ts`, `tools/birthday.ts`, `agent.ts`, `service/collect.ts`, `server/index.ts`, `NowTab.tsx`, `tools/gmail.ts`, `service/calendar.ts`, `service/index.ts`, `cameras/index.ts`, `tuya/index.ts`, `tplink/index.ts`, `Toast.tsx`, `safeEnvGet`, `service/gmail.ts`, `authentik/index.ts`, `emtu.ts`?**
   _High betweenness centrality (0.059) - this node is a cross-community bridge._
-- **Why does `drizzle-orm` connect `schema.ts` to `tuya/service/devices.ts`, `cameras/service/devices.ts`, `service/conversation.ts`, `instrumentLogger.ts`, `accounts.ts`, `package.json`, `platforms.ts`, `cameras/service/settings.ts`, `authz.ts`, `train-status.test.ts`, `birthday/index.tsx`, `router.ts`, `documents/index.ts`, `routerTelemetry.ts`, `service/collect.ts`, `service/index.ts`, `cameras/index.ts`, `cloudflarerules.ts`, `tuya/service/history.ts`, `network.ts`, `cameras/service/catalog.ts`, `state.ts`, `tuya-tools.test.ts`?**
-  _High betweenness centrality (0.041) - this node is a cross-community bridge._
+- **Why does `drizzle-orm` connect `schema.ts` to `train-status/model.ts`, `tuya/service/devices.ts`, `cameras/service/devices.ts`, `service/conversation.ts`, `accounts.ts`, `package.json`, `cameras/service/settings.ts`, `authz.ts`, `platforms.ts`, `birthday/index.tsx`, `router.ts`, `files.ts`, `service/collect.ts`, `service/index.ts`, `cameras/index.ts`, `network.ts`, `withSpan`, `state.ts`, `tuya-tools.test.ts`?**
+  _High betweenness centrality (0.039) - this node is a cross-community bridge._
 - **What connects `docker-meta.sh script`, `prepare-release.sh script`, `release.sh script` to the rest of the system?**
-  _1232 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _1233 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `forms.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.07792207792207792 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06746031746031746 - nodes in this community are weakly interconnected._
 - **Should `train-status/model.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.14444444444444443 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.10545790934320073 - nodes in this community are weakly interconnected._
 - **Should `tuya/service/devices.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.12648221343873517 - nodes in this community are weakly interconnected._
