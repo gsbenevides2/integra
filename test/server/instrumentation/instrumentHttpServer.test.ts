@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, expect, spyOn, test } from "bun:test";
 import { Elysia } from "elysia";
 
-import { fakeRedis, withHeaders } from "../../helpers/session";
+import { fakeSessions, withHeaders } from "../../helpers/session";
 
 const saved = {
   e: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
@@ -52,13 +52,13 @@ test("errors still surface as 500", async () => {
 });
 
 const signedIn = async (request: Request) => {
-  const redis = fakeRedis();
+  const sessions = fakeSessions();
   const { createSession, SESSION_COOKIE } = await import("@server/shared/session");
-  const token = await createSession({ uid: "u", username: "a" });
+  const token = await createSession({ userId: "u1", persistent: false, headers: new Headers() });
   const res = await app.handle(
     withHeaders(request, { cookie: `${SESSION_COOKIE}=${token}` }),
   );
-  redis.restore();
+  sessions.restore();
   return res;
 };
 

@@ -11,6 +11,7 @@ import {
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { Elysia, status } from "elysia";
 
+import { bearerIdentity, bearerToken } from "../modules/auth/service/bearer";
 import { type Identity, isSameOrigin, sessionIdentity } from "./session";
 
 /** The stored user plus the display name from the current session. */
@@ -69,6 +70,20 @@ export const VALID_ACTIONS: Record<ResourceType, ResourceAction[]> = {
 
 /** The identity endpoint is guarded but needs no route grant. */
 export const ME_ROUTE_KEY = "GET /api/me";
+/** A user's own sessions: any signed-in user, no route grant. */
+export const OWN_SESSIONS_ROUTE_KEY = "GET /api/sessions/mine";
+export const OWN_SESSION_END_ROUTE_KEY = "DELETE /api/sessions/mine/:id";
+const SELF_ROUTE_KEYS = [
+  ME_ROUTE_KEY,
+  OWN_SESSIONS_ROUTE_KEY,
+  OWN_SESSION_END_ROUTE_KEY,
+];
+
+/** Guarded routes that only ever touch the caller's own data. */
+function isSelfRoute(key: string): boolean {
+  return SELF_ROUTE_KEYS.includes(key);
+}
+
 /** The OTEL span proxy is outside the guard entirely. */
 export const TRACES_ROUTE_KEY = "POST /v1/traces";
 
@@ -117,6 +132,18 @@ export function warnDevOverrideConfig(
   if (hasUid === hasName) return null;
   const missing = hasUid ? "USER_NAME" : "USER_UID";
   return `[authz] ${missing} is not set; the development identity override is disabled.`;
+}
+
+/**
+ * Who is calling: a machine token when one is sent (never falling back to the
+ * cookie), otherwise the browser session.
+ */
+export async function requestIdentity(
+  headers: Headers,
+): Promise<Identity | null> {
+  const token = bearerToken(headers);
+  if (token) return bearerIdentity(token);
+  return (await sessionIdentity(headers)) ?? devOverrideIdentity();
 }
 
 /** Reads the resolved user from a request context. */
@@ -439,16 +466,14 @@ export const authz = new Elysia({ name: AUTHZ_PLUGIN_NAME })
     if (!isGuardedRoute(method, route)) return;
     const key = routeKeyOf(guardCtx);
 
-    const identity =
-      (await sessionIdentity(guardCtx.request.headers)) ??
-      devOverrideIdentity();
+    const identity = await requestIdentity(guardCtx.request.headers);
     if (!identity) throw status(401, { error: "Unauthorized" });
     if (!isSameOrigin(guardCtx.request)) throw forbidden();
 
     const user = await resolveUser(identity);
     setCurrentUser(ctx, user);
 
-    if (key === ME_ROUTE_KEY) return;
+    if (isSelfRoute(key)) return;
     const allowed = await hasRouteGrant(user.id, key);
     if (!allowed) throw forbidden();
   })
@@ -507,7 +532,7 @@ export function registerGuardedRoutes(app: { routes: RouteLike[] }): void {
   for (const route of app.routes) {
     const key = `${route.method} ${route.path}`;
     if (!isGuardedRoute(route.method, route.path)) continue;
-    if (key === ME_ROUTE_KEY) continue;
+    if (isSelfRoute(key)) continue;
     const detail = route.hooks?.detail;
     const special = OPENAPI_DETAIL[key];
     const tag = detail?.tags?.[0] ?? special?.tag ?? moduleTag(route.path);

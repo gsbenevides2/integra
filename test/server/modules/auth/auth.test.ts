@@ -1,14 +1,18 @@
-import { authRoutes } from "@server/modules/auth";
 import { OidcService } from "@server/modules/auth/service/oidc";
-import { SESSION_COOKIE } from "@server/shared/session";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 
-import { fakeRedis } from "../../../helpers/session";
+import { fakeSessions } from "../../../helpers/session";
+import { createTuyaDb } from "../../../helpers/tuya-db";
+
+const { fakeDbResults, installFakeDb, resetFakeDb } = createTuyaDb();
+const restoreDb = await installFakeDb();
+const { authRoutes } = await import("@server/modules/auth");
+const { SESSION_COOKIE } = await import("@server/shared/session");
 
 // Server code: it needs Bun's Request/Response, which keep the cookie headers.
-await GlobalRegistrator.unregister();
+if (GlobalRegistrator.isRegistered) await GlobalRegistrator.unregister();
 
 const ISSUER = "https://sso.example/application/o/integra/";
 const env = {
@@ -26,7 +30,7 @@ const discovery = {
 };
 
 let claims: Record<string, unknown> = {};
-let redis: ReturnType<typeof fakeRedis>;
+let sessions: ReturnType<typeof fakeSessions>;
 const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
   url: string,
 ) => {
@@ -37,15 +41,17 @@ const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
 
 beforeAll(() => {
   Object.assign(process.env, env);
-  redis = fakeRedis();
+  sessions = fakeSessions();
 });
 beforeEach(() => {
   OidcService.reset();
-  redis.store.clear();
+  sessions.rows.clear();
+  resetFakeDb();
 });
 afterAll(() => {
   fetchSpy.mockRestore();
-  redis.restore();
+  sessions.restore();
+  restoreDb();
   for (const [k, v] of Object.entries(saved)) {
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;
@@ -55,8 +61,8 @@ afterAll(() => {
 const call = (path: string, init?: RequestInit) =>
   authRoutes.handle(new Request(`http://localhost:3000${path}`, init));
 
-async function startLogin() {
-  const res = await call("/auth/login");
+async function startLogin(query = "") {
+  const res = await call(`/auth/login${query}`);
   const location = new URL(res.headers.get("location")!);
   const cookie = res.headers.getSetCookie()[0]!.split(";")[0]!;
   claims = {
@@ -71,8 +77,12 @@ async function startLogin() {
   return { res, location, cookie, state: location.searchParams.get("state")! };
 }
 
-const callback = (state: string, cookie: string) =>
-  call(`/auth/callback?code=abc&state=${state}`, { headers: { cookie } });
+const callback = (state: string, cookie: string) => {
+  // the user row the callback looks up
+  fakeDbResults.push([{ id: "u1", username: "alice" }]);
+  return call(`/auth/callback?code=abc&state=${state}`, { headers: { cookie } });
+};
+const active = () => [...sessions.rows.values()].filter((row) => !row.endedAt);
 
 test("login redirects to the provider with PKCE", async () => {
   const { res, location } = await startLogin();
@@ -94,8 +104,8 @@ test("callback opens a session and logout closes it", async () => {
     .getSetCookie()
     .find((c) => c.startsWith(SESSION_COOKIE))!
     .split(";")[0]!;
-  expect([...redis.store.values()]).toEqual([
-    JSON.stringify({ uid: "uid-1", username: "alice", name: "Alice" }),
+  expect(active()).toMatchObject([
+    { userId: "u1", name: "Alice", persistent: false },
   ]);
 
   const foreign = await call("/auth/logout", {
@@ -103,7 +113,7 @@ test("callback opens a session and logout closes it", async () => {
     headers: { cookie: session, origin: "http://evil.example" },
   });
   expect(foreign.status).toBe(403);
-  expect(redis.store.size).toBe(1);
+  expect(active()).toHaveLength(1);
 
   const out = await call("/auth/logout", {
     method: "POST",
@@ -112,7 +122,14 @@ test("callback opens a session and logout closes it", async () => {
   const target = new URL(out.headers.get("location")!);
   expect(target.origin + target.pathname).toBe(discovery.end_session_endpoint);
   expect(target.searchParams.has("id_token_hint")).toBe(false);
-  expect(redis.store.size).toBe(0);
+  expect(active()).toHaveLength(0);
+});
+
+test("remember keeps the session open without expiry", async () => {
+  const { state, cookie } = await startLogin("?remember=1");
+  const res = await callback(state, cookie);
+  expect(active()).toMatchObject([{ persistent: true, expiresAt: null }]);
+  expect(res.headers.getSetCookie().join()).toContain("Max-Age=34560000");
 });
 
 test("logout sends the ID token as hint and asks to come back", async () => {
@@ -150,7 +167,7 @@ test.each([
   Object.assign(claims, bad);
   const res = await callback(state, cookie);
   expect(res.headers.get("location")).toBe("/?erro=sso");
-  expect(redis.store.size).toBe(0);
+  expect(active()).toHaveLength(0);
 });
 
 test("callback rejects a missing flow and a wrong state", async () => {
@@ -160,7 +177,18 @@ test("callback rejects a missing flow and a wrong state", async () => {
     await call("/auth/callback?code=abc&state=x"),
   ])
     expect(res.headers.get("location")).toBe("/?erro=sso");
-  expect(redis.store.size).toBe(0);
+  expect(active()).toHaveLength(0);
+});
+
+test("the signing keys come from the provider", async () => {
+  const { OidcService } = await import("@server/modules/auth/service/oidc");
+  fetchSpy.mockResolvedValueOnce(Response.json({ ...discovery, jwks_uri: "https://sso.example/jwks/" }) as never);
+  fetchSpy.mockResolvedValueOnce(Response.json({ keys: [{ kid: "k1" }] }) as never);
+  expect(await OidcService.jwks()).toEqual([{ kid: "k1" }] as never);
+  OidcService.reset();
+  fetchSpy.mockResolvedValueOnce(Response.json({ ...discovery, jwks_uri: "https://sso.example/jwks/" }) as never);
+  fetchSpy.mockResolvedValueOnce(Response.json({}) as never);
+  expect(await OidcService.jwks()).toEqual([]);
 });
 
 test("a failed discovery is retried on the next login", async () => {

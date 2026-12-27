@@ -26,7 +26,7 @@ The app signs users in itself, with OpenID Connect (authorization code + PKCE) a
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Credentials of the provider (confidential client) |
 
 - `GET /auth/login` → provider → `GET /auth/callback` opens the session; `POST /auth/logout` ends it here and at the provider, which sends the browser back to `<APP_URL>/`.
-- The session is a random `integra_session` cookie (`HttpOnly`, `SameSite=Lax`) whose hash keys a Redis entry, valid for 7 days. Removing a user's access in Authentik only takes effect when the session ends.
+- The session is a random `integra_session` cookie (`HttpOnly`, `SameSite=Lax`) whose hash finds a row in `auth.sessions` (see **Sessions** below). Removing a user's access in Authentik only takes effect when the session ends.
 - Every `/api/*` route, plus `GET /openapi` and `GET /openapi/json`, is deny-all: without a session it answers `401` (the web app then shows the login screen), and without the matching **route grant** `403`. Access comes exclusively from explicit grants; there is no admin bypass. `POST /v1/traces` requires a session but no grant.
 - The ID token's `sub` becomes `auth.users.uid` and `preferred_username` the username. Set the provider's subject mode to *hashed user ID* to keep the uid the previous proxy sent, and with it the existing grants.
 - Who may sign in is decided by the policy bindings of the Authentik application.
@@ -35,7 +35,11 @@ The app signs users in itself, with OpenID Connect (authorization code + PKCE) a
 
 **Development override.** Only when `NODE_ENV` is explicitly `development` or `test` (any other value, such as `staging`, disables it), when both `USER_UID` and `USER_NAME` are set and a request has no session, those values are used. If only one variable is set, the server logs a warning and the override is ignored. `test/setup.ts` never sets them. The production `Dockerfile` sets `NODE_ENV=production`, so the override cannot activate in the deployed image.
 
-**Bootstrap.** The first permission manager must be seeded manually, because a brand-new user has zero grants. Run the idempotent `server/db/sql/auth-bootstrap.sql` with your own UID and username (and optionally the `login_failed` service account) as described in the file header. It grants the owner every guarded route plus every existing Tuya resource and cron job. Grant each camera through the **Permissões** dashboard afterwards. Machine callers cannot open a session, so `POST /api/authentik/login-failed` is only reachable from a signed-in browser.
+**Sessions.** Each login is a row in `auth.sessions` (only the hash of the cookie is stored), which is also the history shown on the **Sessões** screen. A session lasts 7 days; with **Manter conectado** (`/auth/login?remember=1`) it has no expiry and the cookie is renewed every time the app is opened (browsers drop a cookie after 400 days without a visit). Everyone sees and ends their own sessions (`/api/sessions/mine`, no grant needed); other users' sessions need the `GET /api/sessions/users`, `GET /api/sessions/users/:id` and `DELETE /api/sessions/users/:id/:sessionId` route grants.
+
+**Machine to machine.** A request with `Authorization: Bearer <token>` is authenticated by an Authentik access token from the `client_credentials` grant (RS256, issued by and for this provider, with the `profile` scope) instead of the cookie. Enable the *Client credentials* grant type on the provider. Each machine is a service account and gets its grants in **Permissões** like any user. The step-by-step guide is at the top of `/openapi`.
+
+**Bootstrap.** The first permission manager must be seeded manually, because a brand-new user has zero grants. Run the idempotent `server/db/sql/auth-bootstrap.sql` with your own UID and username (and optionally the `login_failed` service account) as described in the file header. It grants the owner every guarded route plus every existing Tuya resource and cron job. Grant each camera through the **Permissões** dashboard afterwards. Machine callers such as the `POST /api/authentik/login-failed` webhook authenticate with a machine token.
 
 ## Core
 

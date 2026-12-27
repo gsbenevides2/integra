@@ -10,8 +10,7 @@ import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { Elysia } from "elysia";
 
-import { devOverrideIdentity } from "../shared/authz";
-import { sessionIdentity } from "../shared/session";
+import { requestIdentity } from "../shared/authz";
 import { appResource, SERVICE_NAME } from "./resource";
 import { recordSpanError } from "./withSpan";
 
@@ -69,9 +68,7 @@ export const elysiaOtel = new Elysia({
       // writes into the collector with the server's credentials. Spans from the
       // login screen are dropped on purpose (401 is not retried); RUM and logs
       // go straight to OpenObserve and still cover it.
-      const identity =
-        (await sessionIdentity(request.headers)) ?? devOverrideIdentity();
-      if (!identity) return new Response(null, { status: 401 });
+      if (!(await requestIdentity(request.headers))) return new Response(null, { status: 401 });
       const authHeaders = parseKeyPairsIntoRecord(
         process.env.OTEL_EXPORTER_OTLP_HEADERS,
       );

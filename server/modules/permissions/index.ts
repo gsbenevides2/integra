@@ -4,6 +4,7 @@ import {
   listUserResourceGrants,
   listUserRouteGrantKeys,
 } from "@server/shared/authz";
+import { renewedCookies } from "@server/shared/session";
 
 import Elysia, { status } from "elysia";
 
@@ -30,6 +31,8 @@ export const meRoutes = new Elysia()
     "/api/me",
     async (ctx) => {
       const user = currentUser(ctx);
+      const cookies = await renewedCookies(ctx.request.headers);
+      if (cookies.length) ctx.set.headers["set-cookie"] = cookies as never;
       const [routes, resources] = await Promise.all([
         listUserRouteGrantKeys(user.id),
         listUserResourceGrants(user.id),

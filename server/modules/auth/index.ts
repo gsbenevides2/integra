@@ -2,15 +2,17 @@ import {
   getLogger,
   logError,
 } from "@server/instrumentation/instrumentLogger";
+import { resolveUser } from "@server/shared/authz";
 import {
+  cookieSeconds,
   createSession,
   destroySession,
+  ID_TOKEN_COOKIE,
   isSameOrigin,
   randomToken,
   readCookie,
   serializeCookie,
   SESSION_COOKIE,
-  SESSION_TTL_SECONDS,
 } from "@server/shared/session";
 
 import { Elysia, status } from "elysia";
@@ -20,8 +22,6 @@ import { OidcService } from "./service/oidc";
 /** Holds state, nonce and PKCE verifier between the redirect and the callback. */
 const FLOW_COOKIE = "integra_oidc";
 const FLOW_TTL_SECONDS = 10 * 60;
-/** Only used as the logout hint, so it stays in the browser that owns it. */
-const ID_TOKEN_COOKIE = "integra_id_token";
 
 const log = getLogger("auth");
 
@@ -37,7 +37,9 @@ export const authRoutes = new Elysia({
 })
   .get(
     "/login",
-    async () => {
+    async ({ request }) => {
+      const remember =
+        new URL(request.url).searchParams.get("remember") === "1";
       const flow = {
         state: randomToken(),
         nonce: randomToken(),
@@ -47,7 +49,7 @@ export const authRoutes = new Elysia({
         await OidcService.authorizationUrl(flow),
         serializeCookie(
           FLOW_COOKIE,
-          `${flow.state}.${flow.nonce}.${flow.verifier}`,
+          `${flow.state}.${flow.nonce}.${flow.verifier}.${remember ? "1" : "0"}`,
           FLOW_TTL_SECONDS,
         ),
       );
@@ -55,7 +57,9 @@ export const authRoutes = new Elysia({
     {
       detail: {
         summary: "Login",
-        description: "Starts the SSO login (OIDC authorization code + PKCE).",
+        description:
+          "Starts the SSO login (OIDC authorization code + PKCE). With " +
+          "`?remember=1` the session stays open until logout.",
       },
     },
   )
@@ -64,7 +68,7 @@ export const authRoutes = new Elysia({
     async ({ request }) => {
       const query = new URL(request.url).searchParams;
       const clearFlow = serializeCookie(FLOW_COOKIE, "", 0);
-      const [state, nonce, verifier] = (
+      const [state, nonce, verifier, remember] = (
         readCookie(request.headers, FLOW_COOKIE) ?? ""
       ).split(".");
       const code = query.get("code");
@@ -77,15 +81,20 @@ export const authRoutes = new Elysia({
           nonce,
           verifier,
         });
+        const persistent = remember === "1";
+        const user = await resolveUser(identity);
+        const token = await createSession({
+          userId: user.id,
+          name: identity.name,
+          persistent,
+          headers: request.headers,
+        });
+        const maxAge = cookieSeconds(persistent);
         return redirectTo(
           "/",
           clearFlow,
-          serializeCookie(
-            SESSION_COOKIE,
-            await createSession(identity),
-            SESSION_TTL_SECONDS,
-          ),
-          serializeCookie(ID_TOKEN_COOKIE, idToken, SESSION_TTL_SECONDS),
+          serializeCookie(SESSION_COOKIE, token, maxAge),
+          serializeCookie(ID_TOKEN_COOKIE, idToken, maxAge),
         );
       } catch (error) {
         logError(log, "[auth] login failed", error as Error);

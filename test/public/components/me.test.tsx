@@ -122,3 +122,12 @@ test("MeProvider shows the login screen without a session", async () => {
   window.history.replaceState(null, "", "/");
   spy.mockRestore();
 });
+
+test("the login screen can ask to stay signed in", async () => {
+  const { LoginScreen } = await import("@public/components/LoginScreen");
+  render(<LoginScreen />);
+  const link = screen.getByText("Entrar com Login Único");
+  expect(link.getAttribute("href")).toBe("/auth/login");
+  fireEvent.click(screen.getByRole("switch"));
+  expect(link.getAttribute("href")).toBe("/auth/login?remember=1");
+});
