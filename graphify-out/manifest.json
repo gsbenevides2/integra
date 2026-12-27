@@ -3576,9 +3576,9 @@
     "semantic_hash": ""
   },
   "server/modules/documents/index.ts": {
-    "mtime": 1798332422.8476906,
-    "seen": 1798332476.95966,
-    "ast_hash": "d621dca1f53a6f5c6f6616d93817c501",
+    "mtime": 1798332819.580318,
+    "seen": 1798332870.960515,
+    "ast_hash": "72f1285e2b6f955a203578f089f09d13",
     "semantic_hash": ""
   },
   "server/modules/documents/model.ts": {
@@ -3672,15 +3672,15 @@
     "semantic_hash": ""
   },
   "server/modules/assistant/tools/documents.ts": {
-    "mtime": 1798331975.4909544,
-    "seen": 1798332034.514605,
-    "ast_hash": "d79888ac27a6f1a59a92fbf8b10fb3cd",
+    "mtime": 1798332819.580573,
+    "seen": 1798332870.9599922,
+    "ast_hash": "8131fea957e4de9b90a57d7f21dd99b8",
     "semantic_hash": ""
   },
   "test/server/modules/assistant/documents-tools.test.ts": {
-    "mtime": 1798330155.0049767,
-    "seen": 1798330253.262393,
-    "ast_hash": "e2f27cd24384b4c975297004e5887143",
+    "mtime": 1798332819.5808485,
+    "seen": 1798332870.963767,
+    "ast_hash": "1c5326a3317e6a8cb3c059d30f610f85",
     "semantic_hash": ""
   }
 }

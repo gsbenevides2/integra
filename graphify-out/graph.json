@@ -54001,7 +54001,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "server/modules/assistant/tools/documents.ts",
-      "source_location": "L188",
+      "source_location": "L194",
       "weight": 1.0
     },
     {
@@ -54013,7 +54013,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "server/modules/assistant/tools/documents.ts",
-      "source_location": "L196",
+      "source_location": "L199",
       "weight": 1.0
     },
     {
@@ -57534,7 +57534,7 @@
     },
     {
       "source": "server_modules_documents_index_documentsroutes",
-      "target": "server_modules_documents_service_catalog_listcollections",
+      "target": "server_modules_documents_index_answer",
       "relation": "calls",
       "_origin": "ast",
       "confidence": "EXTRACTED",
@@ -57546,14 +57546,14 @@
     },
     {
       "source": "server_modules_documents_index_documentsroutes",
-      "target": "server_modules_documents_index_answer",
+      "target": "server_modules_documents_service_catalog_listcollections",
       "relation": "calls",
       "_origin": "ast",
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "server/modules/documents/index.ts",
-      "source_location": "L56",
+      "source_location": "L53",
       "weight": 1.0
     },
     {
@@ -160569,5 +160569,5 @@
     }
   ],
   "hyperedges": [],
-  "built_at_commit": "e7987efa6d0df0ef94ec534e81ef6704a919fe11"
+  "built_at_commit": "9f9f18067915969157738ae6fd8921ba69209a65"
 }
