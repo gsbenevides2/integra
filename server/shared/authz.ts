@@ -11,21 +11,9 @@ import {
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { Elysia, status } from "elysia";
 
-export const AUTH_UID_HEADER = "x-authentik-uid";
-export const AUTH_USERNAME_HEADER = "x-authentik-username";
-export const AUTH_NAME_HEADER = "x-authentik-name";
+import { type Identity, isSameOrigin, sessionIdentity } from "./session";
 
-/** Longest value accepted for an identity header before the request is denied. */
-export const MAX_IDENTITY_LENGTH = 255;
-
-/** The identity carried by a request, after header validation. */
-export interface Identity {
-  uid: string;
-  username: string;
-  name?: string;
-}
-
-/** The stored user plus the display name read from the current request. */
+/** The stored user plus the display name from the current session. */
 export interface AuthUser {
   id: string;
   uid: string;
@@ -95,20 +83,6 @@ export interface GuardedRoute {
 const guardedRegistry = new Map<string, GuardedRoute>();
 
 /**
- * Returns the single identity carried by the request headers, or null when a
- * required header is missing, empty or too long.
- */
-export function identityFromHeaders(headers: Headers): Identity | null {
-  const uid = headers.get(AUTH_UID_HEADER)?.trim();
-  const username = headers.get(AUTH_USERNAME_HEADER)?.trim();
-  if (!uid || uid.length > MAX_IDENTITY_LENGTH) return null;
-  if (!username || username.length > MAX_IDENTITY_LENGTH) return null;
-  const rawName = headers.get(AUTH_NAME_HEADER)?.trim();
-  const name = rawName ? rawName.slice(0, MAX_IDENTITY_LENGTH) : undefined;
-  return { uid, username, name };
-}
-
-/**
  * The override must be opted into by an explicit development or test
  * environment: any other value (production, staging, a typo) disables it.
  */
@@ -118,7 +92,7 @@ function allowsDevOverride(env: Record<string, string | undefined>): boolean {
 
 /**
  * The development identity override: only active in development or test, and
- * only when both variables are set. The header always wins over the override.
+ * only when both variables are set. A session always wins over the override.
  */
 export function devOverrideIdentity(
   env: Record<string, string | undefined> = process.env,
@@ -465,9 +439,11 @@ export const authz = new Elysia({ name: AUTHZ_PLUGIN_NAME })
     if (!isGuardedRoute(method, route)) return;
     const key = routeKeyOf(guardCtx);
 
-    const headerIdentity = identityFromHeaders(guardCtx.request.headers);
-    const identity = headerIdentity ?? devOverrideIdentity();
-    if (!identity) throw forbidden();
+    const identity =
+      (await sessionIdentity(guardCtx.request.headers)) ??
+      devOverrideIdentity();
+    if (!identity) throw status(401, { error: "Unauthorized" });
+    if (!isSameOrigin(guardCtx.request)) throw forbidden();
 
     const user = await resolveUser(identity);
     setCurrentUser(ctx, user);

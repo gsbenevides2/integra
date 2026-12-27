@@ -114,7 +114,7 @@ services:
       CAMERA_ALARM_SERVER_HOST: 192.168.0.3
 ```
 
-- `HOST` keeps the HTTP port off the LAN. Without it Integra listens on every interface, and anyone on the LAN could reach `192.168.0.3:3000` directly, past Authentik, and send the `x-authentik-*` headers themselves. Tested: Traefik in `nova` reaches `10.0.12.1:3000`; the LAN gets connection refused.
+- `HOST` keeps the HTTP port off the LAN. Without it Integra listens on every interface, and anyone on the LAN could reach `192.168.0.3:3000` directly, over plain HTTP, bypassing Traefik. Tested: Traefik in `nova` reaches `10.0.12.1:3000`; the LAN gets connection refused.
 - Traefik: `dynamic/integra.yaml` points to `http://10.0.12.1:3000` instead of `http://integra.local:3000`.
 - The camera alarm listener (TCP 15002) and the discovery socket (UDP 34569) still listen on every interface, as they must; the alarm listener accepts only IPs registered in the TP-Link module.
 - `DATABASE_URL`/`REDIS_URL` and `extra_hosts` already use the host IP, so they keep working.

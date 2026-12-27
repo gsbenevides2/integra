@@ -15,6 +15,7 @@ import {
 import { flushTelemetryOnExit } from "./instrumentation/shutdown";
 import { uploadSourceMapsOnStartup } from "./instrumentation/sourceMaps";
 import { assistantRoutes, voskAssetRoutes } from "./modules/assistant";
+import { authRoutes } from "./modules/auth";
 import { authentikRoutes } from "./modules/authentik";
 import { birthdayRoutes } from "./modules/birthday";
 import { camerasRoutes } from "./modules/cameras";
@@ -85,6 +86,7 @@ export const app = new Elysia()
   )
   .use(await builtAssets(prebuilt, WEB_DIST))
   .use(voskAssetRoutes)
+  .use(authRoutes)
   .use(clientConfigRoutes)
   .use(tuyaRoutes)
   .use(googleRoutes)
@@ -139,6 +141,12 @@ export const server = Bun.serve({
 
 console.log(`🦊 Elysia is running at ${server.hostname}:${server.port}`);
 
-startTuyaPulsar();
+// Dev shares Tuya's subscription with production and would steal its messages.
+if (
+  process.env.NODE_ENV === "production" ||
+  process.env.ENABLE_TUYA_PULSAR === "true"
+) {
+  startTuyaPulsar();
+}
 startCameraAlarmServer();
 registerCrons();

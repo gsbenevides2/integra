@@ -1,13 +1,19 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { Elysia, t } from "elysia";
 
+import { fakeRedis, withHeaders } from "../../helpers/session";
 import { createTuyaDb } from "../../helpers/tuya-db";
 
 const { fakeDbResults, installFakeDb, resetFakeDb } = createTuyaDb();
 
 const restoreDb = await installFakeDb();
 const authz = await import("@server/shared/authz");
-afterAll(() => restoreDb());
+const { createSession, SESSION_COOKIE } = await import("@server/shared/session");
+const redis = fakeRedis();
+afterAll(() => {
+  restoreDb();
+  redis.restore();
+});
 
 beforeEach(() => {
   resetFakeDb();
@@ -15,47 +21,7 @@ beforeEach(() => {
   authz.authzTestOverride.user = null;
 });
 
-describe("identity headers", () => {
-  test("requires uid and username, trims and truncates the name", () => {
-    expect(authz.identityFromHeaders(new Headers())).toBeNull();
-    expect(
-      authz.identityFromHeaders(new Headers({ "x-authentik-uid": "  " })),
-    ).toBeNull();
-    expect(
-      authz.identityFromHeaders(
-        new Headers({ "x-authentik-uid": "u", "x-authentik-username": "  " }),
-      ),
-    ).toBeNull();
-    const long = "a".repeat(300);
-    expect(
-      authz.identityFromHeaders(
-        new Headers({ "x-authentik-uid": long, "x-authentik-username": "b" }),
-      ),
-    ).toBeNull();
-    expect(
-      authz.identityFromHeaders(
-        new Headers({ "x-authentik-uid": "u", "x-authentik-username": long }),
-      ),
-    ).toBeNull();
-    const identity = authz.identityFromHeaders(
-      new Headers({
-        "x-authentik-uid": " u ",
-        "x-authentik-username": " alice ",
-        "x-authentik-name": "n".repeat(300),
-      }),
-    );
-    expect(identity).toEqual({
-      uid: "u",
-      username: "alice",
-      name: "n".repeat(255),
-    });
-    expect(
-      authz.identityFromHeaders(
-        new Headers({ "x-authentik-uid": "u", "x-authentik-username": "a" }),
-      ),
-    ).toEqual({ uid: "u", username: "a", name: undefined });
-  });
-
+describe("dev override", () => {
   test("dev override needs both variables and is off in production", () => {
     expect(
       authz.devOverrideIdentity({ NODE_ENV: "production", USER_UID: "u", USER_NAME: "a" }),
@@ -227,67 +193,87 @@ describe("guard integration", () => {
       );
   }
   const app = buildApp();
-  const headers = {
-    "x-authentik-uid": "uid-1",
-    "x-authentik-username": "alice",
-  };
+  const session = async () => ({
+    cookie: `${SESSION_COOKIE}=${await createSession({ uid: "uid-1", username: "alice" })}`,
+  });
+  const call = async (
+    path: string,
+    init?: RequestInit,
+    extra?: Record<string, string>,
+  ) =>
+    app.handle(
+      withHeaders(new Request(`http://localhost${path}`, init), {
+        ...(await session()),
+        ...extra,
+      }),
+    );
 
-  test("no identity is a 403", async () => {
-    const res = await app.handle(new Request("http://localhost/api/tuya/devices"));
-    expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: "Access Denied" });
+  test("no identity is a 401, and proxy headers are not trusted", async () => {
+    const res = await app.handle(
+      withHeaders(new Request("http://localhost/api/tuya/devices"), {
+        "x-authentik-uid": "uid-1",
+        "x-authentik-username": "alice",
+        cookie: `${SESSION_COOKIE}=forged`,
+      }),
+    );
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "Unauthorized" });
   });
 
   test("valid identity without a route grant is a 403", async () => {
     fakeDbResults.push([{ id: "u1", username: "alice" }], []);
-    const res = await app.handle(
-      new Request("http://localhost/api/tuya/devices", { headers }),
-    );
+    const res = await call("/api/tuya/devices");
     expect(res.status).toBe(403);
   });
 
   test("route grant without the resource grant is a 403", async () => {
     fakeDbResults.push([{ id: "u1", username: "alice" }], [{ id: "r" }], []);
-    const res = await app.handle(
-      new Request("http://localhost/api/tuya/devices/d1/state", { headers }),
-    );
+    const res = await call("/api/tuya/devices/d1/state");
     expect(res.status).toBe(403);
   });
 
   test("route and resource grants allow the request", async () => {
     fakeDbResults.push([{ id: "u1", username: "alice" }], [{ id: "r" }], [{ id: "g" }]);
-    const res = await app.handle(
-      new Request("http://localhost/api/tuya/devices/d1/state", { headers }),
-    );
+    const res = await call("/api/tuya/devices/d1/state");
     expect(res.status).toBe(200);
   });
 
   test("malformed body: 403 without the route grant, 422 with it", async () => {
     fakeDbResults.push([{ id: "u1", username: "alice" }], []);
-    const denied = await app.handle(
-      new Request("http://localhost/api/tuya/devices", {
-        method: "POST",
-        headers: { ...headers, "content-type": "application/json" },
-        body: "{}",
-      }),
-    );
+    const post = {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    };
+    const denied = await call("/api/tuya/devices", post);
     expect(denied.status).toBe(403);
 
     fakeDbResults.push([{ id: "u1", username: "alice" }], [{ id: "r" }]);
-    const invalid = await app.handle(
-      new Request("http://localhost/api/tuya/devices", {
-        method: "POST",
-        headers: { ...headers, "content-type": "application/json" },
-        body: "{}",
-      }),
-    );
+    const invalid = await call("/api/tuya/devices", post);
     expect(invalid.status).toBe(422);
   });
 
   test("/api/me needs an identity but no route grant", async () => {
     fakeDbResults.push([{ id: "u1", username: "alice" }]);
-    const res = await app.handle(new Request("http://localhost/api/me", { headers }));
+    const res = await call("/api/me");
     expect(res.status).toBe(200);
+  });
+
+  test("a write from another origin is a 403", async () => {
+    const previous = process.env.APP_URL;
+    process.env.APP_URL = "http://localhost";
+    try {
+      fakeDbResults.push([{ id: "u1", username: "alice" }]);
+      const res = await call(
+        "/api/tuya/devices",
+        { method: "POST" },
+        { origin: "http://evil.localhost" },
+      );
+      expect(res.status).toBe(403);
+    } finally {
+      if (previous === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previous;
+    }
   });
 
   test("POST /v1/traces is outside the guard", async () => {

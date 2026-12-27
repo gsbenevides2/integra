@@ -155,8 +155,7 @@ In the chat:
   `ASSISTANT_TTS_MODEL` and `ASSISTANT_VOICE`. An `instructions` hint asking
   for a Brazilian accent is always sent; models that support it (OpenAI,
   Gemini) follow it, and the rest ignore it.
-- The server proxies the mp3 from `POST /api/assistant/tts`, for the web and
-  the Android app alike.
+- The server proxies the mp3 from `POST /api/assistant/tts`, for the web app.
 - The browser plays it through the **Web Audio API** (`speaker.ts`), not an
   `<audio>` element. With the microphone open, browsers (notably Chrome on
   Android) pause media elements as they start ("The play() request was

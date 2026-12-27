@@ -68,6 +68,14 @@ export function Content() {
           border-t border-gray-800 py-2 text-center text-xs text-gray-500
         "
       >
+        <form method="post" action="/auth/logout">
+          <button type="submit" className="
+            cursor-pointer py-1 text-sm text-gray-300
+            hover:text-white
+          ">
+            Sair
+          </button>
+        </form>
         <div>v{APP_VERSION}</div>
         <button
           type="button"
