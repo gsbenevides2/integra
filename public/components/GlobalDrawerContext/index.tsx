@@ -2,6 +2,7 @@ import React, { type ReactNode, useState } from "react";
 
 import { birthdayDashboard } from "@public/dashboards/birthday";
 import { cronsDashboard } from "@public/dashboards/crons";
+import { documentsDashboard } from "@public/dashboards/documents";
 import { googleAccountsDashboard } from "@public/dashboards/google-accounts";
 import { permissionsDashboard } from "@public/dashboards/permissions";
 import { serverMetricsDashboard } from "@public/dashboards/server-metrics";
@@ -26,6 +27,7 @@ const DASHBOARD_LIST: DashboardData[] = [
   tplinkDashboard,
   statusPlatformDashboard,
   birthdayDashboard,
+  documentsDashboard,
   transportDashboard,
   cronsDashboard,
   googleAccountsDashboard,

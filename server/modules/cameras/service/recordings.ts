@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { SpanKind, trace } from "@opentelemetry/api";
 
 import { withSpan } from "../../../instrumentation/withSpan";
+import { parseRange } from "../../../shared/range";
 import { RECORDING_FILE } from "../model";
 import { CameraDeviceService } from "./devices";
 
@@ -180,12 +181,10 @@ export function recordingPath(id: string, file: string, now = Date.now()) {
 export async function serveFile(path: string, range: string | null, headers: Record<string, string>) {
   const file = Bun.file(path);
   const size = file.size;
-  const match = range && /^bytes=(\d*)-(\d*)$/.exec(range);
-  if (!match || (!match[1] && !match[2])) return new Response(file.stream(), { headers: { ...headers, "accept-ranges": "bytes", "content-length": String(size) } });
-  // "bytes=-500" is the last 500 bytes
-  const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
-  const end = match[1] && match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
-  if (start >= size || start > end) return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}` } });
+  const asked = parseRange(range, size);
+  if (!asked) return new Response(file.stream(), { headers: { ...headers, "accept-ranges": "bytes", "content-length": String(size) } });
+  if (asked === "unsatisfiable") return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}` } });
+  const { start, end } = asked;
   return new Response(file.slice(start, end + 1).stream(), {
     status: 206,
     headers: { ...headers, "accept-ranges": "bytes", "content-range": `bytes ${start}-${end}/${size}`, "content-length": String(end - start + 1) },

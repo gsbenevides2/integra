@@ -12,7 +12,7 @@ interface Props {
   headerAction?: ReactNode;
   children: ReactNode;
   direction?: "left" | "right";
-  size?: "meddium" | "large" | "small";
+  size?: "meddium" | "large" | "small" | "xlarge";
   removePadding?: boolean;
   customContainerClassNames?: string;
   /** Called by the swipe-open gesture (required for it to work). */
@@ -132,7 +132,9 @@ export function Drawer({
               ? "max-w-md"
               : size === "small"
                 ? "max-w-90"
-                : `max-w-xl`
+                : size === "xlarge"
+                  ? "max-w-5xl"
+                  : `max-w-xl`
           }
           size-full overflow-y-auto border-l border-gray-700 bg-gray-900
           shadow-2xl transition-transform duration-300 ease-out

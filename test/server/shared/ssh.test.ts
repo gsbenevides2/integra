@@ -4,6 +4,7 @@ const realNodeSsh = { ...(await import("node-ssh")) };
 
 const state = {
   disposed: 0,
+  connectErr: null as Error | null,
   connectArgs: undefined as unknown,
   exec: { stdout: "out", stderr: "", code: 0 as number | null },
   sftpErr: null as Error | null,
@@ -12,6 +13,7 @@ const state = {
 
 class FakeSSH {
   async connect(a: unknown) {
+    if (state.connectErr) throw state.connectErr;
     state.connectArgs = a;
   }
   async execCommand() {
@@ -31,7 +33,7 @@ class FakeSSH {
 }
 
 mock.module("node-ssh", () => ({ NodeSSH: FakeSSH }));
-const { runSshCommand, writeSshFile } = await import("@server/shared/ssh");
+const { openSsh, runSshCommand, writeSshFile } = await import("@server/shared/ssh");
 
 const keys = ["SSH_DEFAULT_HOST", "SSH_DEFAULT_USERNAME", "SSH_DEFAULT_PRIVATE_KEY", "SSH_DEFAULT_PORT"];
 const saved: Record<string, string | undefined> = {};
@@ -79,4 +81,12 @@ test("writeSshFile writes via sftp, rejects on error", async () => {
   state.sftpErr = new Error("sftp fail");
   await expect(writeSshFile("/r/p", data, { x: "y" })).rejects.toThrow("sftp fail");
   expect(state.disposed).toBe(2);
+});
+
+test("openSsh disposes the session when the connection fails", async () => {
+  state.connectErr = new Error("refused");
+  const before = state.disposed;
+  await expect(openSsh()).rejects.toThrow("refused");
+  expect(state.disposed).toBe(before + 1);
+  state.connectErr = null;
 });

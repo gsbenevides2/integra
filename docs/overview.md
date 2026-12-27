@@ -45,6 +45,7 @@ server/
 │   ├── tuya/                    # Tuya cloud devices/sensors, real-time via Pulsar
 │   ├── tplink/                  # TP-Link router device sync, DHCP/firewall reconciliation
 │   ├── cameras/                 # Xiongmai/iCSee cameras: LAN discovery and interface alerts
+│   ├── documents/               # Files on the SSH machine: catalog, search, upload, preview
 │   ├── server-metrics/          # SSH-collected system stats + Cloudflare speedtest
 │   ├── status-platform/         # Uptime checks against status pages (Atlassian, Instatus, ...)
 │   ├── train-status/            # São Paulo train/metro line status scrapers

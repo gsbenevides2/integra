@@ -1,4 +1,4 @@
-import { CalendarService } from "@server/modules/google/service/calendar";
+import { type Calendar, CalendarService } from "@server/modules/google/service/calendar";
 
 import { z } from "zod";
 
@@ -30,6 +30,25 @@ function uniqueBy<T>(items: T[], key: (item: T) => string): T[] {
     seen.add(k);
     return true;
   });
+}
+
+/**
+ * Runs a write on the given calendar, or on each account's primary one until the
+ * event is found there (a falsy result means it is not).
+ */
+async function onEventCalendar<T>(
+  calendarId: string | undefined,
+  write: (calendar: Calendar) => Promise<T>,
+): Promise<T> {
+  if (calendarId) return write(await CalendarService.primaryCalendar(calendarId));
+  const primaries = (await CalendarService.listCalendars()).filter((c) => c.primary);
+  if (primaries.length === 0) return write(await CalendarService.primaryCalendar());
+  let result!: T;
+  for (const calendar of primaries) {
+    result = await write(calendar);
+    if (result) break;
+  }
+  return result;
 }
 
 const LIST_ACCOUNTS = "GET /api/google/accounts";
@@ -215,7 +234,7 @@ export function calendarTools(ctx: ToolContext) {
         calendario: z
           .string()
           .optional()
-          .describe("Id do calendário (padrão: principal)"),
+          .describe("Id do calendário ou e-mail da conta (padrão: principal da primeira)"),
       }),
       execute: async (input) => {
         const calendar = await CalendarService.primaryCalendar(input.calendario);
@@ -253,15 +272,16 @@ export function calendarTools(ctx: ToolContext) {
         calendario: z.string().optional(),
       }),
       execute: async (input) => {
-        const calendar = await CalendarService.primaryCalendar(input.calendario);
-        const event = await CalendarService.updateEvent(calendar, input.id, {
-          summary: input.titulo,
-          description: input.descricao,
-          location: input.local,
-          attendees: input.participantes,
-          start: input.inicio,
-          end: input.fim,
-        });
+        const event = await onEventCalendar(input.calendario, (calendar) =>
+          CalendarService.updateEvent(calendar, input.id, {
+            summary: input.titulo,
+            description: input.descricao,
+            location: input.local,
+            attendees: input.participantes,
+            start: input.inicio,
+            end: input.fim,
+          }),
+        );
         if (!event) {
           return { error: `Evento "${input.id}" não encontrado.` };
         }
@@ -280,8 +300,7 @@ export function calendarTools(ctx: ToolContext) {
         calendario: z.string().optional(),
       }),
       execute: async ({ id, calendario }) => {
-        const calendar = await CalendarService.primaryCalendar(calendario);
-        const deleted = await CalendarService.deleteEvent(calendar, id);
+        const deleted = await onEventCalendar(calendario, (calendar) => CalendarService.deleteEvent(calendar, id));
         if (!deleted) return { error: `Evento "${id}" não encontrado.` };
         return { removido: id };
       },

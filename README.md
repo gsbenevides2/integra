@@ -40,6 +40,7 @@ See the [`docs/`](./docs/) folder for detailed documentation:
 - **[Architecture](./docs/architecture.md)** — system design and data flow
 - **[Modules](./docs/scripts.md)** — the module convention, and how to add a new one
 - **[Triggers](./docs/triggers.md)** — HTTP routes, cron jobs, Tuya Pulsar
+- **[Documents](./docs/documents.md)** — catalog, search, upload and preview of files on the SSH machine
 - **[Cameras](./docs/cameras.md)** — Xiongmai/iCSee camera discovery and the network it needs
 - **[Instrumentation](./docs/instrumentation.md)** — OpenTelemetry tracing, backend and frontend
 - **[Voice assistant](./docs/assistant.md)** — the "Ei Integra" AI voice assistant, its tools and setup

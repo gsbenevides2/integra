@@ -217,8 +217,15 @@ they could do in the UI.
 | `agenda` | `GET /api/google/accounts` (there is no calendar route) | |
 | `listar_rotinas`, `executar_rotina` | `GET /api/crons/list`, `POST /api/crons/run/:jobName` | `cron_job` execute |
 | `listar_cameras`, `ver_camera` | `GET /api/cameras/devices` | readable `camera` |
+| `listar_anexos`, `analisar_anexo` | `GET /api/google/gmail/messages/:id` | account has the Gmail read scope |
+| `consultar_documentos`, `listar_pasta_documentos` | `GET /api/documents/entries`, `GET /api/documents/browse` | only folders that hold references are listed |
+| `salvar_anexo_nos_documentos` | + `PUT …/entries/:id/content`, `POST /api/documents/entries` | only into folders that hold references; document extensions; never overwrites a non-empty file |
 | `gerar_imagem` | none (runs inside an allowed chat) | |
 | `encerrar_conversa` | none (only ends the voice session) | |
+
+With several Google accounts, `buscar_emails`, `agenda` and `buscar_eventos`
+read all of them. Tools that act on one message or event find the account that
+has it; a new e-mail or event uses the first account unless one is named.
 
 Restarting the router's network is deliberately **not** exposed: it is too
 disruptive to trigger by a misheard sentence.

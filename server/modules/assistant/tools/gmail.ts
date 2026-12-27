@@ -13,12 +13,24 @@ const TRASH_MESSAGE = "DELETE /api/google/gmail/messages/:id";
 const SEND_MESSAGE = "POST /api/google/gmail/send";
 const LIST_LABELS = "GET /api/google/gmail/labels";
 
-/** Default account: the first linked one, so callers can omit `conta`. */
+const NO_ACCOUNT: ToolError = { error: "Nenhuma conta Google conectada." };
+
+/** Where a new message is sent from when nothing says otherwise: the first account. */
 async function defaultAccount(email?: string): Promise<string | ToolError> {
   if (email) return email;
   const [first] = await GoogleAccountService.listAccounts();
-  if (!first) return { error: "Nenhuma conta Google conectada." };
-  return first;
+  return first ?? NO_ACCOUNT;
+}
+
+/** The account holding a message: the one given, or whichever of them has it. */
+export async function messageAccount(messageId: string, email?: string): Promise<string | ToolError> {
+  if (email) return email;
+  const accounts = await GoogleAccountService.listAccounts();
+  if (accounts.length <= 1) return accounts[0] ?? NO_ACCOUNT;
+  for (const account of accounts) {
+    if (await GmailService.getFull(account, messageId).then(() => true, () => false)) return account;
+  }
+  return { error: `Nenhuma conta tem a mensagem ${messageId}.` };
 }
 
 /** Refuses a Gmail action when the account never granted its scope. */
@@ -38,36 +50,50 @@ export function gmailTools(ctx: ToolContext) {
     guardedTool(ctx, {
       name: "buscar_emails",
       description:
-        "Busca e-mails no Gmail usando a sintaxe de busca do Gmail (from:, subject:, is:unread…).",
+        "Busca e-mails no Gmail (from:, subject:, is:unread…) em todas as contas conectadas; cada resultado diz a conta.",
       routeKeys: [SEARCH_MESSAGES],
       inputSchema: z.object({
         consulta: z
           .string()
           .describe('Consulta do Gmail, ex.: "from:banco is:unread"'),
-        conta: z.string().optional().describe("Conta Google (padrão: a primeira)"),
+        conta: z.string().optional().describe("Restringe a uma conta Google (padrão: todas)"),
         limite: z
           .number()
           .int()
           .min(1)
           .max(500)
           .optional()
-          .describe("Máximo de mensagens (padrão 20)"),
+          .describe("Máximo de mensagens por conta (padrão 20)"),
       }),
       execute: async ({ consulta, conta, limite }) => {
-        const email = await defaultAccount(conta);
-        if (typeof email !== "string") return email;
-        const denied = await requireScope(email, "gmailRead", "leitura do Gmail");
-        if (denied) return denied;
-        const messages = await GmailService.search(email, consulta, limite ?? 20);
-        return {
-          conta: email,
-          emails: messages.map((m) => ({
-            id: m.id,
-            de: m.from,
-            assunto: m.subject,
-            naoLido: m.isUnread,
-          })),
-        };
+        const accounts = conta ? [conta] : await GoogleAccountService.listAccounts();
+        if (accounts.length === 0) return NO_ACCOUNT;
+        const failures: string[] = [];
+        const found = await Promise.all(
+          accounts.map(async (email) => {
+            try {
+              const denied = await requireScope(email, "gmailRead", "leitura do Gmail");
+              if (denied) {
+                failures.push(denied.error);
+                return [];
+              }
+              const messages = await GmailService.search(email, consulta, limite ?? 20);
+              return messages.map((m) => ({
+                id: m.id,
+                conta: email,
+                de: m.from,
+                assunto: m.subject,
+                naoLido: m.isUnread,
+              }));
+            } catch (error) {
+              // one broken account (revoked token…) must not hide the others
+              failures.push(`${email}: ${(error as Error).message}`);
+              return [];
+            }
+          }),
+        );
+        if (failures.length === accounts.length) return { error: failures.join(" ") };
+        return { emails: found.flat(), ...(failures.length > 0 && { falhas: failures }) };
       },
       summarize: (_input, output) =>
         `Buscou e-mails (${output.emails.length} encontrados)`,
@@ -82,7 +108,7 @@ export function gmailTools(ctx: ToolContext) {
         conta: z.string().optional(),
       }),
       execute: async ({ id, conta }) => {
-        const email = await defaultAccount(conta);
+        const email = await messageAccount(id, conta);
         if (typeof email !== "string") return email;
         const denied = await requireScope(email, "gmailRead", "leitura do Gmail");
         if (denied) return denied;
@@ -122,7 +148,7 @@ export function gmailTools(ctx: ToolContext) {
           .describe("Nomes dos rótulos a remover"),
       }),
       execute: async (input) => {
-        const email = await defaultAccount(input.conta);
+        const email = await messageAccount(input.id, input.conta);
         if (typeof email !== "string") return email;
         const denied = await requireScope(
           email,
@@ -160,7 +186,7 @@ export function gmailTools(ctx: ToolContext) {
         conta: z.string().optional(),
       }),
       execute: async ({ id, conta }) => {
-        const email = await defaultAccount(conta);
+        const email = await messageAccount(id, conta);
         if (typeof email !== "string") return email;
         const denied = await requireScope(
           email,
@@ -192,7 +218,10 @@ export function gmailTools(ctx: ToolContext) {
           .describe("Id da mensagem a que se responde (mantém a conversa)"),
       }),
       execute: async (input) => {
-        const email = await defaultAccount(input.conta);
+        // a reply goes out from the account that received the message
+        const email = input.responderA
+          ? await messageAccount(input.responderA, input.conta)
+          : await defaultAccount(input.conta);
         if (typeof email !== "string") return email;
         const denied = await requireScope(
           email,
