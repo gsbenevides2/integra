@@ -5,7 +5,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 
 // Server code: it needs Bun's own crypto and Request.
-await GlobalRegistrator.unregister();
+if (GlobalRegistrator.isRegistered) await GlobalRegistrator.unregister();
 
 const ISSUER = "https://sso.example/application/o/integra/";
 const saved = { i: process.env.OIDC_ISSUER, c: process.env.OIDC_CLIENT_ID };

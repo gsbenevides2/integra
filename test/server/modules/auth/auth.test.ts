@@ -12,7 +12,7 @@ const { authRoutes } = await import("@server/modules/auth");
 const { SESSION_COOKIE } = await import("@server/shared/session");
 
 // Server code: it needs Bun's Request/Response, which keep the cookie headers.
-await GlobalRegistrator.unregister();
+if (GlobalRegistrator.isRegistered) await GlobalRegistrator.unregister();
 
 const ISSUER = "https://sso.example/application/o/integra/";
 const env = {

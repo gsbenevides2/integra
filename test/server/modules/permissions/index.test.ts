@@ -1,9 +1,9 @@
 import { sessionStore } from "@server/shared/sessionStore";
 
-import { fakeSessions, withHeaders } from "../../../helpers/session";
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 
 import { installTestAuthz, TEST_USER } from "../../../helpers/auth";
+import { fakeSessions, withHeaders } from "../../../helpers/session";
 
 const restoreAuthz = installTestAuthz();
 
