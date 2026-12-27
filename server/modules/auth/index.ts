@@ -38,7 +38,8 @@ export const authRoutes = new Elysia({
   .get(
     "/login",
     async ({ request }) => {
-      const remember = new URL(request.url).searchParams.has("remember");
+      const remember =
+        new URL(request.url).searchParams.get("remember") === "1";
       const flow = {
         state: randomToken(),
         nonce: randomToken(),

@@ -24,6 +24,9 @@ OAuth2 \`client_credentials\`) e o enviam em \`Authorization: Bearer <token>\`.
 
 ### 2. Pedir o token
 
+O Authentik aceita a conta de serviço e o app password neste fluxo, sem o
+client secret da aplicação.
+
 \`\`\`bash
 TOKEN=$(curl -s ${tokenUrl} \\
   -d grant_type=client_credentials \\

@@ -18,6 +18,7 @@ import { getSessionsEdenClient } from "./client";
 
 const USERS_ROUTE_KEY = "GET /api/sessions/users";
 const USER_SESSIONS_ROUTE_KEY = "GET /api/sessions/users/:id";
+const END_USER_SESSION_ROUTE_KEY = "DELETE /api/sessions/users/:id/:sessionId";
 
 const STATUS_LABELS: Record<SessionView["status"], string> = {
   active: "Ativa",
@@ -68,6 +69,9 @@ export function SessionsDashboard() {
   const [userId, setUserId] = useState("");
   const [sessions, setSessions] = useState<SessionView[] | null>(null);
   const [failed, setFailed] = useState(false);
+
+  // ending someone else's session is a grant of its own
+  const canEnd = !userId || me?.routes.includes(END_USER_SESSION_ROUTE_KEY);
 
   const load = useCallback(async () => {
     setSessions(null);
@@ -180,7 +184,7 @@ export function SessionsDashboard() {
                 <span>Último acesso em {date(session.lastSeenAt)}</span>
                 {session.endedAt && <span>Terminou em {date(session.endedAt)}</span>}
               </div>
-              {session.status === "active" && (
+              {canEnd && session.status === "active" && (
                 <Button variant="secondary" onClick={() => void end(session)}>
                   Encerrar
                 </Button>

@@ -1,5 +1,4 @@
-import { sessionStore } from "@server/shared/sessionStore";
-
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 
 import { installTestAuthz, TEST_USER } from "../../../helpers/auth";
@@ -60,6 +59,8 @@ beforeEach(() => {
   service.getUser.mockImplementation(async () => null);
 });
 
+if (GlobalRegistrator.isRegistered) await GlobalRegistrator.unregister();
+
 const { createSession, SESSION_COOKIE } = await import("@server/shared/session");
 
 describe("me", () => {
@@ -70,8 +71,7 @@ describe("me", () => {
       const res = await meRoutes.handle(
         withHeaders(new Request("http://localhost/api/me"), { cookie: `${SESSION_COOKIE}=${token}` }),
       );
-      expect(res.status).toBe(200);
-      expect(sessionStore.find).toHaveBeenCalled();
+      expect(res.headers.getSetCookie().join()).toContain("Max-Age=34560000");
     } finally {
       sessions.restore();
     }

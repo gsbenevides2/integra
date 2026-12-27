@@ -43,7 +43,8 @@ afterEach(() => {
 });
 
 const deletes = () => calls.filter((c) => c.method === "DELETE").map((c) => c.path);
-const manager = { ...ME_FIXTURE, routes: ["GET /api/sessions/users", "GET /api/sessions/users/:id"] };
+const viewer = { ...ME_FIXTURE, routes: ["GET /api/sessions/users", "GET /api/sessions/users/:id"] };
+const manager = { ...viewer, routes: [...viewer.routes, "DELETE /api/sessions/users/:id/:sessionId"] };
 
 test("names the device out of the user agent", () => {
   expect(deviceName(null)).toBe("Dispositivo desconhecido");
@@ -92,6 +93,18 @@ test("a manager picks another user and ends their session", async () => {
   fireEvent.click(await screen.findByRole("button", { name: /confirmar/i }));
   await screen.findByText("Falha ao encerrar a sessão");
   expect(deletes()).toEqual(["/api/sessions/users/u2/s1"]);
+});
+
+test("without the end grant another user's sessions are read-only", async () => {
+  mine = [];
+  users = [{ id: "u2", username: "bob" }];
+  others = [session({})];
+  renderWithMe(<SessionsDashboard />, viewer);
+  await screen.findByText("Nenhuma sessão registrada.");
+  await new Promise((r) => setTimeout(r, 20));
+  pick(screen.getByLabelText("Usuário"), "u2");
+  await screen.findByText("Ativa");
+  expect(screen.queryByText("Encerrar")).toBeNull();
 });
 
 test("reports load failures and lets the user retry", async () => {
