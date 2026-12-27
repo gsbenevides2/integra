@@ -104,6 +104,8 @@ async function open() {
   await screen.findByText("Declarações");
 }
 
+const expand = (name: string) => fireEvent.click(button(`Expandir ${name}`));
+
 describe("helpers", () => {
   test("urls, messages, tree and upload failures without a body", async () => {
     expect(contentUrl("a")).toBe("/api/documents/entries/a/content");
@@ -336,6 +338,7 @@ describe("DocumentsDashboard", () => {
 
   test("collections: create, rename and delete", async () => {
     await open();
+    expand("Casa");
     fireEvent.click(button("Nova coleção"));
     submit("Nome da coleção");
     await screen.findByText("Informe o nome");
@@ -371,6 +374,7 @@ describe("DocumentsDashboard", () => {
 
   test("collections: drag to move, refusing cycles and no-ops", async () => {
     await open();
+    expand("Casa");
     const nav = within(screen.getByRole("navigation", { name: "Coleções" }));
     const row = (name: string) => nav.getByRole("button", { name });
     const drag = (from: string, to: string) => {
@@ -398,13 +402,14 @@ describe("DocumentsDashboard", () => {
     await screen.findByText("ciclo");
   });
 
-  test("collections collapse, per branch and as a whole", async () => {
+  test("branches start closed; collections collapse per branch and as a whole", async () => {
     await open();
     const nav = within(screen.getByRole("navigation", { name: "Coleções" }));
-    fireEvent.click(nav.getByRole("button", { name: "Recolher Casa" }));
     expect(nav.queryByText("Impostos")).toBeNull();
     fireEvent.click(nav.getByRole("button", { name: "Expandir Casa" }));
     nav.getByText("Impostos");
+    fireEvent.click(nav.getByRole("button", { name: "Recolher Casa" }));
+    expect(nav.queryByText("Impostos")).toBeNull();
     fireEvent.click(nav.getByRole("button", { name: "Coleções" }));
     expect(nav.queryByText("Todas")).toBeNull();
     fireEvent.click(nav.getByRole("button", { name: "Coleções" }));
