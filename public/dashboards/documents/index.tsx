@@ -54,7 +54,7 @@ function DocumentsDashboard() {
   const [draft, setDraft] = useState<EntryDraft | null>(null);
   const [dragged, setDragged] = useState<Collection | null>(null);
   const [isPanelOpen, setIsPanelOpen] = useState(true);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [collectionForm, setCollectionForm] = useState<{ open: boolean; collection?: Collection }>({ open: false });
 
   const reload = useCallback(async () => {
@@ -154,7 +154,7 @@ function DocumentsDashboard() {
   );
 
   const toggle = (id: string) =>
-    setCollapsed((current) => {
+    setExpanded((current) => {
       const next = new Set(current);
       if (!next.delete(id)) next.add(id);
       return next;
@@ -163,11 +163,12 @@ function DocumentsDashboard() {
   /** A sidebar line: the indentation and, on a collection with children, its toggle. */
   const sidebarRow = (id: string, button: React.ReactNode, depth = 0, name = "") => {
     const hasChildren = collections.some((c) => c.parentId === id);
-    const Chevron = collapsed.has(id) ? ChevronRightIcon : ChevronDownIcon;
+    const isExpanded = expanded.has(id);
+    const Chevron = isExpanded ? ChevronDownIcon : ChevronRightIcon;
     return (
       <div key={id} className="flex items-center" style={{ paddingLeft: `${depth}rem` }}>
         {hasChildren ? (
-          <IconButton onClick={() => toggle(id)} aria-expanded={!collapsed.has(id)} aria-label={`${collapsed.has(id) ? "Expandir" : "Recolher"} ${name}`}>
+          <IconButton onClick={() => toggle(id)} aria-expanded={isExpanded} aria-label={`${isExpanded ? "Recolher" : "Expandir"} ${name}`}>
             <Chevron className="size-4" />
           </IconButton>
         ) : (
@@ -178,8 +179,8 @@ function DocumentsDashboard() {
     );
   };
 
-  // the tree without what is under a collapsed collection
-  const rows = flattenTree(collections.filter((c) => !c.parentId || !collapsed.has(c.parentId)));
+  // branches start closed: only what is under an expanded collection shows
+  const rows = flattenTree(collections.filter((c) => !c.parentId || expanded.has(c.parentId)));
 
   return (
     <div className="flex flex-col gap-4 p-4">
