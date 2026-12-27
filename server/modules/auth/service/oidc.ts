@@ -89,7 +89,10 @@ export abstract class OidcService {
   }
 
   /** Swaps the code for an ID token and returns who signed in. */
-  static async exchange(code: string, flow: LoginFlow): Promise<Identity> {
+  static async exchange(
+    code: string,
+    flow: LoginFlow,
+  ): Promise<{ identity: Identity; idToken: string }> {
     const { issuer, token_endpoint } = await this.discover();
     const clientId = safeEnvGet("OIDC_CLIENT_ID");
     const tokens = (await call("oidc.token", token_endpoint, {
@@ -104,11 +107,12 @@ export abstract class OidcService {
       }),
     })) as { id_token?: string };
 
+    const idToken = tokens.id_token ?? "";
     // The token comes straight from the token endpoint over TLS, so the claims
     // are validated without checking the signature (OIDC Core 3.1.3.7).
     const claims = JSON.parse(
       Buffer.from(
-        tokens.id_token?.split(".")[1] ?? "",
+        idToken.split(".")[1] ?? "",
         "base64url",
       ).toString(),
     ) as Record<string, unknown>;
@@ -130,10 +134,22 @@ export abstract class OidcService {
     if (!username || username.length > MAX_IDENTITY_LENGTH)
       throw new Error("Invalid ID token username");
     const name = text(claims.name).slice(0, MAX_IDENTITY_LENGTH);
-    return { uid, username, name: name || undefined };
+    return { identity: { uid, username, name: name || undefined }, idToken };
   }
 
-  static async endSessionUrl(): Promise<string> {
-    return (await this.discover()).end_session_endpoint;
+  /**
+   * Where the browser goes to end the SSO session. With the ID token as hint
+   * the provider sends it back to the app afterwards.
+   */
+  static async endSessionUrl(idToken: string | null): Promise<string> {
+    const url = new URL((await this.discover()).end_session_endpoint);
+    if (idToken) {
+      url.searchParams.set("id_token_hint", idToken);
+      url.searchParams.set(
+        "post_logout_redirect_uri",
+        new URL("/", safeEnvGet("APP_URL")).href,
+      );
+    }
+    return url.href;
   }
 }

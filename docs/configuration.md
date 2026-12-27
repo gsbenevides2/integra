@@ -25,13 +25,13 @@ The app signs users in itself, with OpenID Connect (authorization code + PKCE) a
 | `OIDC_ISSUER` | Provider issuer, e.g. `https://sso.gui.dev.br/application/o/integra-sso/` |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Credentials of the provider (confidential client) |
 
-- `GET /auth/login` → provider → `GET /auth/callback` opens the session; `POST /auth/logout` ends it here and at the provider.
+- `GET /auth/login` → provider → `GET /auth/callback` opens the session; `POST /auth/logout` ends it here and at the provider, which sends the browser back to `<APP_URL>/`.
 - The session is a random `integra_session` cookie (`HttpOnly`, `SameSite=Lax`) whose hash keys a Redis entry, valid for 7 days. Removing a user's access in Authentik only takes effect when the session ends.
 - Every `/api/*` route, plus `GET /openapi` and `GET /openapi/json`, is deny-all: without a session it answers `401` (the web app then shows the login screen), and without the matching **route grant** `403`. Access comes exclusively from explicit grants; there is no admin bypass. `POST /v1/traces` requires a session but no grant.
 - The ID token's `sub` becomes `auth.users.uid` and `preferred_username` the username. Set the provider's subject mode to *hashed user ID* to keep the uid the previous proxy sent, and with it the existing grants.
 - Who may sign in is decided by the policy bindings of the Authentik application.
 
-**Authentik setup.** An OAuth2/OpenID provider: client type *confidential*, grant type *authorization code*, a signing key, scopes `openid` and `profile`, and the strict redirect URI `<APP_URL>/auth/callback`; then an application using it.
+**Authentik setup.** An OAuth2/OpenID provider: client type *confidential*, grant type *authorization code*, a signing key, scopes `openid` and `profile`, and the strict redirect URI `<APP_URL>/auth/callback` plus `<APP_URL>/` as a *logout* URI; then an application using it.
 
 **Development override.** Only when `NODE_ENV` is explicitly `development` or `test` (any other value, such as `staging`, disables it), when both `USER_UID` and `USER_NAME` are set and a request has no session, those values are used. If only one variable is set, the server logs a warning and the override is ignored. `test/setup.ts` never sets them. The production `Dockerfile` sets `NODE_ENV=production`, so the override cannot activate in the deployed image.
 

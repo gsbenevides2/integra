@@ -69,7 +69,9 @@ export const elysiaOtel = new Elysia({
     "/v1/traces",
     async ({ request, body }) => {
       // Outside the authz guard (no route grant), but never anonymous: it
-      // writes into the collector with the server's credentials.
+      // writes into the collector with the server's credentials. Spans from the
+      // login screen are dropped on purpose (401 is not retried); RUM and logs
+      // go straight to OpenObserve and still cover it.
       const identity =
         (await sessionIdentity(request.headers)) ?? devOverrideIdentity();
       if (!identity) return new Response(null, { status: 401 });

@@ -20,6 +20,8 @@ import { OidcService } from "./service/oidc";
 /** Holds state, nonce and PKCE verifier between the redirect and the callback. */
 const FLOW_COOKIE = "integra_oidc";
 const FLOW_TTL_SECONDS = 10 * 60;
+/** Only used as the logout hint, so it stays in the browser that owns it. */
+const ID_TOKEN_COOKIE = "integra_id_token";
 
 const log = getLogger("auth");
 
@@ -70,7 +72,7 @@ export const authRoutes = new Elysia({
         if (!code || !state || !nonce || !verifier)
           throw new Error("Incomplete login flow");
         if (query.get("state") !== state) throw new Error("State mismatch");
-        const identity = await OidcService.exchange(code, {
+        const { identity, idToken } = await OidcService.exchange(code, {
           state,
           nonce,
           verifier,
@@ -83,6 +85,7 @@ export const authRoutes = new Elysia({
             await createSession(identity),
             SESSION_TTL_SECONDS,
           ),
+          serializeCookie(ID_TOKEN_COOKIE, idToken, SESSION_TTL_SECONDS),
         );
       } catch (error) {
         logError(log, "[auth] login failed", error as Error);
@@ -102,10 +105,18 @@ export const authRoutes = new Elysia({
       if (!isSameOrigin(request))
         return status(403, { error: "Access Denied" });
       await destroySession(request.headers);
-      return redirectTo(
-        await OidcService.endSessionUrl(),
+      const clear = [
         serializeCookie(SESSION_COOKIE, "", 0),
-      );
+        serializeCookie(ID_TOKEN_COOKIE, "", 0),
+      ];
+      try {
+        const idToken = readCookie(request.headers, ID_TOKEN_COOKIE);
+        return redirectTo(await OidcService.endSessionUrl(idToken), ...clear);
+      } catch (error) {
+        // The local session is already gone: don't strand the user on a 500.
+        logError(log, "[auth] provider logout unavailable", error as Error);
+        return redirectTo("/", ...clear);
+      }
     },
     {
       detail: {

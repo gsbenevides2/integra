@@ -109,8 +109,33 @@ test("callback opens a session and logout closes it", async () => {
     method: "POST",
     headers: { cookie: session },
   });
-  expect(out.headers.get("location")).toBe(discovery.end_session_endpoint);
+  const target = new URL(out.headers.get("location")!);
+  expect(target.origin + target.pathname).toBe(discovery.end_session_endpoint);
+  expect(target.searchParams.has("id_token_hint")).toBe(false);
   expect(redis.store.size).toBe(0);
+});
+
+test("logout sends the ID token as hint and asks to come back", async () => {
+  const { state, cookie } = await startLogin();
+  const cookies = (await callback(state, cookie)).headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0]!)
+    .join("; ");
+
+  const out = await call("/auth/logout", {
+    method: "POST",
+    headers: { cookie: cookies },
+  });
+  const query = new URL(out.headers.get("location")!).searchParams;
+  expect(query.get("id_token_hint")).toStartWith("h.");
+  expect(query.get("post_logout_redirect_uri")).toBe("http://localhost:3000/");
+});
+
+test("logout still signs out locally when the provider is down", async () => {
+  fetchSpy.mockResolvedValueOnce(new Response("no", { status: 500 }) as never);
+  const out = await call("/auth/logout", { method: "POST" });
+  expect(out.headers.get("location")).toBe("/");
+  expect(out.headers.getSetCookie()).toHaveLength(2);
 });
 
 test.each([
