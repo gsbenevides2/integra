@@ -22,6 +22,8 @@ export interface SsoUser {
   email: string;
   active: boolean;
   allowed: boolean;
+  /** In the access group, even while the account is disabled. */
+  member: boolean;
   /** Has access through the Authentik admins group, not managed here. */
   admin: boolean;
   lastLogin: string | null;
@@ -30,13 +32,15 @@ export interface SsoUser {
 function toView(user: AuthentikUser): SsoUser {
   const groups = (user.groups_obj ?? []).map((group) => group.name);
   const admin = groups.includes(ADMIN_GROUP);
+  const member = groups.includes(ACCESS_GROUP);
   return {
     id: user.pk,
     username: user.username,
     name: user.name,
     email: user.email,
     active: user.is_active,
-    allowed: user.is_active && (admin || groups.includes(ACCESS_GROUP)),
+    allowed: user.is_active && (admin || member),
+    member,
     admin,
     lastLogin: user.last_login,
   };

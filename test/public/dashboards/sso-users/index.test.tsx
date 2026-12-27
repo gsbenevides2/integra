@@ -18,6 +18,7 @@ const user = (id: number, username: string, extra: Record<string, unknown> = {})
   email: "",
   active: true,
   allowed: false,
+  member: false,
   admin: false,
   lastLogin: null,
   ...extra,
@@ -41,10 +42,11 @@ const row = (name: string) => within(screen.getByRole("listitem", { name }));
 
 test("shows who is allowed and changes access", async () => {
   list = [
-    user(1, "ana", { allowed: true, name: "Ana", email: "ana@x.com" }),
+    user(1, "ana", { allowed: true, member: true, name: "Ana", email: "ana@x.com" }),
     user(2, "bob"),
     user(3, "root", { allowed: true, admin: true }),
     user(4, "old", { active: false }),
+    user(5, "gone", { active: false, member: true }),
   ];
   access = { ok: true };
   renderWithMe(<SsoUsersDashboard />);
@@ -55,6 +57,8 @@ test("shows who is allowed and changes access", async () => {
   expect(row("bob").getByText("Sem acesso")).toBeTruthy();
   expect(row("root").queryByRole("button")).toBeNull();
   expect(row("old").getByText("Desativado")).toBeTruthy();
+  expect(row("old").queryByRole("button")).toBeNull();
+  expect(row("gone").getByText("Remover acesso")).toBeTruthy();
 
   fireEvent.click(row("bob").getByText("Liberar"));
   await waitFor(() => expect(puts()).toEqual([{ allowed: true }]));
@@ -66,6 +70,10 @@ test("shows who is allowed and changes access", async () => {
   fireEvent.click(row("ana").getByText("Remover acesso"));
   fireEvent.click(await screen.findByRole("button", { name: /confirmar/i }));
   await screen.findByText("Você não pode remover o próprio acesso");
+
+  access = malformed();
+  fireEvent.click(row("bob").getByText("Liberar"));
+  await screen.findByText("Falha ao alterar o acesso");
 });
 
 test("registers a user and shows the password once", async () => {
@@ -84,6 +92,14 @@ test("registers a user and shows the password once", async () => {
   await screen.findByText("Este nome de usuário já existe");
 
   creation = fail(500);
+  submit();
+  await screen.findByText("Falha ao cadastrar o usuário");
+
+  cleanup();
+  renderWithMe(<SsoUsersDashboard />);
+  await screen.findByText("Cadastrar usuário");
+  creation = malformed();
+  fill();
   submit();
   await screen.findByText("Falha ao cadastrar o usuário");
 

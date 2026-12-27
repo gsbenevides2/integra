@@ -38,19 +38,24 @@ function CreateForm({ onCreated }: { onCreated: (created: Created) => void }) {
     const data = new FormData(form);
     const field = (name: string) => String(data.get(name) ?? "").trim();
     const username = field("sso-username");
+    const failure = "Falha ao cadastrar o usuário";
     setSaving(true);
-    const result = await getSsoUsersEdenClient().api["sso-users"].create.post({
-      username,
-      name: field("sso-name"),
-      email: field("sso-email"),
-      allowed,
-    });
-    setSaving(false);
-    if (result.error)
-      return showToast(message(result.error, "Falha ao cadastrar o usuário"), "error");
-    form.reset();
-    const { password } = result.data as unknown as { password: string };
-    onCreated({ username, password });
+    try {
+      const result = await getSsoUsersEdenClient().api["sso-users"].create.post({
+        username,
+        name: field("sso-name"),
+        email: field("sso-email"),
+        allowed,
+      });
+      if (result.error) return showToast(message(result.error, failure), "error");
+      form.reset();
+      const { password } = result.data as unknown as { password: string };
+      onCreated({ username, password });
+    } catch {
+      showToast(failure, "error");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -99,11 +104,15 @@ export function SsoUsersDashboard() {
       });
       if (!ok) return;
     }
-    const result = await getSsoUsersEdenClient()
-      .api["sso-users"]({ id: user.id })
-      .access.put({ allowed });
-    if (result.error)
-      showToast(message(result.error, "Falha ao alterar o acesso"), "error");
+    const failure = "Falha ao alterar o acesso";
+    try {
+      const result = await getSsoUsersEdenClient()
+        .api["sso-users"]({ id: user.id })
+        .access.put({ allowed });
+      if (result.error) showToast(message(result.error, failure), "error");
+    } catch {
+      showToast(failure, "error");
+    }
     await load();
   };
 
@@ -185,9 +194,10 @@ export function SsoUsersDashboard() {
                     {user.email && ` · ${user.email}`}
                   </span>
                 </div>
-                {!user.admin && user.active && (
-                  <Button variant="secondary" onClick={() => void setAccess(user, !user.allowed)}>
-                    {user.allowed ? "Remover acesso" : "Liberar"}
+                {/* a disabled account still in the group can be taken out of it */}
+                {!user.admin && (user.active || user.member) && (
+                  <Button variant="secondary" onClick={() => void setAccess(user, !user.member)}>
+                    {user.member ? "Remover acesso" : "Liberar"}
                   </Button>
                 )}
               </li>
