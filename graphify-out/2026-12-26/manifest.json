@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "package.json": {
-    "mtime": 1798306653.8596232,
-    "seen": 1798327206.838141,
-    "ast_hash": "779b07d2c60853fe062318b1bd57124d",
+    "mtime": 1798331030.8370461,
+    "seen": 1798331035.886219,
+    "ast_hash": "67d4db30a8692f4fb3b17cb65aa7d625",
     "semantic_hash": ""
   },
   "public/cloudflareBypass.ts": {
@@ -2418,9 +2418,9 @@
     "semantic_hash": ""
   },
   "test/server/modules/assistant/gmail-tools.test.ts": {
-    "mtime": 1798330155.004812,
-    "seen": 1798330253.262408,
-    "ast_hash": "a95d43814520fac7b0b7c1353a04f6af",
+    "mtime": 1798330258.610817,
+    "seen": 1798331035.89249,
+    "ast_hash": "b7daf26d89d97ad7ddcc7d3ff0ff27c6",
     "semantic_hash": ""
   },
   "test/server/modules/assistant/guard.test.ts": {
@@ -3558,9 +3558,9 @@
     "semantic_hash": ""
   },
   "public/dashboards/documents/index.tsx": {
-    "mtime": 1798328733.0804257,
-    "seen": 1798329810.6860979,
-    "ast_hash": "bab845d7b96cf73d9165bd8c6ea31d07",
+    "mtime": 1798331002.9487052,
+    "seen": 1798331035.886863,
+    "ast_hash": "2e44dc8b910aa3f8ffc7549a4210dd0e",
     "semantic_hash": ""
   },
   "public/dashboards/documents/tree.ts": {
@@ -3624,9 +3624,9 @@
     "semantic_hash": ""
   },
   "test/public/dashboards/documents/index.test.tsx": {
-    "mtime": 1798328733.0806925,
-    "seen": 1798329810.690592,
-    "ast_hash": "6f8b693b034516a7510280f540af5801",
+    "mtime": 1798331000.1824424,
+    "seen": 1798331035.891249,
+    "ast_hash": "84ac10ecd45f4c40fe7ebf3853aa5516",
     "semantic_hash": ""
   },
   "test/server/db/documents.test.ts": {

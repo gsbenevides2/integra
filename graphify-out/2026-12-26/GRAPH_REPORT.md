@@ -1,7 +1,7 @@
 # Graph Report - integra  (2026-12-26)
 
 ## Corpus Check
-- 604 files · ~305,692 words
+- 604 files · ~305,948 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 12 file(s) not represented in the graph (top: (none) 6, .lock 1, .toml 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `76d51e9d`
+- Built from commit: `1ee108b9`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
