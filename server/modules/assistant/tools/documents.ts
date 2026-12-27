@@ -138,7 +138,7 @@ export function documentTools(ctx: ToolContext) {
             tags: e.tags,
             metadados: e.metadata,
           })),
-          pastas: [...knownFolders(matches)],
+          pastas: [...knownFolders(entries)],
         };
       },
       summarize: (_input, output) => `Consultou os documentos (${output.total} encontrados)`,
@@ -185,13 +185,16 @@ export function documentTools(ctx: ToolContext) {
         }
 
         const existing = (await browse(input.pasta)).find((item) => item.name === name);
-        await writeDocument({ path: input.pasta, kind: "folder" }, await file.bytes(), {
-          name,
-          overwrite: existing?.size === 0,
-        });
-
         const path = posix.join(input.pasta, name);
-        if (!entries.some((e) => e.path === path)) {
+        const referenced = entries.some((e) => e.path === path);
+        const bytes = await file.bytes();
+        // Written by an earlier try whose reference failed: only the reference is missing.
+        // ponytail: same name and size is taken as the same file; compare hashes if that ever bites.
+        if (referenced || existing?.size !== bytes.length) {
+          await writeDocument({ path: input.pasta, kind: "folder" }, bytes, { name, overwrite: existing?.size === 0 });
+        }
+
+        if (!referenced) {
           const sibling = entries.find((e) => e.path === input.pasta || posix.dirname(e.path) === input.pasta);
           await createEntry({
             path,

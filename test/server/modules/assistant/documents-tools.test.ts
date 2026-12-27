@@ -123,6 +123,8 @@ describe("documents", () => {
       ["pasta", ""],
     ]);
     expect(result.pastas).toEqual(["/srv/docs", "/srv/other"]);
+    // a filter that matches nothing still says where saving is possible
+    expect(((await run("consultar_documentos", { texto: "zzz" })) as any).pastas).toEqual(["/srv/docs", "/srv/other"]);
   });
 
   test("lists only folders that hold references", async () => {
@@ -148,6 +150,12 @@ describe("documents", () => {
     expect(created).toBeUndefined();
     expect((await save({ nome: "full.pdf" })).error).toContain("Já existe");
     expect(file("/srv/docs/full.pdf")).toBe("keep");
+  });
+
+  test("a retry only adds the reference that failed the first time", async () => {
+    remote.fs.set("/srv/docs/half.pdf", { data: Buffer.from("%PDF new") });
+    expect(await save({ nome: "half.pdf" })).toEqual({ salvo: "/srv/docs/half.pdf" });
+    expect(created).toMatchObject({ path: "/srv/docs/half.pdf" });
   });
 
   test("an e-mail cannot steer a write outside the document folders", async () => {

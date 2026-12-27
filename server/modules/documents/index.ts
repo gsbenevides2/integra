@@ -50,7 +50,7 @@ export const documentsRoutes = new Elysia({
   detail: { tags: ["Documents"] },
 })
   .use(authz)
-  .get("/collections", () => listCollections(), {
+  .get("/collections", () => answer(() => listCollections()), {
     detail: detail("List Collections", "Every virtual collection; the tree is built from parentId."),
   })
   .post("/collections", ({ body }) => answer(() => createCollection(body)), {
@@ -64,7 +64,7 @@ export const documentsRoutes = new Elysia({
   .delete("/collections/:id", ({ params }) => answer(() => removeCollection(params.id)), {
     detail: detail("Delete Collection", "Deletes a collection and its sub-collections; no file is touched."),
   })
-  .get("/entries", () => listEntries(), {
+  .get("/entries", () => answer(() => listEntries()), {
     detail: detail("List References", "Every referenced file and folder."),
   })
   .post("/entries", ({ body }) => answer(() => createEntry(body)), {
