@@ -39,10 +39,13 @@ export function CollectionFormModal({ isOpen, onClose, onSaved, collections, col
     if (!name) return showToast("Informe o nome", "error");
     const body = { name, parentId: form.get("parentId")?.toString() || null };
     setIsSaving(true);
-    const { error } = collection ? await client({ id: collection.id }).put(body) : await client.post(body);
-    setIsSaving(false);
-    if (error) return showToast(errorMessage(error, "Falha ao salvar coleção"), "error");
-    finish("Coleção salva");
+    try {
+      const { error } = collection ? await client({ id: collection.id }).put(body) : await client.post(body);
+      if (error) return showToast(errorMessage(error, "Falha ao salvar coleção"), "error");
+      finish("Coleção salva");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const remove = async () => {

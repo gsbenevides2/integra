@@ -147,7 +147,7 @@ export function documentTools(ctx: ToolContext) {
     guardedTool(ctx, {
       name: "listar_pasta_documentos",
       description: "Lista os arquivos de uma pasta de documentos no servidor, com o tamanho (0 = vazio). Use para saber o que falta.",
-      routeKeys: [BROWSE],
+      routeKeys: [BROWSE, LIST_ENTRIES],
       inputSchema: z.object({ pasta: z.string().describe("Caminho de uma pasta retornada por consultar_documentos") }),
       execute: async ({ pasta }) => {
         await knownFolder(pasta);

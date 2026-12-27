@@ -69,12 +69,15 @@ export function EntryFormModal({ draft, collections, metadataKeys, onClose, onSa
     };
     const client = getDocumentsEdenClient().api.documents.entries;
     setIsSaving(true);
-    const { error } = draft?.id ? await client({ id: draft.id }).put(body) : await client.post(body);
-    setIsSaving(false);
-    if (error) return showToast(errorMessage(error, "Falha ao salvar referência"), "error");
-    showToast("Referência salva", "success");
-    onSaved();
-    onClose();
+    try {
+      const { error } = draft?.id ? await client({ id: draft.id }).put(body) : await client.post(body);
+      if (error) return showToast(errorMessage(error, "Falha ao salvar referência"), "error");
+      showToast("Referência salva", "success");
+      onSaved();
+      onClose();
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
