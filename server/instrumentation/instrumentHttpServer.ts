@@ -12,7 +12,6 @@ import { Elysia } from "elysia";
 
 import { devOverrideIdentity } from "../shared/authz";
 import { sessionIdentity } from "../shared/session";
-import { redactCredentials } from "./redact";
 import { appResource, SERVICE_NAME } from "./resource";
 import { recordSpanError } from "./withSpan";
 
@@ -25,9 +24,7 @@ export const elysiaOtel = new Elysia({
     opentelemetry({
       serviceName: SERVICE_NAME,
       resource: appResource,
-      spanProcessors: [
-        redactCredentials(new BatchSpanProcessor(new OTLPTraceExporter())),
-      ],
+      spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter())],
       // Installs the global MeterProvider, so every meter in the app (and the
       // plugin's own http.server.request.duration) is exported.
       metricReader: new PeriodicExportingMetricReader({
