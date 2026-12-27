@@ -260,7 +260,7 @@ test("switches the selected user", async () => {
   await waitFor(() =>
     expect(calls.some((c) => c.path === "/api/permissions/users/u2/grants")).toBe(true),
   );
-});
+}, 20_000); // timed out at the default 5s on CI runners
 
 test("toggles a resource grant on and off", async () => {
   await renderLoaded();
