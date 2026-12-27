@@ -15,6 +15,7 @@ import { guardedTool, type ToolContext, type ToolError } from "./guard";
 
 const READ_MESSAGE = "GET /api/google/gmail/messages/:id";
 const LIST_ENTRIES = "GET /api/documents/entries";
+const LIST_COLLECTIONS = "GET /api/documents/collections";
 const BROWSE = "GET /api/documents/browse";
 const UPLOAD = "PUT /api/documents/entries/:id/content";
 const CREATE_ENTRY = "POST /api/documents/entries";
@@ -114,7 +115,7 @@ export function documentTools(ctx: ToolContext) {
       name: "consultar_documentos",
       description:
         "Consulta as referências do módulo Documentos (nome, caminho, coleção, metadados) e as pastas onde é possível salvar. Serve para achar a pasta certa e o padrão de nomes.",
-      routeKeys: [LIST_ENTRIES],
+      routeKeys: [LIST_ENTRIES, LIST_COLLECTIONS],
       inputSchema: z.object({ texto: z.string().optional().describe("Filtro por nome, caminho, tag ou metadado") }),
       execute: async ({ texto }) => {
         const [entries, collections] = await Promise.all([listEntries(), listCollections()]);
@@ -128,7 +129,7 @@ export function documentTools(ctx: ToolContext) {
         const matches = entries.filter((e) => matchesEntry(e, { q: texto }));
         return {
           total: matches.length,
-          documentos: matches.slice(-MAX_LISTED).map((e) => ({
+          documentos: matches.slice(0, MAX_LISTED).map((e) => ({
             nome: e.name,
             caminho: e.path,
             tipo: e.kind === "folder" ? "pasta" : "arquivo",

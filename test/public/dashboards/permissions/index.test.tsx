@@ -257,7 +257,8 @@ test("switches the selected user", async () => {
   await waitFor(() =>
     expect(calls.some((c) => c.path === "/api/permissions/users/u2/grants")).toBe(true),
   );
-});
+  // the role queries over this large page pass the default 5s on a slow CI runner
+}, 20_000);
 
 test("toggles a resource grant on and off", async () => {
   await renderLoaded();

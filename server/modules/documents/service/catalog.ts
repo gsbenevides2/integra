@@ -11,13 +11,26 @@ export function listCollections() {
   return db.select().from(documentCollections).orderBy(asc(documentCollections.name));
 }
 
+/** Answers 404 here instead of letting the foreign key fail with the database's message. */
+async function assertCollection(id: string | null | undefined) {
+  if (!id) return;
+  const [row] = await db
+    .select({ id: documentCollections.id })
+    .from(documentCollections)
+    .where(eq(documentCollections.id, id))
+    .limit(1);
+  if (!row) throw new DocumentsError(404, "Coleção não encontrada");
+}
+
 export async function createCollection(body: CollectionBody) {
+  await assertCollection(body.parentId);
   const [row] = await db.insert(documentCollections).values(body).returning();
   return row;
 }
 
 export async function updateCollection(id: string, body: CollectionBody) {
   const parents = new Map((await listCollections()).map((c) => [c.id, c.parentId]));
+  if (body.parentId && !parents.has(body.parentId)) throw new DocumentsError(404, "Coleção não encontrada");
   for (let parent = body.parentId; parent; parent = parents.get(parent) ?? null) {
     if (parent === id) throw new DocumentsError(400, "Uma coleção não pode ficar dentro dela mesma");
   }
@@ -59,6 +72,7 @@ async function assertPathFree(path: string, ownId?: string) {
 export async function createEntry(body: EntryBody) {
   const target = await describePath(body.path);
   await assertPathFree(target.path);
+  await assertCollection(body.collectionId);
   const [row] = await db
     .insert(documentEntries)
     .values({ ...body, ...target })
@@ -71,6 +85,7 @@ export async function updateEntry(id: string, body: EntryBody) {
   // an unchanged path is not checked again: metadata stays editable if the file is gone
   const target = body.path === current.path ? null : await describePath(body.path);
   if (target) await assertPathFree(target.path, id);
+  await assertCollection(body.collectionId);
   const [row] = await db
     .update(documentEntries)
     .set({ ...body, ...target, updatedAt: new Date() })

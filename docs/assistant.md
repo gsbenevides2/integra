@@ -218,7 +218,7 @@ they could do in the UI.
 | `listar_rotinas`, `executar_rotina` | `GET /api/crons/list`, `POST /api/crons/run/:jobName` | `cron_job` execute |
 | `listar_cameras`, `ver_camera` | `GET /api/cameras/devices` | readable `camera` |
 | `listar_anexos`, `analisar_anexo` | `GET /api/google/gmail/messages/:id` | account has the Gmail read scope |
-| `consultar_documentos`, `listar_pasta_documentos` | `GET /api/documents/entries`, `GET /api/documents/browse` | only folders that hold references are listed |
+| `consultar_documentos`, `listar_pasta_documentos` | `GET /api/documents/entries`, `…/collections`, `…/browse` | only folders that hold references are listed |
 | `salvar_anexo_nos_documentos` | + `PUT …/entries/:id/content`, `POST /api/documents/entries` | only into folders that hold references; document extensions; never overwrites a non-empty file |
 | `gerar_imagem` | none (runs inside an allowed chat) | |
 | `encerrar_conversa` | none (only ends the voice session) | |

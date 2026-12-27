@@ -80,8 +80,19 @@ describe("collections", () => {
     ]);
     expect((await call("PUT", "/collections/a", { name: "A", parentId: "b" })).status).toBe(400);
     fake.push([], [], []);
-    expect((await call("PUT", "/collections/z", { name: "A", parentId: "gone" })).status).toBe(404);
+    expect((await call("PUT", "/collections/z", { name: "A", parentId: null })).status).toBe(404);
     expect((await call("DELETE", "/collections/z")).status).toBe(404);
+  });
+
+  test("an unknown parent or collection is a 404, not a database error", async () => {
+    fake.push([]);
+    expect((await call("PUT", "/collections/a", { name: "A", parentId: "gone" })).status).toBe(404);
+    fake.push([]);
+    expect((await call("POST", "/collections", { name: "A", parentId: "gone" })).status).toBe(404);
+    fake.push([{ id: "p" }], [row()]);
+    expect((await call("POST", "/collections", { name: "A", parentId: "p" })).status).toBe(200);
+    fake.push([], []);
+    expect((await call("POST", "/entries", { ...body, collectionId: "gone" })).status).toBe(404);
   });
 });
 
