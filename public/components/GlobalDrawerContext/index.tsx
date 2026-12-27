@@ -7,6 +7,7 @@ import { googleAccountsDashboard } from "@public/dashboards/google-accounts";
 import { permissionsDashboard } from "@public/dashboards/permissions";
 import { serverMetricsDashboard } from "@public/dashboards/server-metrics";
 import { sessionsDashboard } from "@public/dashboards/sessions";
+import { ssoUsersDashboard } from "@public/dashboards/sso-users";
 import { statusPlatformDashboard } from "@public/dashboards/status-platform";
 import { tplinkDashboard } from "@public/dashboards/tplink";
 import { transportDashboard } from "@public/dashboards/transport";
@@ -33,6 +34,7 @@ const DASHBOARD_LIST: DashboardData[] = [
   cronsDashboard,
   googleAccountsDashboard,
   sessionsDashboard,
+  ssoUsersDashboard,
   permissionsDashboard,
 ];
 
