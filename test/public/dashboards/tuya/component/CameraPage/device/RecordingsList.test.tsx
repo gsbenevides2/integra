@@ -23,12 +23,16 @@ const url = (r: { file: string }, download = false) =>
 
 let list: unknown = LIST;
 let prepare: (file: string) => unknown = () => ({ status: "queued", received: 0, total: 1 });
-// each poll of a file shifts its next state
+// each poll of a file moves to its next state and then stays there, like the server
 const states = new Map<string, unknown[]>();
 const calls = useApi({
   "GET /api/cameras/devices/:id/recordings": () => list,
   "POST /api/cameras/devices/:id/recordings/prepare": (c) => prepare(c.body.file),
-  "GET /api/cameras/devices/:id/recordings/job": (c) => states.get(c.query.file!)?.shift() ?? fail(404),
+  "GET /api/cameras/devices/:id/recordings/job": (c) => {
+    const queue = states.get(c.query.file!);
+    if (!queue) return fail(404);
+    return queue.length > 1 ? queue.shift() : queue[0];
+  },
 });
 
 // fast polling (setInterval only: testing-library takes a spied setTimeout for fake timers)
