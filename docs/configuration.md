@@ -39,6 +39,10 @@ The app signs users in itself, with OpenID Connect (authorization code + PKCE) a
 
 **Machine to machine.** A request with `Authorization: Bearer <token>` is authenticated by an Authentik access token from the `client_credentials` grant (RS256, issued by and for this provider, with the `profile` scope) instead of the cookie. Enable the *Client credentials* grant type on the provider. Each machine is a service account and gets its grants in **Permissões** like any user. The step-by-step guide is at the top of `/openapi`.
 
+**SSO users.** The **Usuários** screen (`/api/sso-users/list`, `/create`, `/:id/access`, each with its own route grant) lists the people in Authentik, creates accounts with a temporary password shown once, and adds or removes them from `cf-integra`, one of the two groups bound to the application (the other, `authentik Admins`, is managed in Authentik). Removing access also ends their Integra sessions; machine tokens already issued last until they expire.
+
+It calls the Authentik API with `AUTHENTIK_API_TOKEN` (an *API* intent token) at `AUTHENTIK_URL`. Give its account a role with `view_user` and `add_user` globally, `view_group`, `add_user_to_group` and `remove_user_from_group` on the `cf-integra` group only, and *Initial Permissions* of `view_user`, `change_user` and `reset_user_password`, so it can only set the password of users it created. Without the token the screen says the integration is not configured.
+
 **Bootstrap.** The first permission manager must be seeded manually, because a brand-new user has zero grants. Run the idempotent `server/db/sql/auth-bootstrap.sql` with your own UID and username (and optionally the `login_failed` service account) as described in the file header. It grants the owner every guarded route plus every existing Tuya resource and cron job. Grant each camera through the **Permissões** dashboard afterwards. Machine callers such as the `POST /api/authentik/login-failed` webhook authenticate with a machine token.
 
 ## Core

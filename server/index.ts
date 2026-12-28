@@ -31,6 +31,7 @@ import { meRoutes, permissionsRoutes } from "./modules/permissions";
 import { runAuthzStartupChecks } from "./modules/permissions/service";
 import { serverMetricsRoutes } from "./modules/server-metrics";
 import { sessionsRoutes } from "./modules/sessions";
+import { ssoUsersRoutes } from "./modules/sso-users";
 import { statusPlatformRoutes } from "./modules/status-platform";
 import { tplinkRoutes } from "./modules/tplink";
 import { trainStatusRoutes } from "./modules/train-status";
@@ -105,6 +106,7 @@ export const app = new Elysia()
   .use(authentikRoutes)
   .use(meRoutes)
   .use(sessionsRoutes)
+  .use(ssoUsersRoutes)
   .use(cloudflareRoutes)
   .use(permissionsRoutes);
 
