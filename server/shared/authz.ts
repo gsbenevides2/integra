@@ -8,6 +8,7 @@ import {
   authUsers,
 } from "@server/db/schema";
 
+import { setAttributes } from "@elysia/opentelemetry";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { Elysia, status } from "elysia";
 
@@ -472,6 +473,8 @@ export const authz = new Elysia({ name: AUTHZ_PLUGIN_NAME })
 
     const user = await resolveUser(identity);
     setCurrentUser(ctx, user);
+    // lets a dashboard break requests down by person
+    setAttributes({ "enduser.id": user.id, "user.name": user.username });
 
     if (isSelfRoute(key)) return;
     const allowed = await hasRouteGrant(user.id, key);

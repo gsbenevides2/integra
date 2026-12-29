@@ -11,7 +11,7 @@ The `elysiaOtel` plugin (built on `@elysia/opentelemetry`) wraps the whole app:
 - Opens a span per request, records request headers/body as span attributes (`headersToSpanAttributes`, `recordBody: true`).
 - `onAfterHandle` records the response's headers/body/size onto the same span.
 - `onError` records the exception (`recordException`, `error.type`) and marks the span as errored.
-- Exports spans via `OTLPTraceExporter` + `BatchSpanProcessor` to `OTEL_EXPORTER_OTLP_ENDPOINT`, and installs the global `MeterProvider` (OTLP metrics, `PeriodicExportingMetricReader`) so every meter in the app is exported.
+- Exports spans via `OTLPTraceExporter` + `BatchSpanProcessor` to `OTEL_EXPORTER_OTLP_ENDPOINT`. Metrics are exported by the provider in `meterProvider.ts` (below).
 - Uses the shared `appResource` (`server/instrumentation/resource.ts`: `service.name`, `service.version`, `deployment.environment.name`, `service.instance.id`) — the same resource logs use.
 - Also exposes `POST /v1/traces`, which **proxies the frontend's own spans** to the real collector, attaching `OTEL_EXPORTER_OTLP_HEADERS` server-side — so the collector's auth header never has to reach the browser bundle.
 
@@ -60,7 +60,25 @@ Use `withSpan(tracer, name, { kind, attributes }, async (span) => ...)` when nei
 
 ### Metrics — `server/instrumentation/metrics.ts`
 
-`cron.job.runs`, `cron.job.duration`, `cache.requests{result}`, `http.client.request.duration`, `db.client.operation.duration`, `pulsar.events`, and the observable gauge `tplink.circuit_breaker.open`.
+`meterProvider.ts` installs the global `MeterProvider` and `metrics.ts` imports it first. The order matters: the OpenTelemetry metrics API has no proxy provider, so an instrument created before registration drops every value without any error. Declare new instruments in `metrics.ts` (or from its `meter`), and keep attributes low-cardinality.
+
+In OpenObserve each metric is a stream with dots turned into underscores (`cron.job.runs` → `cron_job_runs`); histograms add `_bucket`, `_count`, `_sum`, `_min`, `_max`.
+
+| Area | Metric (attributes) |
+|------|---------------------|
+| HTTP | `http.server.request.duration` (route, method, status), `http.client.request.duration` (host, method, status) |
+| App | `app.process.memory` (type), `app.process.uptime`, `db.client.operation.duration`, `cache.requests` (result) |
+| Crons | `cron.job.runs`, `cron.job.duration` (cron.job.name, outcome) |
+| Home server | `server.memory.used`, `server.memory.total`, `server.network.throughput` (direction), `server.disk.usage.percent` (mountpoint), `speedtest.bandwidth` (direction), `speedtest.latency` |
+| Trains | `train.line.status` (line.code, line.color): 0 ok, 1 warning, 2 critical, -1 unknown |
+| Platforms | `platform.up` (platform.name), `platform.check.duration` (platform.name, platform.status) |
+| Assistant | `assistant.chat.duration` (model), `assistant.tokens` (model, type), `assistant.cost` (model), `assistant.tool.duration` (tool.name, outcome) |
+| Tuya | `tuya.device.state_changes`, `tuya.device.online`, `tuya.device.power` (device.name, device.kind), `tuya.sensor.events`, `tuya.sensor.value` (sensor.name, code), `pulsar.events` (event) |
+| Other | `camera.alarms` (camera.alarm.event, device.name), `notifications.sent` (outcome), `auth.logins` (outcome, persistent), `tplink.circuit_breaker.open` |
+
+`server.*`, `train.*`, `platform.*` and `speedtest.*` update when their cron runs; gauges of Tuya devices and sensors only after their first change since the process started.
+
+Signed-in requests also carry `enduser.id` and `user.name` on their span, for per-person panels over traces.
 
 ### Router telemetry (retransmission) — `server/instrumentation/routerTelemetry.ts`
 

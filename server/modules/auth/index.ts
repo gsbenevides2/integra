@@ -2,6 +2,7 @@ import {
   getLogger,
   logError,
 } from "@server/instrumentation/instrumentLogger";
+import { authLogins } from "@server/instrumentation/metrics";
 import { resolveUser } from "@server/shared/authz";
 import {
   cookieSeconds,
@@ -90,6 +91,7 @@ export const authRoutes = new Elysia({
           headers: request.headers,
         });
         const maxAge = cookieSeconds(persistent);
+        authLogins.add(1, { outcome: "success", persistent });
         return redirectTo(
           "/",
           clearFlow,
@@ -97,6 +99,7 @@ export const authRoutes = new Elysia({
           serializeCookie(ID_TOKEN_COOKIE, idToken, maxAge),
         );
       } catch (error) {
+        authLogins.add(1, { outcome: "error" });
         logError(log, "[auth] login failed", error as Error);
         return redirectTo("/?erro=sso", clearFlow);
       }

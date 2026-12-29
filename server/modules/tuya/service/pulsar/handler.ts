@@ -1,5 +1,9 @@
 import { SpanKind, trace } from "@opentelemetry/api";
 
+import {
+  tuyaSensorEvents,
+  tuyaSensorValue,
+} from "../../../../instrumentation/metrics";
 import { withSpan } from "../../../../instrumentation/withSpan";
 import { tuyaEvents } from "../../events";
 import { getDeviceStatus, type TuyaStatusEntry } from "../cloud/client";
@@ -104,6 +108,11 @@ async function handleSensorReport(
   await SensorService.saveReadings(readings);
   if (readings.length > 0) await SensorService.setLastEventAt(sensor.id, now);
   for (const reading of readings) {
+    const attributes = { "sensor.name": sensor.name, code: reading.code };
+    tuyaSensorEvents.add(1, attributes);
+    const numeric = { true: 1, false: 0 }[reading.value] ?? Number(reading.value);
+    if (reading.value !== "" && Number.isFinite(numeric))
+      tuyaSensorValue.record(numeric, attributes);
     tuyaEvents.emitSensorChange({
       sensor,
       code: reading.code,

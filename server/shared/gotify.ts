@@ -1,6 +1,7 @@
 import safeEnvGet from "@server/safeEnvGet";
 
 import { getLogger, logError } from "../instrumentation/instrumentLogger";
+import { notificationsSent } from "../instrumentation/metrics";
 
 export async function sendGotifyMessage(message: string): Promise<void> {
   const url = new URL("/message", safeEnvGet("GOTIFY_URL"));
@@ -12,6 +13,7 @@ export async function sendGotifyMessage(message: string): Promise<void> {
     },
     body: JSON.stringify({ title: "Integra", message, priority: 5 }),
   });
+  notificationsSent.add(1, { outcome: response.ok ? "success" : "error" });
   if (!response.ok) {
     throw new Error(
       `Gotify message failed: ${response.status} ${await response.text()}`,

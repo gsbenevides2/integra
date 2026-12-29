@@ -3,6 +3,7 @@ import {
   getLogger,
   logWarn,
 } from "@server/instrumentation/instrumentLogger";
+import { assistantToolDuration } from "@server/instrumentation/metrics";
 import {
   jsonValue,
   OPENINFERENCE_SPAN_KIND,
@@ -130,6 +131,10 @@ export function guardedTool<TInput extends z.ZodObject, TOutput>(
         output: detailValue(result),
         durationMs: Math.round(performance.now() - startedAt),
       };
+      assistantToolDuration.record(details.durationMs, {
+        "tool.name": config.name,
+        outcome: isToolError(result) ? "error" : "success",
+      });
       const action: AssistantAction = isToolError(result)
         ? { tool: config.name, ok: false, summary: result.error, ...details }
         : {
