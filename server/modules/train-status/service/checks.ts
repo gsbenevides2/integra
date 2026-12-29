@@ -1,5 +1,6 @@
 import { db } from "@server/db";
 import { trainStatusChecks } from "@server/db/schema";
+import { trainLineStatus } from "@server/instrumentation/metrics";
 
 import { and, type AnyColumn, eq, gte, lt, sql } from "drizzle-orm";
 
@@ -13,6 +14,8 @@ const newestFirst = (col: AnyColumn) => sql`${col} desc nulls last`;
 
 const HISTORY_PAGE_SIZE = 100;
 
+const SEVERITY = { OK: 0, WARNING: 1, CRITICAL: 2, UNKNOWN: -1 } as const;
+
 export abstract class TrainStatusService {
   // explicit ctor: bun cannot count an implicit one as covered
   protected constructor() {}
@@ -20,6 +23,12 @@ export abstract class TrainStatusService {
   static async checkAll(): Promise<void> {
     const lines = await getTrainLinesStatus();
     if (lines.length === 0) return;
+
+    for (const line of lines)
+      trainLineStatus.record(SEVERITY[line.status], {
+        "line.code": line.codigo,
+        "line.color": line.cor,
+      });
 
     const checkedAt = new Date();
     await db.insert(trainStatusChecks).values(

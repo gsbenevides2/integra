@@ -1,5 +1,10 @@
 import { db } from "@server/db";
 import { tuyaDeviceStateHistory } from "@server/db/schema";
+import {
+  tuyaDeviceOnline,
+  tuyaDevicePower,
+  tuyaStateChanges,
+} from "@server/instrumentation/metrics";
 
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
 
@@ -75,6 +80,11 @@ export abstract class StateService {
     if (latest && statesEqual(latest, state)) return false;
 
     StateService.publishDeviceChange(device, latest, state);
+    const attributes = { "device.name": device.name, "device.kind": device.kind };
+    tuyaStateChanges.add(1, attributes);
+    tuyaDeviceOnline.record(state.online ? 1 : 0, attributes);
+    if (state.power !== null)
+      tuyaDevicePower.record(state.power ? 1 : 0, attributes);
 
     await db.insert(tuyaDeviceStateHistory).values({
       deviceId: device.id,

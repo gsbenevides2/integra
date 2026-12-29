@@ -1,12 +1,13 @@
+// installs the MeterProvider before the plugin creates its HTTP histogram
+import "./meterProvider";
+
 import {
   getCurrentSpan,
   opentelemetry,
   setAttributes,
 } from "@elysia/opentelemetry";
 import { parseKeyPairsIntoRecord } from "@opentelemetry/core";
-import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
-import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { Elysia } from "elysia";
 
@@ -24,11 +25,6 @@ export const elysiaOtel = new Elysia({
       serviceName: SERVICE_NAME,
       resource: appResource,
       spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter())],
-      // Installs the global MeterProvider, so every meter in the app (and the
-      // plugin's own http.server.request.duration) is exported.
-      metricReader: new PeriodicExportingMetricReader({
-        exporter: new OTLPMetricExporter(),
-      }),
       // Capture Request Body and Request Headers and Sent to OTEL
       recordBody: true,
       headersToSpanAttributes: { request: ["*"] },

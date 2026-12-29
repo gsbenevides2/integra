@@ -4,6 +4,11 @@ import {
   logInfo,
   logWarn,
 } from "@server/instrumentation/instrumentLogger";
+import {
+  assistantCost,
+  assistantDuration,
+  assistantTokens,
+} from "@server/instrumentation/metrics";
 import { withSpan } from "@server/instrumentation/withSpan";
 import safeEnvGet from "@server/safeEnvGet";
 import type { AuthUser } from "@server/shared/authz";
@@ -220,6 +225,20 @@ export async function buildInput(
   );
 }
 
+function recordUsage(usage: AssistantUsage): AssistantUsage {
+  const attributes = { model: usage.model };
+  assistantDuration.record(usage.durationMs, attributes);
+  for (const [type, tokens] of [
+    ["input", usage.inputTokens],
+    ["output", usage.outputTokens],
+    ["cached", usage.cachedTokens],
+    ["reasoning", usage.reasoningTokens],
+  ] as const)
+    assistantTokens.add(tokens, { ...attributes, type });
+  if (usage.cost !== undefined) assistantCost.add(usage.cost, attributes);
+  return usage;
+}
+
 export abstract class AssistantAgent {
   // explicit ctor: bun cannot count an implicit one as covered
   constructor() {}
@@ -324,14 +343,16 @@ export abstract class AssistantAgent {
             images: [],
             endConversation: false,
             silent: true,
-            usage: usageSummary(model, await result.getUsage(), startedAt),
+            usage: recordUsage(usageSummary(model, await result.getUsage(), startedAt)),
           };
           emit({ type: "done", reply: silent });
           return silent;
         }
         const generated = (await result.getText()).trim() || FALLBACK_REPLY;
         const reply = guardActionClaims(generated, ctx.actions);
-        const usage = usageSummary(model, await result.getUsage(), startedAt);
+        const usage = recordUsage(
+          usageSummary(model, await result.getUsage(), startedAt),
+        );
         span.setAttributes({
           "output.value": reply,
           "output.mime_type": "text/plain",

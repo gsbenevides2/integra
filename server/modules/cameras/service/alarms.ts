@@ -8,6 +8,7 @@ import { SpanKind, trace } from "@opentelemetry/api";
 import { eq } from "drizzle-orm";
 
 import { getLogger, logError, logInfo } from "../../../instrumentation/instrumentLogger";
+import { cameraAlarms } from "../../../instrumentation/metrics";
 import { withSpan } from "../../../instrumentation/withSpan";
 
 const log = getLogger("cameras");
@@ -97,6 +98,7 @@ async function forwardAlarm(message: Record<string, unknown>, event: string, ip:
     .innerJoin(tplinkDevices, eq(tplinkDevices.id, tplinkInterfaces.deviceId))
     .where(eq(tplinkInterfaces.ip, ip));
   if (!device) return logInfo(log, "Camera alarm from unregistered IP dropped", { "client.address": ip });
+  cameraAlarms.add(1, { "camera.alarm.event": event, "device.name": device.name });
   const status = STATUS_LABELS[String(message.Status ?? "").toLowerCase()];
   await sendGotifyMessage(`📷 ${device.name}: ${label}${status ? ` (${status})` : ""}.`);
 }

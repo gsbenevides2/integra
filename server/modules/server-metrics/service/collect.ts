@@ -4,6 +4,14 @@ import {
   serverMetricsSnapshots,
   serverMetricsSpeedtestSnapshots,
 } from "@server/db/schema";
+import {
+  serverDiskUsage,
+  serverMemoryTotal,
+  serverMemoryUsed,
+  serverNetwork,
+  speedtestBandwidth,
+  speedtestLatency,
+} from "@server/instrumentation/metrics";
 import { runSshCommand } from "@server/shared/ssh";
 
 import { desc, lt } from "drizzle-orm";
@@ -49,6 +57,13 @@ export abstract class ServerMetricsService {
       mountedAt: disk.montado_em,
     }));
 
+    serverMemoryUsed.record(Number(status.memoria.usada_mb));
+    serverMemoryTotal.record(Number(status.memoria.total_mb));
+    serverNetwork.record(Number(status.rede.rx_kbs), { direction: "rx" });
+    serverNetwork.record(Number(status.rede.tx_kbs), { direction: "tx" });
+    for (const disk of disks)
+      serverDiskUsage.record(disk.usagePercent, { mountpoint: disk.mountedAt });
+
     await db.insert(serverMetricsSnapshots).values({
       memoryTotalMb: Math.round(Number(status.memoria.total_mb)),
       memoryUsedMb: Math.round(Number(status.memoria.usada_mb)),
@@ -62,6 +77,9 @@ export abstract class ServerMetricsService {
 
   static async collectSpeedtest(): Promise<void> {
     const { downloadMbps, uploadMbps, latencyMs } = await runCloudflareSpeedtest();
+    speedtestBandwidth.record(downloadMbps, { direction: "download" });
+    speedtestBandwidth.record(uploadMbps, { direction: "upload" });
+    speedtestLatency.record(latencyMs);
     await db.insert(serverMetricsSpeedtestSnapshots).values({
       downloadMbps,
       uploadMbps,

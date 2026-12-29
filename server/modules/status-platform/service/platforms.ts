@@ -1,5 +1,9 @@
 import { db } from "@server/db";
 import { platforms, platformStatusChecks } from "@server/db/schema";
+import {
+  platformCheckDuration,
+  platformUp,
+} from "@server/instrumentation/metrics";
 
 import { trace } from "@opentelemetry/api";
 import { and, type AnyColumn, eq, lt, sql } from "drizzle-orm";
@@ -57,11 +61,21 @@ export abstract class StatusPlatformService {
       async (span) => {
         const fetcher = Fetchers[platform.type];
         const checkedAt = new Date();
+        const startedAt = performance.now();
+        const measure = (status: string) => {
+          const attributes = { "platform.name": platform.name };
+          platformUp.record(status === "DOWN" ? 0 : 1, attributes);
+          platformCheckDuration.record(performance.now() - startedAt, {
+            ...attributes,
+            "platform.status": status,
+          });
+        };
         try {
           const result = await fetcher(platform.url, {
             ignoreSsl: platform.ignoreSsl,
           });
           span.setAttribute("platform.status", result.status);
+          measure(result.status);
           return {
             platformId: platform.id,
             status: result.status,
@@ -73,6 +87,7 @@ export abstract class StatusPlatformService {
           // A failing fetcher is stored as DOWN, but keep the real cause visible
           // (parser bug vs. real outage) without failing the whole cron run.
           span.setAttribute("platform.status", "DOWN");
+          measure("DOWN");
           span.recordException(error as Error);
           return {
             platformId: platform.id,
