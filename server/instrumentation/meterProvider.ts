@@ -14,7 +14,10 @@ import { appResource } from "./resource";
  * instrument is created against the real provider.
  */
 export function installMeterProvider(): void {
-  if (!process.env.OTEL_EXPORTER_OTLP_ENDPOINT) return;
+  const { OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_METRICS_ENDPOINT } =
+    process.env;
+  if (!OTEL_EXPORTER_OTLP_ENDPOINT && !OTEL_EXPORTER_OTLP_METRICS_ENDPOINT)
+    return;
   metrics.setGlobalMeterProvider(
     new MeterProvider({
       resource: appResource,
