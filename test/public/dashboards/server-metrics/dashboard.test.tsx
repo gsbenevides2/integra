@@ -430,6 +430,19 @@ describe("storage and network", () => {
     click("Ocultar");
   });
 
+  test("the offer to keep a change ends when the host reverts it", async () => {
+    let revert: (() => void) | undefined;
+    const real = globalThis.setTimeout;
+    globalThis.setTimeout = ((fn: () => void, ms?: number) => (ms === 60_000 ? ((revert = fn), 0) : real(fn, ms))) as never;
+    await open("Rede");
+    await screen.findByText("veth1");
+    await run("Adicionar ponte", { "Nome da interface": "br1" });
+    await screen.findByText("Manter mudança");
+    act(() => revert!());
+    expect(screen.queryByText("Manter mudança")).toBeNull();
+    globalThis.setTimeout = real;
+  });
+
   test("network changes ask to be kept", async () => {
     await open("Rede");
     await screen.findByText("veth1");

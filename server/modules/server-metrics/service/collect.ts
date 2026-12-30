@@ -59,7 +59,7 @@ export abstract class ServerMetricsService {
       const first = await sample();
       const started = Date.now();
       const second = await sample();
-      const seconds = Math.max((Date.now() - started) / 1000, 1);
+      const seconds = Math.max((Date.now() - started) / 1000, 0.001);
       const rate = (key: "read" | "written") =>
         Math.max(0, Math.round((sum(second, key) - sum(first, key)) / 1024 / seconds));
       return {

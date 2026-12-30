@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 import { Button } from "@public/components/Button";
 import { Modal } from "@public/components/Modal";
@@ -58,6 +58,7 @@ function InterfaceActions({ link, onDone, onDeleted }: { link: Interface; onDone
   );
 }
 
+const REVERT_MS = 60_000;
 const ADD: [string, string][] = [["wireguard", "Adicionar VPN"], ["bond", "Adicionar vínculo"], ["team", "Adicionar equipe"], ["bridge", "Adicionar ponte"], ["vlan", "Adicionar VLAN"]];
 
 export function NetworkTab() {
@@ -65,15 +66,22 @@ export function NetworkTab() {
   const { points, rates } = useRates(data?.counters.filter((c) => c.name !== "lo"), at, ["tx", "rx"]);
   const [open, setOpen] = useState<string | null>(null);
   const [logs, setLogs] = useState(false);
-  const [pending, setPending] = useState(false);
+  // when the unconfirmed change was made; 0 when there is none
+  const [pending, setPending] = useState(0);
+  // the host reverts on its own after this long, so there is nothing left to keep
+  useEffect(() => {
+    if (!pending) return;
+    const expiry = setTimeout(() => setPending(0), REVERT_MS);
+    return () => clearTimeout(expiry);
+  }, [pending]);
   if (!data) return <Loading error={error} />;
 
   const changed = () => {
-    setPending(true);
+    setPending(Date.now());
     reload();
   };
   const link = data.interfaces.find((i) => i.name === open);
-  const confirm: ActionSpec = { action: "net-confirm", title: "Manter a mudança de rede", onDone: () => setPending(false) };
+  const confirm: ActionSpec = { action: "net-confirm", title: "Manter a mudança de rede", onDone: () => setPending(0) };
 
   const table = (managed: boolean) => (
     <Table
@@ -91,7 +99,7 @@ export function NetworkTab() {
 
   return (
     <div className="flex flex-col gap-3">
-      {pending && (
+      {pending > 0 && (
         <div className="
           flex flex-wrap items-center justify-between gap-2 rounded-lg
           bg-orange-950 p-3 text-sm

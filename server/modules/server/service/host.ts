@@ -36,7 +36,8 @@ export async function admin(action: string, args: Record<string, unknown>) {
     return stdout;
   } catch (error) {
     const message = (error as Error).message.replace(/^SSH command exited with code \d+: /, "");
-    if (/sudo:|command not found|No such file/.test(message))
+    // only sudo itself says the helper is missing; the helper's own errors mention other files
+    if (/^sudo: (a password|a terminal|.*integra-admin)/.test(message))
       throw status(503, { error: "integra-admin não está instalado no servidor (veja docs/server.md)" });
     throw status(422, { error: message.trim() });
   }

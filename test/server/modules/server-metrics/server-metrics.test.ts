@@ -11,13 +11,13 @@ mock.module("@server/db", () => ({ db: new Proxy({}, { get: (_t, p) => (fake.db 
 
 const sshPath = "@server/shared/ssh";
 const realSsh = { ...(await import(sshPath)) };
-let sshOut = "";
+let sshOut: string | (() => string) = "";
 const sshCalls: string[] = [];
 mock.module(sshPath, () => ({
   ...realSsh,
   runSshCommand: async (cmd: string) => {
     sshCalls.push(cmd);
-    return { stdout: sshOut, stderr: "" };
+    return { stdout: typeof sshOut === "function" ? sshOut() : sshOut, stderr: "" };
   },
 }));
 afterAll(() => {
@@ -154,10 +154,12 @@ describe("routes", () => {
 
 test("extras turn two readings into rates", async () => {
   let read = 0;
-  sshOut = "";
   const reading = () =>
     JSON.stringify({ cpu: { percent: 7, temperature: 50, load: [1] }, memory: { swapTotal: 3 * 1024 ** 2, swapFree: 1024 ** 2 }, disks: [{ read: ++read * 2048, written: read * 4096 }] });
-  sshOut = reading();
+  sshOut = reading;
+  // 500 ms between the readings: 2 KB read and 4 KB written in that time
+  const clock = spyOn(Date, "now").mockReturnValueOnce(1000).mockReturnValueOnce(1500);
   const extras = await ServerMetricsService.getExtras();
-  expect(extras).toMatchObject({ cpuPercent: 7, cpuTemperature: 50, load1: 1, swapUsedMb: 2, diskReadKbs: 0, diskWriteKbs: 0 });
+  clock.mockRestore();
+  expect(extras).toMatchObject({ cpuPercent: 7, cpuTemperature: 50, load1: 1, swapUsedMb: 2, diskReadKbs: 4, diskWriteKbs: 8 });
 });

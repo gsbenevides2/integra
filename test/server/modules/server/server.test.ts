@@ -122,6 +122,11 @@ describe("actions", () => {
     const refused = await call("POST", "/actions/upgrade", { args: {} });
     expect(refused.status).toBe(422);
     expect(JSON.stringify(refused.body)).toContain("dispositivo do sistema");
+    // a package the action needs is missing: not the helper
+    reply = () => {
+      throw new Error("SSH command exited with code 1: [Errno 2] No such file or directory: 'mkfs.xfs'");
+    };
+    expect((await call("POST", "/actions/upgrade", { args: {} })).status).toBe(422);
   });
 
   test("user units need no root", async () => {
