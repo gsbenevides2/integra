@@ -7,7 +7,7 @@ export const REDACTED = "REDACTED";
 const SECRET_KEY = /password|passphrase|secret_line/i;
 /** Routes whose request or response is private as a whole. */
 const PRIVATE_REQUEST = /^\/api\/server\/terminal/;
-const PRIVATE_RESPONSE = /^\/api\/server\/(logs|unit$|terminal)/;
+const PRIVATE_RESPONSE = /^\/api\/server\/(logs|unit$|terminal|keys|failed-logins|account|overview)/;
 const BODY_ATTRIBUTES = ["http.request.body", "http.response.body"] as const;
 
 function scrub(value: unknown): unknown {

@@ -157,8 +157,12 @@ def logs(args):
             continue
         # binary fields come as byte arrays; nobody can read them anyway
         entries.append({k: v for k, v in entry.items() if isinstance(v, str)})
+    # oldest first, so the client's cursor is the last entry; --grep makes journalctl answer newest first
+    stamp = lambda entry: int(entry.get("__REALTIME_TIMESTAMP", 0))
+    if entries and stamp(entries[0]) > stamp(entries[-1]):
+        entries.reverse()
     identifiers = sh(["journalctl", "--field=SYSLOG_IDENTIFIER", "--no-pager"]).split()
-    return {"entries": entries[::-1], "identifiers": sorted(identifiers)}
+    return {"entries": entries, "identifiers": sorted(identifiers)}
 
 
 def scope_of(args):

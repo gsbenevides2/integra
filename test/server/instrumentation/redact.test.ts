@@ -1,4 +1,4 @@
-import { REDACTED, RedactingSpanProcessor, redactText } from "@server/instrumentation/redact";
+import { REDACTED, RedactingSpanProcessor, redactSpan, redactText } from "@server/instrumentation/redact";
 
 import { expect, test } from "bun:test";
 
@@ -41,4 +41,10 @@ test("redacts bodies, exception events and status before exporting", async () =>
   await processor.forceFlush();
   await processor.shutdown();
   expect(calls).toEqual(["start", "end", "end", "end", "flush", "shutdown"]);
+});
+
+test.each(["keys", "failed-logins", "account", "accounts", "overview"])("hides the %s response", (view) => {
+  const read = span({ "url.path": `/api/server/${view}`, "http.response.body": '["x"]' });
+  redactSpan(read as never);
+  expect(read.attributes["http.response.body"]).toBe(REDACTED);
 });

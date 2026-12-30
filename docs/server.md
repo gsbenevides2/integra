@@ -55,5 +55,5 @@ O usuário SSH do Integra continua podendo tudo o que ele já pode no host. Se e
 
 - Senhas vão por stdin; `runSshCommand` grava `ssh.stdin` como `REDACTED`.
 - A saída de leituras e ações é traçada como `REDACTED`.
-- `RedactingSpanProcessor` apaga chaves `password`, o corpo do terminal e a resposta de logs antes de o span sair do processo.
+- `RedactingSpanProcessor` apaga chaves `password`, o corpo do terminal e as respostas de logs, visão geral, contas, chaves e logins que falharam antes de o span sair do processo.
 - Logs, chaves e terminal são mascarados no session replay (`data-o2-privacy`).

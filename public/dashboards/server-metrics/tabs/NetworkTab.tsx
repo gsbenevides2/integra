@@ -25,7 +25,7 @@ interface Interface {
 const IPV4: [string, string][] = [["", "Manter"], ["auto", "Automático (DHCP)"], ["manual", "Manual"], ["disabled", "Desativado"]];
 const IPV6: [string, string][] = [...IPV4, ["ignore", "Ignorar"]];
 
-function InterfaceActions({ link, onDone }: { link: Interface; onDone: () => void }) {
+function InterfaceActions({ link, onDone, onDeleted }: { link: Interface; onDone: () => void; onDeleted: () => void }) {
   const args = { interface: link.name };
   return (
     <div className="flex flex-wrap gap-1">
@@ -51,7 +51,7 @@ function InterfaceActions({ link, onDone }: { link: Interface; onDone: () => voi
         action: "net-member", title: `Adicionar membro a ${link.name}`, args: { master: link.name }, onDone,
         fields: [{ name: "interface", label: "Interface" }],
       }}>Adicionar membro</ActionButton>
-      <ActionButton spec={{ action: "net-delete", title: `Excluir ${link.connection}`, warning: "Não é desfeito sozinho.", args: { ...args, connection: link.connection }, confirm: "connection", onDone }}>
+      <ActionButton spec={{ action: "net-delete", title: `Excluir ${link.connection}`, warning: "Não é desfeito sozinho.", args: { ...args, connection: link.connection }, confirm: "connection", onDone: onDeleted }}>
         Excluir
       </ActionButton>
     </div>
@@ -123,7 +123,7 @@ export function NetworkTab() {
             ["IPv4", link.ipv4.join(", ") || "—"], ["IPv6", link.ipv6.join(", ") || "—"], ["MTU", link.mtu],
             ["Membros", data.interfaces.filter((i) => i.master === link.name).map((i) => i.name).join(", ") || "—"],
           ]} />
-          {link.managed && <InterfaceActions link={link} onDone={changed} />}
+          {link.managed && <InterfaceActions link={link} onDone={changed} onDeleted={reload} />}
         </>}
       </Modal>
     </div>

@@ -440,12 +440,16 @@ describe("storage and network", () => {
     await screen.findByText("Manter mudança");
     await run("Manter mudança");
     await waitFor(() => expect(screen.queryByText("Manter mudança")).toBeNull());
+    click("eth0", 0);
+    await run("Excluir", {}, "eth0");
+    expect(sent("/api/server/actions/net-delete")).toMatchObject({ confirm: "eth0" });
+    expect(screen.queryByText("Manter mudança")).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
     await run("Adicionar ponte", { "Nome da interface": "br1" });
     click("eth0", 0);
     await run("Desativar");
     await run("Editar");
     await run("Adicionar membro", { Interface: "eth1" });
-    await run("Excluir", {}, "eth0");
     fireEvent.keyDown(window, { key: "Escape" });
     click("br9");
     expect(screen.getByRole("button", { name: "Ativar" })).toBeTruthy();
