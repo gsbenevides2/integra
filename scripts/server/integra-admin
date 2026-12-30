@@ -1,0 +1,632 @@
+#!/usr/bin/env python3
+"""The only thing the Integra may run as root (see docs/server.md).
+
+Usage: `integra-admin <action>` with the arguments as a JSON object on stdin, so
+nothing from the web ever reaches a command line or a shell. Every action and
+every argument is validated here: this file is the security boundary, the web
+application in front of it is not trusted.
+
+INTEGRA_ADMIN_DRY_RUN=1 prints the commands instead of running them (tests);
+sudo drops the variable, so it has no effect on the installed script.
+"""
+
+import json
+import os
+import pwd
+import grp
+import re
+import subprocess
+import sys
+
+DRY_RUN = os.environ.get("INTEGRA_ADMIN_DRY_RUN") == "1"
+SELF = "/usr/local/sbin/integra-admin"
+STATE_DIR = "/run/integra-admin"
+REVERT_FILE = STATE_DIR + "/net-revert.json"
+REVERT_UNIT = "integra-net-revert"
+REVERT_SECONDS = 60
+# The account the Integra logs in with: it must never lose access nor gain it.
+CALLER = os.environ.get("SUDO_USER") or os.environ.get("INTEGRA_ADMIN_CALLER", "")
+
+# Membership in any of these is as good as root.
+PRIVILEGED_GROUPS = {"root", "sudo", "admin", "wheel", "docker", "lxd", "disk", "shadow", "kmem"}
+# Stopping these cuts the access to the machine or takes the Integra down.
+ESSENTIAL_UNITS = re.compile(
+    r"^(ssh|sshd|docker|containerd|NetworkManager|dbus|systemd-.*|cloudflared|traefik)(@.*)?\.(service|socket)$"
+)
+# Starting one of these takes the machine (or the way into it) away.
+DISRUPTIVE_UNITS = re.compile(r"^(rescue|emergency|halt|poweroff|reboot|kexec|shutdown|ctrl-alt-del|systemd-(halt|poweroff|reboot|kexec))\.(target|service)$")
+VIRTUAL_INTERFACES = re.compile(r"^(lo|docker\d+|br-[0-9a-f]+|veth.*|zt.*)$")
+SYSTEM_MOUNTS = ("/", "/boot", "/boot/efi", "/usr", "/var", "/home", "[SWAP]")
+
+
+class Refused(Exception):
+    pass
+
+
+def refuse(message):
+    raise Refused(message)
+
+
+def run(argv, stdin=None):
+    """Runs a command without a shell; `stdin` is never echoed."""
+    if DRY_RUN:
+        print(json.dumps(argv))
+        return ""
+    done = subprocess.run(argv, input=stdin, capture_output=True, text=True)
+    if done.returncode != 0:
+        refuse((done.stderr or done.stdout).strip() or f"{argv[0]} falhou")
+    print(done.stdout, end="")
+    return done.stdout
+
+
+def read(argv):
+    """A read-only command, run even in dry-run mode; empty when unavailable."""
+    try:
+        return subprocess.run(argv, capture_output=True, text=True).stdout
+    except OSError:
+        return ""
+
+
+# ---------------------------------------------------------------- validation
+
+
+def text(args, key, pattern, required=True):
+    value = args.get(key)
+    if value in (None, ""):
+        if required:
+            refuse(f"campo obrigatório: {key}")
+        return None
+    if not isinstance(value, str) or not re.fullmatch(pattern, value):
+        refuse(f"valor inválido: {key}")
+    return value
+
+
+def choice(args, key, options):
+    value = args.get(key)
+    if value not in options:
+        refuse(f"valor inválido: {key}")
+    return value
+
+
+def secret_line(args, key):
+    value = args.get(key)
+    if not isinstance(value, str) or not 8 <= len(value) <= 128 or re.search(r"[\x00-\x1f]", value):
+        refuse(f"{key} deve ter de 8 a 128 caracteres")
+    return value
+
+
+USERNAME = r"[a-z_][a-z0-9_-]{0,31}"
+UNIT = r"[A-Za-z0-9:_.@\\-]{1,200}\.(service|socket|timer|target|path)"
+DEVICE = r"/dev/(sd[a-z]+\d*|nvme\d+n\d+(p\d+)?|vd[a-z]+\d*|md\d+)"
+MOUNTPOINT = r"/(mnt|media|srv)/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*"
+INTERFACE = r"[A-Za-z0-9._-]{1,15}"
+
+
+def mountpoint(args, key="mountpoint"):
+    value = text(args, key, MOUNTPOINT)
+    # a symlink (possible under /media/<user>) would redirect the mount anywhere
+    if ".." in value.split("/") or os.path.realpath(value) != value:
+        refuse(f"valor inválido: {key}")
+    return value
+
+
+def regular_user(args, key="username"):
+    """A human account that is neither root, a system account nor the caller."""
+    name = text(args, key, USERNAME)
+    if name == CALLER:
+        refuse("essa é a conta usada pelo Integra")
+    try:
+        entry = pwd.getpwnam(name)
+    except KeyError:
+        refuse("conta não existe")
+    if not 1000 <= entry.pw_uid < 60000:
+        refuse("contas de sistema não podem ser alteradas")
+    return name
+
+
+def is_privileged(name):
+    gid = pwd.getpwnam(name).pw_gid
+    groups = {g.gr_name for g in grp.getgrall() if name in g.gr_mem or g.gr_gid == gid}
+    return bool(groups & PRIVILEGED_GROUPS)
+
+
+def unprivileged_user(args):
+    """Credentials of an administrator are never set from the web."""
+    name = regular_user(args)
+    if is_privileged(name):
+        refuse("credenciais de administradores só mudam direto no servidor")
+    return name
+
+
+def groups_list(args, current=()):
+    raw = text(args, "groups", r"[a-z0-9_,-]*", required=False) or ""
+    wanted = [g for g in raw.split(",") if g]
+    for group in wanted:
+        if group in PRIVILEGED_GROUPS and group not in current:
+            refuse(f"o grupo {group} dá acesso de root e não pode ser adicionado pela web")
+    return wanted
+
+
+def shell(args):
+    value = text(args, "shell", r"/[A-Za-z0-9/_.-]+")
+    with open("/etc/shells") as file:
+        allowed = file.read().split()
+    if value not in allowed and value not in ("/usr/sbin/nologin", "/bin/false"):
+        refuse("shell não listado em /etc/shells")
+    return value
+
+
+def block_devices():
+    out = read(["lsblk", "-J", "-p", "-o", "NAME,MOUNTPOINT"])
+    return json.loads(out or '{"blockdevices": []}')["blockdevices"]
+
+
+def mounts_under(node):
+    found = [node["mountpoint"]] if node.get("mountpoint") else []
+    for child in node.get("children", []):
+        found += mounts_under(child)
+    return found
+
+
+def find_device(nodes, path, parents=()):
+    for node in nodes:
+        if node["name"] == path:
+            return node, parents
+        found = find_device(node.get("children", []), path, (*parents, node))
+        if found:
+            return found
+    return None
+
+
+def data_device(args, key="device", must_be_unmounted=True):
+    """A block device that does not hold the running system."""
+    path = text(args, key, DEVICE)
+    found = find_device(block_devices(), path)
+    if not found:
+        if DRY_RUN:
+            return path
+        refuse("dispositivo não encontrado")
+    node, parents = found
+    disk = parents[0] if parents else node
+    if any(m in SYSTEM_MOUNTS for m in mounts_under(disk)):
+        refuse("dispositivo do sistema")
+    if must_be_unmounted and mounts_under(node):
+        refuse("desmonte antes")
+    return path
+
+
+def partition_of(path):
+    """(/dev/sdb, "1") for /dev/sdb1."""
+    match = re.fullmatch(r"(/dev/nvme\d+n\d+)p(\d+)|(/dev/(?:sd|vd)[a-z]+)(\d+)", path)
+    if not match:
+        refuse("não é uma partição")
+    return (match[1] or match[3], match[2] or match[4])
+
+
+def default_interfaces():
+    return set(re.findall(r"\bdev (\S+)", read(["ip", "route", "show", "default"])))
+
+
+def editable_interface(args, key="interface"):
+    name = text(args, key, INTERFACE)
+    if VIRTUAL_INTERFACES.match(name):
+        refuse("interface virtual, gerenciada por outro programa")
+    if name in default_interfaces():
+        refuse("é a interface que dá acesso ao servidor")
+    return name
+
+
+# ------------------------------------------------------------------- actions
+
+
+def power(args):
+    run(["systemctl", choice(args, "mode", ("reboot", "poweroff"))])
+
+
+def set_hostname(args):
+    run(["hostnamectl", "set-hostname", text(args, "hostname", r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")])
+
+
+def set_time(args):
+    zone = text(args, "timezone", r"[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}", required=False)
+    ntp = args.get("ntp")
+    moment = text(args, "time", r"\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?", required=False)
+    if zone:
+        run(["timedatectl", "set-timezone", zone])
+    if ntp is not None:
+        run(["timedatectl", "set-ntp", "true" if ntp else "false"])
+    if moment:
+        run(["timedatectl", "set-time", moment])
+
+
+def unit_action(args):
+    name = text(args, "unit", UNIT)
+    verb = choice(args, "verb", ("start", "stop", "restart", "enable", "disable", "mask", "unmask", "reset-failed"))
+    if verb in ("stop", "disable", "mask") and ESSENTIAL_UNITS.match(name):
+        refuse("unidade essencial para o acesso ao servidor")
+    if verb in ("start", "restart", "enable") and DISRUPTIVE_UNITS.match(name):
+        refuse("para reiniciar ou desligar use a opção de energia")
+    run(["systemctl", verb, "--", name])
+
+
+def create_timer(args):
+    """The command runs as the caller, never as root."""
+    name = text(args, "name", r"[a-z0-9-]{1,50}")
+    description = text(args, "description", r"[^\n\r]{0,200}", required=False) or name
+    command = text(args, "command", r"[^\n\r]{1,1000}")
+    if not CALLER or CALLER == "root":
+        refuse("usuário de execução desconhecido")
+    if choice(args, "trigger", ("calendar", "boot")) == "boot":
+        delay = text(args, "delay", r"\d{1,5}(s|min|h)")
+        when = f"OnBootSec={delay}"
+    else:
+        calendar = text(args, "calendar", r"[A-Za-z0-9*:,/.~ -]{1,100}")
+        when = f"OnCalendar={calendar}\nPersistent=true"
+    base = f"/etc/systemd/system/integra-{name}"
+    if not DRY_RUN and os.path.exists(base + ".timer"):
+        refuse("já existe um timer com esse nome")
+    escaped = command.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$$")
+    write(base + ".service", f'[Unit]\nDescription={description}\n\n[Service]\nType=oneshot\nUser={CALLER}\nExecStart=/bin/sh -c "{escaped}"\n')
+    write(base + ".timer", f"[Unit]\nDescription={description}\n\n[Timer]\n{when}\n\n[Install]\nWantedBy=timers.target\n")
+    run(["systemctl", "daemon-reload"])
+    run(["systemctl", "enable", "--now", f"integra-{name}.timer"])
+
+
+def write(path, content):
+    if DRY_RUN:
+        print(json.dumps(["write", path, content]))
+        return
+    with open(path, "w") as file:
+        file.write(content)
+
+
+def upgrade(_args):
+    """Detached: an upgrade outlives the SSH session and may restart services."""
+    run([
+        "systemd-run", "--unit=integra-upgrade", "--collect", "--setenv=DEBIAN_FRONTEND=noninteractive",
+        "/bin/sh", "-c", "apt-get update && apt-get -y -o Dpkg::Options::=--force-confold upgrade",
+    ])
+
+
+def failed_logins(_args):
+    run(["lastb", "-n", "20", "-F", "-w"])
+
+
+def create_group(args):
+    run(["groupadd", "--", text(args, "group", USERNAME)])
+
+
+def create_user(args):
+    name = text(args, "username", USERNAME)
+    full = text(args, "fullName", r"[^:,\n\r]{0,100}", required=False) or ""
+    password = secret_line(args, "password")
+    argv = ["useradd", "--create-home", "--comment", full, "--shell", shell(args)]
+    uid = text(args, "uid", r"[1-5]?\d{4}", required=False)
+    if uid:
+        if not 1000 <= int(uid) < 60000:
+            refuse("UID fora da faixa de contas comuns")
+        argv += ["--uid", uid]
+    home = text(args, "home", r"/home/[a-z0-9_-]+", required=False)
+    if home:
+        argv += ["--home-dir", home]
+    groups = groups_list(args)
+    if groups:
+        argv += ["--groups", ",".join(groups)]
+    run([*argv, "--", name])
+    run(["chpasswd"], stdin=f"{name}:{password}\n")
+
+
+def edit_user(args):
+    name = regular_user(args)
+    current = {g.gr_name for g in grp.getgrall() if name in g.gr_mem}
+    argv = ["usermod"]
+    full = text(args, "fullName", r"[^:,\n\r]{0,100}", required=False)
+    if full is not None:
+        argv += ["--comment", full]
+    admin_account = is_privileged(name)
+    if args.get("shell"):
+        new_shell = shell(args)
+        if admin_account and new_shell.endswith(("nologin", "false")):
+            refuse("isso trancaria um administrador para fora")
+        argv += ["--shell", new_shell]
+    if args.get("groups") is not None:
+        wanted = groups_list(args, current)
+        if current & PRIVILEGED_GROUPS - set(wanted):
+            refuse("grupos de administrador só são removidos direto no servidor")
+        argv += ["--groups", ",".join(wanted)]
+    if len(argv) == 1:
+        refuse("nada para alterar")
+    run([*argv, "--", name])
+
+
+def set_password(args):
+    name = unprivileged_user(args)
+    run(["chpasswd"], stdin=f"{name}:{secret_line(args, 'password')}\n")
+
+
+def expiry(args):
+    name = unprivileged_user(args)
+    date = text(args, "accountExpires", r"\d{4}-\d\d-\d\d|never", required=False)
+    days = text(args, "passwordMaxDays", r"\d{1,5}", required=False)
+    if date:
+        run(["chage", "--expiredate", "-1" if date == "never" else date, name])
+    if days:
+        run(["chage", "--maxdays", days, name])
+    if args.get("forceChange"):
+        run(["chage", "--lastday", "0", name])
+
+
+def keys_file(name):
+    return os.path.join(pwd.getpwnam(name).pw_dir, ".ssh", "authorized_keys")
+
+
+def as_user(name, script, value):
+    """Runs as the account itself, so a symlinked file cannot touch root's."""
+    run(["runuser", "-u", name, "--", "sh", "-c", script, "sh", keys_file(name)], stdin=value)
+
+
+def list_keys(args):
+    name = text(args, "username", USERNAME)
+    entry = pwd.getpwnam(name)
+    if not 1000 <= entry.pw_uid < 60000:
+        refuse("contas de sistema não podem ser lidas")
+    as_user(name, 'cat -- "$1" 2>/dev/null || true', None)
+
+
+def add_key(args):
+    name = unprivileged_user(args)
+    key = text(args, "key", r"(ssh-(ed25519|rsa)|ecdsa-sha2-nistp\d+|sk-[a-z0-9@.-]+) [A-Za-z0-9+/=]+( [^\n\r]{0,100})?")
+    as_user(name, 'umask 077; mkdir -p -- "${1%/*}" && cat >> "$1"', key + "\n")
+
+
+def remove_key(args):
+    name = unprivileged_user(args)
+    blob = text(args, "blob", r"[A-Za-z0-9+/=]{20,}")
+    as_user(name, 'blob=$(cat); grep -vF -- "$blob" "$1" > "$1.new"; cat "$1.new" > "$1"; rm -f -- "$1.new"', blob)
+
+
+def terminate_user(args):
+    run(["loginctl", "terminate-user", regular_user(args)])
+
+
+def delete_user(args):
+    name = regular_user(args)
+    if is_privileged(name):
+        refuse("administradores só são excluídos direto no servidor")
+    run(["userdel", *(["--remove"] if args.get("removeHome") else []), "--", name])
+
+
+def mount(args):
+    run(["mount", "--", mountpoint(args)])
+
+
+def unmount(args):
+    run(["umount", "--", mountpoint(args)])
+
+
+def mount_nfs(args):
+    server = text(args, "server", r"[A-Za-z0-9.-]{1,100}")
+    export = text(args, "export", r"/[A-Za-z0-9._/-]*")
+    target = mountpoint(args)
+    run(["mkdir", "-p", "--", target])
+    run(["mount", "-t", "nfs", "-o", "nosuid,nodev", "--", f"{server}:{export}", target])
+
+
+def format_device(args):
+    path = data_device(args)
+    kind = choice(args, "fstype", ("ext4", "xfs", "btrfs"))
+    run([f"mkfs.{kind}", "-F" if kind == "ext4" else "-f", path])
+
+
+def delete_partition(args):
+    disk, number = partition_of(data_device(args))
+    run(["sfdisk", "--delete", disk, number])
+
+
+def check_ext(path):
+    """e2fsck exits 1 after fixing something, which is not a failure."""
+    argv = ["e2fsck", "-f", "-y", path]
+    if DRY_RUN:
+        run(argv)
+        return
+    done = subprocess.run(argv, capture_output=True, text=True)
+    if done.returncode > 1:
+        refuse((done.stderr or done.stdout).strip() or "e2fsck falhou")
+
+
+def resize_partition(args):
+    """Only ext filesystems (or none): the device is unmounted, and XFS and btrfs grow mounted only."""
+    path = data_device(args)
+    disk, number = partition_of(path)
+    size = text(args, "sizeGb", r"\d{1,6}", required=False)
+    fstype = read(["lsblk", "-dno", "FSTYPE", path]).strip() or args.get("fstype") or ""
+    # checked before anything changes, so a refusal never leaves half a resize behind
+    if fstype not in ("", "ext2", "ext3", "ext4"):
+        refuse(f"não sei redimensionar {fstype} desmontado: faça direto no servidor")
+    if not size:
+        run(["growpart", disk, number])
+        if fstype:
+            check_ext(path)
+            run(["resize2fs", path])
+        return
+    if fstype != "ext4":
+        refuse("só ext4 pode ser reduzido")
+    # order matters: the filesystem shrinks first, then the partition around it
+    check_ext(path)
+    run(["resize2fs", path, f"{size}G"])
+    run(["parted", "---pretend-input-tty", disk, "resizepart", number, f"{size}GiB"], stdin="Yes\n")
+
+
+def create_raid(args):
+    level = choice(args, "level", ("0", "1", "5", "10"))
+    raw = text(args, "devices", r"[/a-z0-9,]+")
+    devices = [data_device({"device": d}) for d in raw.split(",")]
+    if len(devices) < 2 or len(set(devices)) != len(devices):
+        refuse("informe ao menos dois dispositivos diferentes")
+    name = text(args, "name", r"md\d{1,3}")
+    run(["mdadm", "--create", f"/dev/{name}", "--run", f"--level={level}", f"--raid-devices={len(devices)}", *devices])
+
+
+# Network changes undo themselves unless confirmed: a wrong address would
+# otherwise leave the server unreachable with nobody able to fix it from here.
+
+
+def guarded(apply, revert):
+    """Schedules `revert` (a list of argv) before running `apply`."""
+    if not DRY_RUN:
+        os.makedirs(STATE_DIR, mode=0o700, exist_ok=True)
+        if os.path.exists(REVERT_FILE):
+            refuse("há uma mudança de rede aguardando confirmação")
+    write(REVERT_FILE, json.dumps(revert))
+    try:
+        run(["systemd-run", f"--unit={REVERT_UNIT}", "--collect", f"--on-active={REVERT_SECONDS}", SELF, "net-revert"])
+    except BaseException:
+        # without the timer the file would block every later change
+        if not DRY_RUN:
+            os.remove(REVERT_FILE)
+        raise
+    for argv in apply:
+        run(argv)
+
+
+def net_confirm(_args):
+    run(["systemctl", "stop", f"{REVERT_UNIT}.timer"])
+    run(["rm", "-f", REVERT_FILE])
+
+
+def net_revert(_args):
+    with open(REVERT_FILE) as file:
+        commands = json.load(file)
+    os.remove(REVERT_FILE)
+    for argv in commands:
+        subprocess.run(argv)
+
+
+def connection_value(connection, field):
+    return read(["nmcli", "-g", field, "connection", "show", connection]).strip()
+
+
+def connection_of(args, interface):
+    """A profile name from the web must be the one that interface is using."""
+    connection = text(args, "connection", r"[^\n\r-][^\n\r]{0,99}")
+    if read(["nmcli", "-g", "GENERAL.CONNECTION", "device", "show", interface]).strip() != connection:
+        refuse("a conexão não é a dessa interface")
+    return connection
+
+
+def net_toggle(args):
+    name = editable_interface(args)
+    up = choice(args, "state", ("up", "down"))
+    down = "down" if up == "up" else "up"
+    verb = {"up": "connect", "down": "disconnect"}
+    guarded([["nmcli", "device", verb[up], name]], [["nmcli", "device", verb[down], name]])
+
+
+def net_configure(args):
+    name = editable_interface(args)
+    connection = connection_of(args, name)
+    changes = []
+    autoconnect = args.get("autoconnect")
+    if autoconnect is not None:
+        changes.append(("connection.autoconnect", "yes" if autoconnect else "no"))
+    for family, pattern in (("ipv4", r"[0-9./]+"), ("ipv6", r"[0-9a-fA-F:./]+")):
+        method = args.get(f"{family}Method")
+        if not method:
+            continue
+        options = ("auto", "manual", "disabled") if family == "ipv4" else ("auto", "manual", "ignore", "disabled")
+        choice(args, f"{family}Method", options)
+        address = text(args, f"{family}Address", pattern, required=method == "manual")
+        gateway = text(args, f"{family}Gateway", pattern, required=False)
+        changes += [(f"{family}.method", method), (f"{family}.addresses", address or ""), (f"{family}.gateway", gateway or "")]
+    mtu = text(args, "mtu", r"\d{3,4}", required=False)
+    if mtu:
+        changes.append(("802-3-ethernet.mtu", mtu))
+    stp = args.get("stp")
+    if stp is not None:
+        changes.append(("bridge.stp", "yes" if stp else "no"))
+    if not changes:
+        refuse("nada para alterar")
+    before = [(field, connection_value(connection, field)) for field, _ in changes]
+    modify = lambda pairs: ["nmcli", "connection", "modify", connection, *[x for pair in pairs for x in pair]]
+    reapply = ["nmcli", "device", "reapply", name]
+    guarded([modify(changes), reapply], [modify(before), reapply])
+
+
+def net_add(args):
+    kind = choice(args, "type", ("vlan", "bridge", "bond", "team", "wireguard"))
+    name = text(args, "name", INTERFACE)
+    if VIRTUAL_INTERFACES.match(name):
+        refuse("nome reservado")
+    argv = ["nmcli", "connection", "add", "type", kind, "con-name", name, "ifname", name]
+    if kind == "vlan":
+        parent = text(args, "parent", INTERFACE)
+        argv += ["dev", parent, "id", text(args, "vlanId", r"\d{1,4}")]
+    guarded([argv], [["nmcli", "connection", "delete", name]])
+
+
+def net_member(args):
+    master = editable_interface(args, "master")
+    member = editable_interface(args)
+    con = f"{master}-{member}"
+    add = ["nmcli", "connection", "add", "type", "ethernet", "con-name", con, "ifname", member, "master", master]
+    guarded([add], [["nmcli", "connection", "delete", con]])
+
+
+def net_delete(args):
+    """Not auto-reverted: a deleted profile cannot be rebuilt faithfully."""
+    name = editable_interface(args)
+    run(["nmcli", "connection", "delete", connection_of(args, name)])
+
+
+ACTIONS = {
+    "power": power,
+    "set-hostname": set_hostname,
+    "set-time": set_time,
+    "unit": unit_action,
+    "create-timer": create_timer,
+    "upgrade": upgrade,
+    "failed-logins": failed_logins,
+    "create-group": create_group,
+    "create-user": create_user,
+    "edit-user": edit_user,
+    "set-password": set_password,
+    "expiry": expiry,
+    "list-keys": list_keys,
+    "add-key": add_key,
+    "remove-key": remove_key,
+    "terminate-user": terminate_user,
+    "delete-user": delete_user,
+    "mount": mount,
+    "unmount": unmount,
+    "mount-nfs": mount_nfs,
+    "format": format_device,
+    "delete-partition": delete_partition,
+    "resize-partition": resize_partition,
+    "create-raid": create_raid,
+    "net-toggle": net_toggle,
+    "net-configure": net_configure,
+    "net-add": net_add,
+    "net-member": net_member,
+    "net-delete": net_delete,
+    "net-confirm": net_confirm,
+    "net-revert": net_revert,
+}
+
+
+def main(argv):
+    action = ACTIONS.get(argv[1]) if len(argv) == 2 else None
+    if not action:
+        refuse("ação desconhecida")
+    raw = "" if argv[1] == "net-revert" else sys.stdin.read()
+    args = json.loads(raw or "{}")
+    if not isinstance(args, dict):
+        refuse("argumentos inválidos")
+    action(args)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv)
+    except (Refused, KeyError, ValueError, OSError) as error:
+        print(str(error), file=sys.stderr)
+        sys.exit(1)

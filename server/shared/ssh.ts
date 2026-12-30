@@ -24,9 +24,17 @@ export async function openSsh(): Promise<NodeSSH> {
   return ssh;
 }
 
+export interface SshOptions {
+  /** Piped to the command. Never traced: it is where passwords travel. */
+  stdin?: string;
+  /** The output carries secrets or private data: trace it as REDACTED. */
+  redact?: boolean;
+}
+
 export async function runSshCommand(
   command: string,
   attributes: Record<string, string> = {},
+  { stdin, redact = false }: SshOptions = {},
 ): Promise<{ stdout: string; stderr: string }> {
   return withSpan(
     tracer,
@@ -41,9 +49,13 @@ export async function runSshCommand(
     async (span) => {
       const ssh = await openSsh();
       try {
-        const result = await ssh.execCommand(command);
+        const result = await ssh.execCommand(
+          command,
+          stdin === undefined ? {} : { stdin },
+        );
         span.setAttribute("ssh.command", command);
-        span.setAttribute("ssh.stdout", result.stdout);
+        if (stdin !== undefined) span.setAttribute("ssh.stdin", "REDACTED");
+        span.setAttribute("ssh.stdout", redact ? "REDACTED" : result.stdout);
         span.setAttribute("ssh.stderr", result.stderr);
         span.setAttribute("process.exit.code", result.code ?? -1);
         if (result.code !== 0) {

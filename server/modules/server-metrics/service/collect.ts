@@ -4,6 +4,7 @@ import {
   serverMetricsSnapshots,
   serverMetricsSpeedtestSnapshots,
 } from "@server/db/schema";
+import { getLogger, logWarn } from "@server/instrumentation/instrumentLogger";
 import {
   serverDiskUsage,
   serverMemoryTotal,
@@ -16,6 +17,7 @@ import { runSshCommand } from "@server/shared/ssh";
 
 import { desc, lt } from "drizzle-orm";
 
+import { readHost } from "../../server/service/host";
 import { SistemaStatusSchema } from "../model";
 import { runCloudflareSpeedtest } from "./cloudflareSpeedtest";
 
@@ -42,6 +44,38 @@ export abstract class ServerMetricsService {
     const scriptPath = process.env.STATS_SCRIPT_PATH ?? "/home/gsbenevides2/stats.sh";
     const { stdout } = await runSshCommand(scriptPath);
     return SistemaStatusSchema.parse(JSON.parse(stdout));
+  }
+
+  /** CPU, swap and disk IO; null when the host cannot be read that way. */
+  static async getExtras() {
+    interface Overview {
+      cpu: { percent: number; temperature: number | null; load: number[] };
+      memory: { swapTotal: number; swapFree: number };
+      disks: { read: number; written: number }[];
+    }
+    const sample = () => readHost<Overview>("overview");
+    const sum = (o: Overview, key: "read" | "written") => o.disks.reduce((n, d) => n + d[key], 0);
+    try {
+      const first = await sample();
+      const started = Date.now();
+      const second = await sample();
+      const seconds = Math.max((Date.now() - started) / 1000, 0.001);
+      const rate = (key: "read" | "written") =>
+        Math.max(0, Math.round((sum(second, key) - sum(first, key)) / 1024 / seconds));
+      return {
+        cpuPercent: second.cpu.percent,
+        cpuTemperature: second.cpu.temperature,
+        load1: second.cpu.load[0],
+        swapUsedMb: Math.round((second.memory.swapTotal - second.memory.swapFree) / 1024 ** 2),
+        diskReadKbs: rate("read"),
+        diskWriteKbs: rate("written"),
+      };
+    } catch (error) {
+      logWarn(getLogger("server-metrics"), "[server-metrics] extra readings failed", {
+        "error.message": (error as Error).message,
+      });
+      return null;
+    }
   }
 
   static async collect(): Promise<void> {
@@ -72,6 +106,7 @@ export abstract class ServerMetricsService {
       networkTxKbs: Math.round(Number(status.rede.tx_kbs)),
       disks,
       collectedAt,
+      ...(await ServerMetricsService.getExtras()),
     });
   }
 

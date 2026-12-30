@@ -47,6 +47,7 @@ server/
 │   ├── cameras/                 # Xiongmai/iCSee cameras: LAN discovery and interface alerts
 │   ├── documents/               # Files on the SSH machine: catalog, search, upload, preview
 │   ├── server-metrics/          # SSH-collected system stats + Cloudflare speedtest
+│   ├── server/                  # Server dashboard: host views and root actions over SSH (docs/server.md)
 │   ├── status-platform/         # Uptime checks against status pages (Atlassian, Instatus, ...)
 │   ├── train-status/            # São Paulo train/metro line status scrapers
 │   ├── nearby-bus/              # EMTU 381/215 arrivals near the browser GPS position

@@ -31,6 +31,13 @@ export const serverMetricsSnapshots = serverMetrics.table(
     networkRxKbs: integer().notNull(),
     networkTxKbs: integer().notNull(),
     disks: jsonb().$type<DiskSnapshot[]>().notNull(),
+    // null on snapshots older than the server dashboard
+    cpuPercent: integer(),
+    cpuTemperature: integer(),
+    load1: doublePrecision(),
+    swapUsedMb: integer(),
+    diskReadKbs: integer(),
+    diskWriteKbs: integer(),
     collectedAt: timestamp({ withTimezone: true }).notNull(),
   },
   (table) => [index("server_metrics_snapshots_collected_idx").on(table.collectedAt.desc())],

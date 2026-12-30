@@ -29,6 +29,7 @@ import { motivaTrilhosRoutes } from "./modules/motiva-trilhos";
 import { nearbyBusRoutes } from "./modules/nearby-bus";
 import { meRoutes, permissionsRoutes } from "./modules/permissions";
 import { runAuthzStartupChecks } from "./modules/permissions/service";
+import { serverRoutes } from "./modules/server";
 import { serverMetricsRoutes } from "./modules/server-metrics";
 import { sessionsRoutes } from "./modules/sessions";
 import { ssoUsersRoutes } from "./modules/sso-users";
@@ -98,6 +99,7 @@ export const app = new Elysia()
   .use(statusPlatformRoutes)
   .use(birthdayRoutes)
   .use(serverMetricsRoutes)
+  .use(serverRoutes)
   .use(tplinkRoutes)
   .use(camerasRoutes)
   .use(cronsRoutes)

@@ -12,6 +12,7 @@ import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { Elysia } from "elysia";
 
 import { requestIdentity } from "../shared/authz";
+import { RedactingSpanProcessor } from "./redact";
 import { appResource, SERVICE_NAME } from "./resource";
 import { recordSpanError } from "./withSpan";
 
@@ -24,7 +25,10 @@ export const elysiaOtel = new Elysia({
     opentelemetry({
       serviceName: SERVICE_NAME,
       resource: appResource,
-      spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter())],
+      // passwords and terminal traffic are blanked before a span leaves the process
+      spanProcessors: [
+        new RedactingSpanProcessor(new BatchSpanProcessor(new OTLPTraceExporter())),
+      ],
       // Capture Request Body and Request Headers and Sent to OTEL
       recordBody: true,
       headersToSpanAttributes: { request: ["*"] },

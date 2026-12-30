@@ -12,7 +12,7 @@ const realRecharts = { ...(await import("recharts")) };
 mock.module("recharts", () => fakeRecharts(React));
 afterAll(() => mock.module("recharts", () => realRecharts));
 
-const { ServerMetricsDashboard, serverMetricsDashboard } = await import("@public/dashboards/server-metrics/index");
+const { MetricsTab: ServerMetricsDashboard } = await import("@public/dashboards/server-metrics/tabs/MetricsTab");
 const { DiskUsage } = await import("@public/dashboards/server-metrics/component/DiskUsage");
 
 const snap = (i: number, usagePercent = 50) => ({
@@ -39,6 +39,8 @@ let history: unknown = { snapshots: [snap(1), snap(2)] };
 let speedtest: unknown = { snapshots: [speed(1), speed(2)] };
 let refreshFail = false;
 useApi({
+  "GET /api/server/overview": () => fail(500, { error: "sem SSH" }),
+  "GET /api/crons": () => [],
   "POST /api/server-metrics/refresh": () => (refreshFail ? fail() : { ok: true }),
   "GET /api/server-metrics/history": () => history,
   "GET /api/server-metrics/speedtest/history": () => speedtest,
@@ -55,13 +57,11 @@ describe("ServerMetricsDashboard", () => {
     renderWithProviders(<ServerMetricsDashboard />);
     expect(screen.getByText("Carregando métricas...")).toBeTruthy();
     await screen.findByText("Memória (MB)");
-    fireEvent.click(screen.getByLabelText("Abrir menu"));
     expect(screen.getByText("Rede (kB/s)")).toBeTruthy();
     expect(screen.getByText("Velocidade da internet (Mbps)")).toBeTruthy();
     expect(screen.getByText("90.5 Mbps")).toBeTruthy();
     expect(screen.getByText("12 ms")).toBeTruthy();
     expect(screen.getByText("/dev/d2 (/)")).toBeTruthy();
-    expect(serverMetricsDashboard.id).toBe("server-metrics");
   });
 
   test("refresh button success and failure, last update shown", async () => {
@@ -92,14 +92,14 @@ describe("ServerMetricsDashboard", () => {
 
   test("snapshot without disks and poll refresh", async () => {
     history = { snapshots: [{ ...snap(1), disks: undefined }] };
-    let tick: (() => void) | undefined;
+    const ticks: (() => void)[] = [];
     const orig = globalThis.setInterval;
-    globalThis.setInterval = ((fn: () => void) => ((tick ??= fn), 1)) as any;
+    globalThis.setInterval = ((fn: () => void) => (ticks.push(fn), 1)) as any;
     renderWithProviders(<ServerMetricsDashboard />);
     globalThis.setInterval = orig;
     await screen.findByText("Sem dados de disco ainda.");
     history = { snapshots: [snap(1), snap(2)] };
-    await act(async () => tick!());
+    await act(async () => { for (const tick of ticks) tick(); });
     await screen.findByText("/dev/d2 (/)");
   });
 

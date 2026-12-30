@@ -9,6 +9,7 @@ const state = {
   exec: { stdout: "out", stderr: "", code: 0 as number | null },
   sftpErr: null as Error | null,
   written: undefined as unknown[] | undefined,
+  options: undefined as unknown,
 };
 
 class FakeSSH {
@@ -16,7 +17,8 @@ class FakeSSH {
     if (state.connectErr) throw state.connectErr;
     state.connectArgs = a;
   }
-  async execCommand() {
+  async execCommand(_command: string, options?: unknown) {
+    state.options = options;
     return state.exec;
   }
   async withSFTP(cb: (s: unknown) => Promise<void>) {
@@ -89,4 +91,9 @@ test("openSsh disposes the session when the connection fails", async () => {
   await expect(openSsh()).rejects.toThrow("refused");
   expect(state.disposed).toBe(before + 1);
   state.connectErr = null;
+});
+
+test("runSshCommand pipes stdin without tracing it", async () => {
+  await runSshCommand("x", {}, { stdin: "secret", redact: true });
+  expect(state.options).toEqual({ stdin: "secret" });
 });
