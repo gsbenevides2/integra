@@ -151,3 +151,13 @@ describe("routes", () => {
     }
   });
 });
+
+test("extras turn two readings into rates", async () => {
+  let read = 0;
+  sshOut = "";
+  const reading = () =>
+    JSON.stringify({ cpu: { percent: 7, temperature: 50, load: [1] }, memory: { swapTotal: 3 * 1024 ** 2, swapFree: 1024 ** 2 }, disks: [{ read: ++read * 2048, written: read * 4096 }] });
+  sshOut = reading();
+  const extras = await ServerMetricsService.getExtras();
+  expect(extras).toMatchObject({ cpuPercent: 7, cpuTemperature: 50, load1: 1, swapUsedMb: 2, diskReadKbs: 0, diskWriteKbs: 0 });
+});
