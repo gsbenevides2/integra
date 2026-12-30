@@ -43,6 +43,8 @@ export async function openTerminal(userId: string, cols: number, rows: number): 
   const push = (data: Buffer) => {
     const chunk = data.toString("base64");
     if (listeners.size === 0 && backlog.length < BACKLOG_LIMIT) backlog += `${chunk}\n`;
+    // output someone is watching (tail -f, top) is use; a closed tab still times out
+    if (listeners.size > 0) touch();
     for (const listener of listeners) listener(chunk);
   };
 

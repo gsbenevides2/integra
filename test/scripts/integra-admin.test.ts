@@ -94,6 +94,32 @@ describe("integra-admin", () => {
     expect(admin("create-timer", { name: "bkp", command: "x", trigger: "boot", delay: "1min" }, "root").ok).toBe(false);
   });
 
+  test("an ext filesystem is checked and grown with its partition", () => {
+    const { commands } = admin("resize-partition", { device: "/dev/sdz2", fstype: "ext4" });
+    expect(commands.map((c) => c[0])).toEqual(["growpart", "e2fsck", "resize2fs"]);
+    // nothing is touched when the filesystem cannot follow
+    expect(admin("resize-partition", { device: "/dev/sdz2", fstype: "xfs" })).toMatchObject({ ok: false, commands: [] });
+  });
+
+  test("a failed schedule leaves no pending change behind", () => {
+    const code = `
+import importlib.machinery, os, sys, tempfile
+admin = importlib.machinery.SourceFileLoader("admin", sys.argv[1]).load_module()
+admin.STATE_DIR = tempfile.mkdtemp()
+admin.REVERT_FILE = admin.STATE_DIR + "/revert.json"
+def fail(argv, stdin=None):
+    admin.refuse("systemd-run falhou")
+admin.run = fail
+try:
+    admin.guarded([["true"]], [["true"]])
+except admin.Refused:
+    print(os.path.exists(admin.REVERT_FILE))
+os.rmdir(admin.STATE_DIR)
+`;
+    const run = Bun.spawnSync(["python3", "-B", "-c", code, SCRIPT], { env: { PATH: process.env.PATH } });
+    expect(run.stdout.toString().trim()).toBe("False");
+  });
+
   test("a network change schedules its own undo before applying", () => {
     const { commands } = admin("net-toggle", { interface: "eth9", state: "down" });
     expect(commands.map((c) => c[0])).toEqual(["write", "systemd-run", "nmcli"]);

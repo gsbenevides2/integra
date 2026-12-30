@@ -423,19 +423,36 @@ def delete_partition(args):
     run(["sfdisk", "--delete", disk, number])
 
 
+def check_ext(path):
+    """e2fsck exits 1 after fixing something, which is not a failure."""
+    argv = ["e2fsck", "-f", "-y", path]
+    if DRY_RUN:
+        run(argv)
+        return
+    done = subprocess.run(argv, capture_output=True, text=True)
+    if done.returncode > 1:
+        refuse((done.stderr or done.stdout).strip() or "e2fsck falhou")
+
+
 def resize_partition(args):
-    """Grow only unless the filesystem is ext4, the one that can shrink."""
+    """Only ext filesystems (or none): the device is unmounted, and XFS and btrfs grow mounted only."""
     path = data_device(args)
     disk, number = partition_of(path)
     size = text(args, "sizeGb", r"\d{1,6}", required=False)
+    fstype = read(["lsblk", "-dno", "FSTYPE", path]).strip() or args.get("fstype") or ""
+    # checked before anything changes, so a refusal never leaves half a resize behind
+    if fstype not in ("", "ext2", "ext3", "ext4"):
+        refuse(f"não sei redimensionar {fstype} desmontado: faça direto no servidor")
     if not size:
         run(["growpart", disk, number])
-        run(["sh", "-c", 'e2fsck -f -y "$1" && resize2fs "$1" || true', "sh", path])
+        if fstype:
+            check_ext(path)
+            run(["resize2fs", path])
         return
-    if args.get("fstype") != "ext4":
+    if fstype != "ext4":
         refuse("só ext4 pode ser reduzido")
     # order matters: the filesystem shrinks first, then the partition around it
-    run(["e2fsck", "-f", "-y", path])
+    check_ext(path)
     run(["resize2fs", path, f"{size}G"])
     run(["parted", "---pretend-input-tty", disk, "resizepart", number, f"{size}GiB"], stdin="Yes\n")
 
@@ -461,7 +478,13 @@ def guarded(apply, revert):
         if os.path.exists(REVERT_FILE):
             refuse("há uma mudança de rede aguardando confirmação")
     write(REVERT_FILE, json.dumps(revert))
-    run(["systemd-run", f"--unit={REVERT_UNIT}", "--collect", f"--on-active={REVERT_SECONDS}", SELF, "net-revert"])
+    try:
+        run(["systemd-run", f"--unit={REVERT_UNIT}", "--collect", f"--on-active={REVERT_SECONDS}", SELF, "net-revert"])
+    except BaseException:
+        # without the timer the file would block every later change
+        if not DRY_RUN:
+            os.remove(REVERT_FILE)
+        raise
     for argv in apply:
         run(argv)
 

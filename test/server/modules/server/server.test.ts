@@ -176,6 +176,21 @@ describe("terminal", () => {
     terminalOf("me", id).close();
   });
 
+  test("only watched output keeps a shell from idling out", async () => {
+    const realTimeout = globalThis.setTimeout;
+    let armed = 0;
+    globalThis.setTimeout = (() => ++armed) as never;
+    const id = await openTerminal("me", 80, 24);
+    channel.emit("data", Buffer.from("nobody"));
+    expect(armed).toBe(1);
+    const stop = terminalOf("me", id).subscribe(() => {});
+    channel.emit("data", Buffer.from("watched"));
+    expect(armed).toBe(2);
+    stop();
+    globalThis.setTimeout = realTimeout;
+    terminalOf("me", id).close();
+  });
+
   test("caps open shells and closes idle ones", async () => {
     const realTimeout = globalThis.setTimeout;
     const idle: (() => void)[] = [];
